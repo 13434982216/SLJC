@@ -1,0 +1,33 @@
+{
+  "$schema": "../schemas/project.schema.json",
+  "project_id": "m_7pgf",
+  "author": {
+    "id": "548607299"
+  },
+  "entry": "main.lua",
+  "version": "1.0.0",
+  "taptap_publish": {
+    "title": "箱中物",
+    "description": "探索战区、破解保险箱、搜集物资并整理装备的横屏冒险小游戏。",
+    "developer_id": 259984,
+    "category": "adventure",
+    "screen_orientation": "landscape",
+    "collection_type": "adventure",
+    "trial_note": "",
+    "app_platforms": "1,2",
+    "app_id": 982218,
+    "miniapp_id": "tapmcncmpvgtyieps9"
+  },
+  "assets": {
+    "icon": "",
+    "screenshots": [],
+    "promotional_image": ""
+  },
+  "test_qrcode": {
+    "url": "https://tapcode-sce.spark.xd.com/qrcode/m_7pgf_1792250001532.png",
+    "generated_at": "2026-10-17T15:13:21.697Z"
+  },
+  "metadata": {
+    "updated_at": "2026-10-17T15:13:21.697Z"
+  }
+}
