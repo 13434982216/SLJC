@@ -5,7 +5,7 @@
     "id": "548607299"
   },
   "entry": "main.lua",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "taptap_publish": {
     "title": "箱中物",
     "description": "探索战区、破解保险箱、搜集物资并整理装备的横屏冒险小游戏。",
@@ -24,10 +24,10 @@
     "promotional_image": ""
   },
   "test_qrcode": {
-    "url": "https://tapcode-sce.spark.xd.com/qrcode/m_7pgf_1792250001532.png",
-    "generated_at": "2026-10-17T15:13:21.697Z"
+    "url": "https://tapcode-sce.spark.xd.com/qrcode/m_7pgf_1792293482356.png",
+    "generated_at": "2026-10-18T03:18:02.456Z"
   },
   "metadata": {
-    "updated_at": "2026-10-17T15:13:21.697Z"
+    "updated_at": "2026-10-18T03:18:02.456Z"
   }
 }
