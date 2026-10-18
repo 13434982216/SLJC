@@ -24,13 +24,13 @@ Config.UTC_OFFSET = 8 * 3600
 ---@type DailySafeTier[]
 Config.Tiers = {
     { id = "safe_basic", name = "基础安全箱", tag = "新手入门", slots = 2, columns = 2, rows = 1, ads = 0,
-        image = "image/safe-cases/basic.png", accent = { 72, 225, 172, 255 } },
+        image = "image/safe-cases/basic-hd.png", accent = { 72, 225, 172, 255 } },
     { id = "safe_standard", name = "进阶安全箱", tag = "轻装行动", slots = 4, columns = 2, rows = 2, ads = 1,
-        image = "image/safe-cases/standard.png", accent = { 90, 180, 235, 255 } },
+        image = "image/safe-cases/standard-hd.png", accent = { 90, 180, 235, 255 } },
     { id = "safe_advanced", name = "高级安全箱", tag = "标准配置", slots = 6, columns = 3, rows = 2, ads = 2,
-        image = "image/safe-cases/advanced.png", accent = { 181, 137, 220, 255 } },
+        image = "image/safe-cases/advanced-hd.png", accent = { 181, 137, 220, 255 } },
     { id = "safe_top", name = "顶级安全箱", tag = "满配收纳", slots = 9, columns = 3, rows = 3, ads = 4,
-        image = "image/safe-cases/top.png", accent = { 237, 196, 115, 255 } },
+        image = "image/safe-cases/top-hd.png", accent = { 237, 196, 115, 255 } },
 }
 
 ---@type string[]
