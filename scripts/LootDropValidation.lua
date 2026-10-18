@@ -29,7 +29,7 @@ local PROFILES = {
     { key = "confidential", name = "机密", min = 3, max = 3, empty = 0, gold = 73, red = 12 },
     { key = "topSecret", name = "绝密", min = 4, max = 4, empty = 0, gold = 73, red = 22 },
 }
--- 2026-10-11 Orzice与公开理包模拟器30/30交叉核对；独立固定期望，不能仅拿目录校验自身。
+-- 独立固定期望，不能仅拿目录校验自身。
 local EXPECTED_FOOTPRINTS = {
     red_radar = { 3, 3 }, red_supercomputer = { 3, 3 }, red_disk_array = { 4, 3 },
     red_blade_server = { 3, 4 }, red_flight_recorder = { 3, 2 }, red_laptop = { 3, 2 },
@@ -324,7 +324,7 @@ local function CheckSessionCache()
         recorded[#recorded + 1] = { chest = chest, round = round, mode = mode, seed = seed }
         return originalGenerate(chest, round, mode, seed)
     end
-    assert(Session.Begin("大坝", "普通", 24681357))
+    assert(Session.Begin("鹰嘴坝区", "普通", 24681357))
     assert(calls == 0 and not Session.GetLoot(0) and not Session.GetLoot(37)
         and not Session.GetLoot(-1) and not Session.GetLoot(1.5) and not Session.GetLoot(0 / 0), "新局/非法箱提前roll")
     for _, chest in ipairs({ 1, 2, 27 }) do
@@ -345,7 +345,7 @@ local function CheckSessionCache()
     assert(not Session.HasLootRemaining(1) and calls == 2 and Equal(exhaustedState, first),
         "全部taken未返回false或剩余查询改动缓存")
     for _, entry in ipairs(first.entries) do entry.taken = false end
-    assert(not Session.Begin("航天基地", "绝密", 987654) and Session.GetLoot(1) == first and Session.GetLoot(2) == second
+    assert(not Session.Begin("苍穹发射场", "绝密", 987654) and Session.GetLoot(1) == first and Session.GetLoot(2) == second
         and calls == 2 and Equal(firstState, first), "同局重开/返回重新roll或替换缓存表")
     if #first.entries > 0 then
         assert(first.entries[1].found and first.entries[1].searchProgress == 0.5, "同局缓存丢搜索状态")
@@ -355,7 +355,7 @@ local function CheckSessionCache()
     assert(report and report.cash == 0 and report.opened == 0 and report.total == 0 and #report.items == 0,
         "未取物的箱生成暗发收益")
     assert(not Session.GetLoot(1), "结局后仍可取箱")
-    assert(Session.Begin("大坝", "confidential", 13579246))
+    assert(Session.Begin("鹰嘴坝区", "confidential", 13579246))
     local nextFirst = Session.GetLoot(1)
     assert(nextFirst and nextFirst ~= first and calls == 3 and recorded[3].seed == 13579246
         and recorded[3].round == recorded[1].round + 1, "新局没有重新roll/换seed/递增round")
@@ -367,7 +367,7 @@ local function CheckSessionCache()
     Session.Extract()
     -- 注入nil候选只检查异常空容器缓存；生产真实Roll没有空签概率。
     LootRoll.Roll = function() return nil end
-    assert(Session.Begin("大坝", "topSecret", 112233))
+    assert(Session.Begin("鹰嘴坝区", "topSecret", 112233))
     local emptyFirst, emptySecond = Session.GetLoot(1), Session.GetLoot(2)
     assert(emptyFirst and emptySecond and #emptyFirst.entries == 0 and #emptySecond.entries == 0
         and Session.GetLoot(1) == emptyFirst and calls == 5, "故障空容器未缓存或发生额外重抽")
@@ -384,8 +384,8 @@ local function CheckSessionCache()
         seedCalls = seedCalls + 1
         return 7654321
     end
-    assert(Session.Begin("大坝", "normal"))
-    assert(not Session.Begin("大坝", "normal"))
+    assert(Session.Begin("鹰嘴坝区", "normal"))
+    assert(not Session.Begin("鹰嘴坝区", "normal"))
     Session.GetLoot(2); Session.GetLoot(1); Session.GetLoot(2)
     assert(seedCalls == 1 and recorded[6].seed == 7654321 and recorded[7].seed == 7654321,
         "默认局seed在重开/每箱重新生成")

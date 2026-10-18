@@ -1,4 +1,4 @@
--- 基于 SpaceMapValidation 的真实 UI 测试脚手架，验收核电站接入并回归大坝/航天。
+-- 基于 SpaceMapValidation 的真实 UI 测试脚手架，验收碧流能源站接入并回归鹰嘴坝区/航天。
 -- 通过 ResourcePreloaderValidation 的 NuclearMapValidation 套件运行；分别以 1280×720、800×450 启动。
 -- 测试全程关闭存储写入，保存前后快照；正常完成及断言失败都恢复真实库存，不删除任何存档。
 local UI = require("urhox-libs/UI")
@@ -132,10 +132,10 @@ local function CheckMap(name)
     local r = mapWidget:GetAbsoluteLayout()
     assert(Map.IsVisible() and mapWidget.props.backgroundImage == definition.image,
         "[核电验证] 底图与本局地图不一致")
-    if name == "核电站" or name == "nuclear" then
+    if name == "碧流能源站" or name == "nuclear" then
         assert(definition.id == "nuclear" and definition.image == "image/nuclear_map_clean.png"
-            and definition.width == 1248 and definition.height == 968,
-            "[核电验证] 核电站没有使用 1248×968 独立干净底图")
+            and definition.width == 1920 and definition.height == 1080,
+            "[核电验证] 碧流能源站没有使用 1920×1080 独立干净底图")
     end
     local tolerance = 2 / UI.GetScale()
     assert(r.h > 0 and math.abs(r.w / r.h - definition.width / definition.height) < 0.015,
@@ -207,15 +207,15 @@ AtFrame(15, function()
         captured = originalLockNew()
         return captured
     end
-    assert(Map.SupportsMap("nuclear") and Map.SupportsMap("核电站")
-        and Map.SupportsMap("space") and Map.SupportsMap("航天基地")
-        and Map.SupportsMap("dam") and Map.SupportsMap("大坝")
-        and not Map.SupportsMap("valley") and not Map.SupportsMap("溪谷"),
+    assert(Map.SupportsMap("nuclear") and Map.SupportsMap("碧流能源站")
+        and Map.SupportsMap("space") and Map.SupportsMap("苍穹发射场")
+        and Map.SupportsMap("dam") and Map.SupportsMap("鹰嘴坝区")
+        and not Map.SupportsMap("valley") and not Map.SupportsMap("青溪峡谷"),
         "[核电验证] 已开放地图中文/英文能力判断错误")
     assert(cache:Exists("image/nuclear_map_clean.png"), "[核电验证] 核电底图不在本地资源中")
     local imageWidth, imageHeight = ImageCache.GetSize("image/nuclear_map_clean.png")
-    assert(ImageCache.IsLoaded("image/nuclear_map_clean.png") and imageWidth == 1248 and imageHeight == 968,
-        "[核电验证] 预热核电底图未加载或实际像素不是 1248×968")
+    assert(ImageCache.IsLoaded("image/nuclear_map_clean.png") and imageWidth == 1920 and imageHeight == 1080,
+        "[核电验证] 预热核电底图未加载或实际像素不是 1920×1080")
     local nuclear = DeploymentData.Maps[2]
     assert(nuclear.id == "nuclear" and #nuclear.modes == 2
         and nuclear.modes[1] == "confidential" and nuclear.modes[2] == "topSecret"
@@ -227,11 +227,11 @@ AtFrame(15, function()
         "[核电验证] 核电部署意外开放普通模式")
     local before = Inventory:GetSnapshot()
     Click("deployButton")
-    assert(Session.GetContext().map == "核电站" and Session.GetContext().mode == "机密",
+    assert(Session.GetContext().map == "碧流能源站" and Session.GetContext().mode == "机密",
         "[核电验证] 核电机密没有通过真实部署按钮进入行动")
     assert(SameSnapshot(before, Inventory:GetSnapshot()), "[核电验证] 核电部署改变原有不扣币规则")
     firstRound = Session.GetContext().round
-    CheckMap("核电站")
+    CheckMap("碧流能源站")
     CheckExitAccess()
     for _, point in ipairs(Map.SupplyPoints) do
         local chest = assert(Session.GetSupplyContainer(point.id))
@@ -313,14 +313,14 @@ AtFrame(35, function()
     local server = Widget("supplyPoint_server"):GetAbsoluteLayout()
     assert(Map.SetZoom(2, server.x + server.w / 2, server.y + server.h / 2),
         "[核电验证] 二倍锚点缩放 API 无效")
-    CheckMap("核电站")
+    CheckMap("碧流能源站")
     -- 使用既有平移 API，不绕过点位的真实点击；每次移动后仍逐点校验归一化坐标。
     local beforePan = Map.GetView()
     Map.PanBy(24, 16)
     local afterPan = Map.GetView()
     assert(afterPan.zoom == 2 and (math.abs(afterPan.panX - beforePan.panX) > 1
         or math.abs(afterPan.panY - beforePan.panY) > 1), "[核电验证] 缩放后的地图平移无效")
-    CheckMap("核电站")
+    CheckMap("碧流能源站")
     Click("supplyPoint_server")
     assert(Loot.IsLootVisible() and Widget("lootChestTitle").props.text == "服务器",
         "[核电验证] 二倍缩放/平移后的点位无法真实点击")
@@ -329,23 +329,23 @@ AtFrame(35, function()
     Key(KEY_ESCAPE)
     Deployment.SelectMap(1)
     Click("deployButton")
-    assert(Session.GetContext().map == "核电站" and Session.GetContext().round == firstRound
-        and SameSnapshot(afterPan, Map.GetView()), "[核电验证] 继续本局被大坝选择覆盖或视图重置")
-    CheckMap("核电站")
+    assert(Session.GetContext().map == "碧流能源站" and Session.GetContext().round == firstRound
+        and SameSnapshot(afterPan, Map.GetView()), "[核电验证] 继续本局被鹰嘴坝区选择覆盖或视图重置")
+    CheckMap("碧流能源站")
     assert(Session.GetLoot(assert(Session.GetSupplyContainer("server"))) == firstContainer
         and Session.GetComputerDecode(assert(Session.GetSupplyContainer("computer"))) == firstComputer,
         "[核电验证] 返回部署后物资/摩斯会话丢失")
     Map.ResetView()
-    ExitRound("核电站")
+    ExitRound("碧流能源站")
     Deployment.SelectMap(2)
     Deployment.SelectMode(2)
     local before = Inventory:GetSnapshot()
     Click("deployButton")
-    assert(Session.GetContext().map == "核电站" and Session.GetContext().mode == "绝密"
+    assert(Session.GetContext().map == "碧流能源站" and Session.GetContext().mode == "绝密"
         and Session.GetContext().round > firstRound and Map.GetView().zoom == 1,
         "[核电验证] 核电绝密新局没有重置局号/视图")
     assert(SameSnapshot(before, Inventory:GetSnapshot()), "[核电验证] 绝密部署改变原有不扣币规则")
-    CheckMap("核电站")
+    CheckMap("碧流能源站")
     for index = 1, 4 do
         Click("highValuePoint" .. index)
         OpenSafe()
@@ -373,10 +373,10 @@ end)
 
 AtFrame(55, function()
     for _, point in ipairs(Map.SupplyPoints) do
-        local confidential = assert(Supply.GetProfile("核电站", "机密", point.id))
+        local confidential = assert(Supply.GetProfile("碧流能源站", "机密", point.id))
         local topSecret = assert(Supply.GetProfile("nuclear", "topSecret", point.id))
         assert(SameSnapshot(confidential, Supply.GetProfile("nuclear", "confidential", point.id))
-            and SameSnapshot(topSecret, Supply.GetProfile("核电站", "绝密", point.id)),
+            and SameSnapshot(topSecret, Supply.GetProfile("碧流能源站", "绝密", point.id)),
             "[核电验证] 中文/英文地图及模式别名配置不一致")
         for _, profile in ipairs({ confidential, topSecret }) do
             local sum = 0
@@ -386,7 +386,7 @@ AtFrame(55, function()
         assert(topSecret.rollsMin == confidential.rollsMin + 1 and topSecret.rollsMax == confidential.rollsMax + 1,
             "[核电验证] 核电绝密抽数不是机密加一")
         assert(not Supply.GetProfile("nuclear", "normal", point.id)
-            and not Supply.GetProfile("核电站", "普通", point.id)
+            and not Supply.GetProfile("碧流能源站", "普通", point.id)
             and not Roll.Generate(5, 8, "normal", 73129, "nuclear", point.id),
             "[核电验证] 意外开放核电普通掉落或回退到旧池")
         for _, mode in ipairs({ "confidential", "topSecret" }) do
@@ -418,45 +418,45 @@ AtFrame(55, function()
             and SameSnapshot(damBefore, Supply.GetProfile("dam", "confidential", point.id))
             and SameSnapshot(spaceBefore, Supply.GetProfile("space", "confidential", point.id))
             and SameSnapshot(spaceSecretBefore, Supply.GetProfile("space", "topSecret", point.id)),
-            "[核电验证] 配置副本污染内部定义、另一模式或大坝/航天配置")
+            "[核电验证] 配置副本污染内部定义、另一模式或鹰嘴坝区/航天配置")
     end
-    ExitRound("核电站")
+    ExitRound("碧流能源站")
     Deployment.SelectMap(1)
     Deployment.SelectMode(1)
     Click("deployButton")
-    assert(Session.GetContext().map == "大坝" and Session.GetContext().mode == "普通",
-        "[核电验证] 切回大坝未恢复普通入口")
-    CheckMap("大坝")
+    assert(Session.GetContext().map == "鹰嘴坝区" and Session.GetContext().mode == "普通",
+        "[核电验证] 切回鹰嘴坝区未恢复普通入口")
+    CheckMap("鹰嘴坝区")
     Click("supplyPoint_medical_bag")
     assert(Loot.IsLootVisible() and Widget("lootChestTitle").props.text == "医疗包",
-        "[核电验证] 大坝切回后原搜刮失效")
+        "[核电验证] 鹰嘴坝区切回后原搜刮失效")
     Key(KEY_ESCAPE)
-    ExitRound("大坝")
+    ExitRound("鹰嘴坝区")
     Deployment.SelectMap(3)
     Deployment.SelectMode(1)
     Click("deployButton")
-    assert(Session.GetContext().map == "航天基地" and Session.GetContext().mode == "机密",
+    assert(Session.GetContext().map == "苍穹发射场" and Session.GetContext().mode == "机密",
         "[核电验证] 切回航天未恢复机密入口")
-    CheckMap("航天基地")
+    CheckMap("苍穹发射场")
     Click("supplyPoint_server")
     assert(Loot.IsLootVisible() and Widget("lootChestTitle").props.text == "服务器",
         "[核电验证] 航天切回后原搜刮失效")
     Key(KEY_ESCAPE)
-    ExitRound("航天基地")
+    ExitRound("苍穹发射场")
     assert(Inventory:GetBalance() == 286500 and not Inventory.storageEnabled
         and Inventory.activeSlot == savedSlot and Inventory.generation == savedGeneration,
         "[核电验证] 导航/破解/部署/撤离改变余额或触及真实存档")
-    -- 最终截图仍展示核电站：先用隔离装备真实部署，再恢复玩家库存，不再执行收取/扣币动作。
+    -- 最终截图仍展示碧流能源站：先用隔离装备真实部署，再恢复玩家库存，不再执行收取/扣币动作。
     Deployment.SelectMap(2)
     Deployment.SelectMode(1)
     Click("deployButton")
-    CheckMap("核电站")
+    CheckMap("碧流能源站")
     CheckExitAccess()
     RestoreOriginal()
-    assert(Map.IsVisible() and Session.GetContext().map == "核电站"
+    assert(Map.IsVisible() and Session.GetContext().map == "碧流能源站"
         and Widget("actionMapImage").props.backgroundImage == "image/nuclear_map_clean.png"
         and SameSnapshot(saved, Inventory:GetSnapshot()) and Inventory.storageEnabled == storage,
         "[核电验证] 最终核电截图页面或真实账户恢复状态错误")
-    print("[核电验证] 两模式独立掉落白名单、普通禁用、配置副本隔离、大坝/航天回归、前后快照与存储恢复通过")
+    print("[核电验证] 两模式独立掉落白名单、普通禁用、配置副本隔离、鹰嘴坝区/航天回归、前后快照与存储恢复通过")
     V.finish()
 end)

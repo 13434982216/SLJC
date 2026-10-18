@@ -49,8 +49,8 @@ end
 TestLogic()
 
 -- 检查生产电脑主题，而不是用固定奖励自证电子掉落；原品质/空签/抽数不变。
-for _, context in ipairs({ { "大坝", "普通" }, { "大坝", "机密" },
-    { "核电站", "机密" }, { "核电站", "绝密" }, { "航天基地", "机密" }, { "航天基地", "绝密" } }) do
+for _, context in ipairs({ { "鹰嘴坝区", "普通" }, { "鹰嘴坝区", "机密" },
+    { "碧流能源站", "机密" }, { "碧流能源站", "绝密" }, { "苍穹发射场", "机密" }, { "苍穹发射场", "绝密" } }) do
     local profile = assert(Supply.GetProfile(context[1], context[2], "computer"))
     assert(profile.itemWeights.gold_reis_music_book == nil and profile.itemWeights.red_africa_heart == nil,
         "电脑混入非电子收藏物")
@@ -214,7 +214,7 @@ V.atFrame(100, function()
     CloseSafe(); ReturnToActionMap()
     local report = assert(Session.Extract())
     assert(report.opened == 1 and report.items[1].id == "purple_ssd", "解密本身发物资或重复计账")
-    assert(Session.Begin("大坝", "普通", 22334))
+    assert(Session.Begin("鹰嘴坝区", "普通", 22334))
     local fresh = assert(Session.GetComputerDecode(computer))
     assert(fresh ~= state and fresh.active == 1 and fresh.elapsed == 0 and not Session.CanSearch(computer))
     assert(not Session.TakeLoot(computer, "computer-validation-item", "pockets"), "新局旧解密授权残留")
@@ -246,7 +246,7 @@ V.atFrame(175, function()
     Computer.Close()
     assert(not Computer.IsVisible() and Session.IsActive())
     local previous = assert(Session.GetLoot(computer))
-    Session.Extract(); assert(Session.Begin("大坝", "普通", 7))
+    Session.Extract(); assert(Session.Begin("鹰嘴坝区", "普通", 7))
     local fresh = assert(Session.GetLoot(computer))
     fresh.entries = {}
     assert(fresh ~= previous and not Session.CanSearch(computer))

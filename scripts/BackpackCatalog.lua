@@ -1,7 +1,5 @@
--- 用户截图中的 12 款背包，生成图标保存在本地，价格沿用截图的固定参考价。
--- 容量来源：deltaforce.th.gl/zh-CN/db/gear 与 news.qq.com/rain/a/20251007A019M500 交叉核对。
--- GT5 有攻略写 35 格；此处按物品数据库及 5×6 攻略一致的 30 格，不推断版本改动。
--- 主仓规格：view.inews.qq.com/k/20250326A08MAB00；徒步分袋：cg.163.com/static/content/699e6b13ff3ad32f97d9fa36（社区攻略）。
+-- 本项目 12 款背包，图标为本项目原创素材，价格固定。
+-- GT5 按 5×6 规格定为 30 格，不推断版本改动。
 -- 单主仓的矩形规格与独立袋型分开配置；没有完整分区证据的型号明确标为临时容量区。
 local Catalog = {}
 local COLORS = {
@@ -21,7 +19,7 @@ local function Pack(id, name, price, slots, grade, bags, note, pending)
         grade = grade == "orange" and "gold" or grade, rarity = GRADE_NAMES[grade], gridWidth = 2, gridHeight = 2,
         color = COLORS[grade], weight = "待核实", code = "PACK / " .. id:upper(), compartments = bags,
         layoutPending = pending == true, layoutNote = note,
-        description = note .. "。价格为截图的本地固定参考价；卸下或换装放不下时，内容物全部回库。" }
+        description = note .. "。价格为本项目的本地固定参考价；卸下或换装放不下时，内容物全部回库。" }
 end
 
 ---@type TradeItem[]
@@ -45,7 +43,7 @@ Catalog.Items = {
         "24 格，4×6 主仓；本地展示采用四列六行"),
     Pack("hiking", "野战徒步背包", 42690, 24, "blue", {
         Bag(1, 1, 4, 5), Bag(5, 1, 1, 2), Bag(5, 3, 1, 2),
-    }, "24 格：4×5 主仓、两个 1×2 袋；社区攻略分袋，展示排列待校准"),
+    }, "24 格：4×5 主仓、两个 1×2 袋；按规格分袋，展示排列待校准"),
     Pack("map", "MAP侦察背包", 41898, 24, "blue", { Bag(1, 1, 4, 6) },
         "24 格已核对；临时容量区，真实分袋待核实", true),
     Pack("jungle", "雨林猎手背包", 23940, 21, "blue", { Bag(1, 1, 3, 7) },

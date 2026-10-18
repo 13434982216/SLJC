@@ -33,13 +33,13 @@ Config.PointOrder = {
     "aviation_storage", "trash_bin", "mixer_truck", "field_supplies",
 }
 
--- 地图和模式共同选择配置：大坝普通/机密，核电站与航天基地机密/绝密；其他地图未开放。
+-- 地图和模式共同选择配置：鹰嘴坝区普通/机密，碧流能源站与苍穹发射场机密/绝密；其他地图未开放。
 local MAP_IDS = {
-    dam = "dam", ["大坝"] = "dam",
-    nuclear = "nuclear", ["核电站"] = "nuclear",
-    space = "space", ["航天基地"] = "space",
-    valley = "valley", ["溪谷"] = "valley",
-    alcatraz = "alcatraz", ["阿尔卡特拉斯监狱"] = "alcatraz",
+    dam = "dam", ["鹰嘴坝区"] = "dam",
+    nuclear = "nuclear", ["碧流能源站"] = "nuclear",
+    space = "space", ["苍穹发射场"] = "space",
+    valley = "valley", ["青溪峡谷"] = "valley",
+    alcatraz = "alcatraz", ["孤屿要塞"] = "alcatraz",
 }
 local MODE_IDS = {
     normal = "normal", ["普通"] = "normal",
@@ -290,7 +290,7 @@ for index, spec in ipairs(SPECS) do
 end
 
 -- safe 是兼容例外：所有已知地图、全部三模式沿用旧保险箱品质概率/抽数。
--- 即使大坝直接请求 topSecret 也保留旧接口兼容；正常大坝部署入口仍只有普通/机密。
+-- 即使鹰嘴坝区直接请求 topSecret 也保留旧接口兼容；正常鹰嘴坝区部署入口仍只有普通/机密。
 -- 单件白名单仅原 Items 30件，原 dropWeight 不动；新增普通物资绝不进入 safe。
 ---@type table<string, number>
 local safeItems = {}
@@ -304,9 +304,9 @@ for mode, profile in pairs(Catalog.DropProfiles) do
 end
 points.safe = { name = "保险箱", profiles = safeProfiles }
 
--- 航天基地为独立配置副本：机密沿用各容器主题，电子/航空点增加航电候选权重；
+-- 苍穹发射场为独立配置副本：机密沿用各容器主题，电子/航空点增加航电候选权重；
 -- 绝密将部分空签/绿色权重转入蓝紫及已有金红池，不让零概率品质凭空开放。
--- 保留大坝原概率、原抽数和保险箱旧池；这些仍是项目暂定概率，不是官方地图数据。
+-- 保留鹰嘴坝区原概率、原抽数和保险箱旧池；这些仍是项目暂定概率，不是官方地图数据。
 ---@type table<string, SupplyLootPoint>
 local spacePoints = {}
 for _, spec in ipairs(SPECS) do
@@ -339,8 +339,8 @@ for _, spec in ipairs(SPECS) do
     } }
 end
 
--- 核电站独立主题副本：电子/检修容器强化工业控制与精密设备，白名单只使用已有实物。
--- 绝密仅转移空签/低品质权重，不开放原本为零的金红品质；大坝/航天与旧保险箱池不变。
+-- 碧流能源站独立主题副本：电子/检修容器强化工业控制与精密设备，白名单只使用已有实物。
+-- 绝密仅转移空签/低品质权重，不开放原本为零的金红品质；鹰嘴坝区/航天与旧保险箱池不变。
 ---@type table<string, SupplyLootPoint>
 local nuclearPoints = {}
 for _, spec in ipairs(SPECS) do

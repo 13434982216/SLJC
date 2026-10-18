@@ -1,4 +1,4 @@
--- 大坝柜墙回归：本地素材、多柜门独立破解、整墙共用倒计时、超时锁死和真实搜刮接入。
+-- 鹰嘴坝区柜墙回归：本地素材、多柜门独立破解、整墙共用倒计时、超时锁死和真实搜刮接入。
 local UI = require("urhox-libs/UI")
 local Dam = require("DamSafeUI")
 local Game = require("DamSafeGame")
@@ -88,7 +88,7 @@ local expired = Game.Locker.New(9)
 assert(expired:Expire() and expired.stage == "expired" and not expired:Expire(), "超时未锁死或可重复锁死")
 assert(expired:Select() == "ignored" and not expired:IsAligned(), "已锁死柜门仍可继续破解")
 assert(a:Expire() == false and a.stage == "success", "超时改写了已开启柜门")
-print("[大坝验证] 单柜门五信号区、任意三不同频带、重复忽略、进度和超时锁死通过")
+print("[鹰嘴坝区验证] 单柜门五信号区、任意三不同频带、重复忽略、进度和超时锁死通过")
 
 -- 整墙共用倒计时：所有柜门共享剩余时间，归零后一次性锁死未开启柜门。
 ---@type DamWallSession
@@ -121,7 +121,7 @@ local steady = Game.Wall.New(5, DOORS)
 for _ = 1, 1080 do steady:Update(0.1) end
 steady:Update(0.00001)
 assert(steady.expired == closed.expired, "不同帧率超时结果不一致")
-print("[大坝验证] 整墙共用倒计时、任意帧率归零和超时锁死通过")
+print("[鹰嘴坝区验证] 整墙共用倒计时、任意帧率归零和超时锁死通过")
 
 local function Widget(id)
     return assert(UI.GetRoot():FindById(id), "缺少控件：" .. id)
@@ -179,9 +179,9 @@ end
 
 V.atFrame(8, function()
     Deployment.Hide()
-    assert(Session.Begin("大坝", "普通", 8761))
+    assert(Session.Begin("鹰嘴坝区", "普通", 8761))
     Map.Show()
-    local definition = assert(Maps.Get("大坝"))
+    local definition = assert(Maps.Get("鹰嘴坝区"))
     assert(#definition.safes == 5 and definition.safes[5].chest == BREACH_CHEST and definition.safes[5].doors == DOORS)
     assert(#Widget("actionMapImage"):GetChildren() == 28)
     for i = 1, 4 do
@@ -212,7 +212,7 @@ V.atFrame(8, function()
         and math.abs(marker.y + marker.h / 2 - map.y - 0.170 * map.h) <= 2 / UI.GetScale(), "柜墙未在箭头位置")
     Click("highValuePoint5", true)
     assert(Dam.IsVisible() and not Dam.IsDecoding() and not Map.IsVisible())
-    assert(not Widget("chestViewport"):IsVisible(), "破壁行动点位仍显示旧保险箱")
+    assert(not Widget("chestViewport"):IsVisible(), "联锁行动点位仍显示旧保险箱")
     for i = 1, 50 do
         assert(Widget("damSafeDoor" .. i).props.backgroundImage == "image/dam-safe/drawer.png")
     end
@@ -265,7 +265,7 @@ V.atFrame(8, function()
     assert(Dam.GetState() == state and state.hits == 1 and state.verified[5], "返回丢失同步进度")
     CloseSafe(); ShowSafePreview(2); Key(KEY_F)
     assert(not Dam.IsVisible() and Dam.GetState() == nil and captured and captured.active == 1,
-        "原保险箱与破壁行动柜墙没有隔离")
+        "原保险箱与联锁行动柜墙没有隔离")
     captured.columns[1].phase = captured.columns[1].target - 1
     captured.cooldown = 0
     SelectPassword()
@@ -280,7 +280,7 @@ V.atFrame(8, function()
     local w, h = UI.GetViewportSize()
     assert(r.w > 300 and r.h > 200 and r.x >= 0 and r.y >= 0 and r.x + r.w <= w + 1 and r.y + r.h <= h + 1,
         "解密面板缩放后越界")
-    print("[大坝验证] 50 门柜墙、10 个可开柜门、真实按下输入、防误触、点位隔离和布局通过")
+    print("[鹰嘴坝区验证] 50 门柜墙、10 个可开柜门、真实按下输入、防误触、点位隔离和布局通过")
 end)
 
 V.atFrame(200, function()
@@ -390,7 +390,7 @@ V.atFrame(200, function()
     CloseSafe(); ReturnToActionMap()
     Session.Extract()
     -- 新局重置：倒计时、柜门状态和容器全部重新开始。
-    assert(Session.Begin("大坝", "普通", 8762))
+    assert(Session.Begin("鹰嘴坝区", "普通", 8762))
     ShowSafePreview(BREACH_CHEST)
     for ordinal = 1, DOORS do
         local index = DoorIndex(Dam.DoorChestBase + ordinal)
@@ -412,31 +412,31 @@ V.atFrame(200, function()
     assert(not Dam.IsDecoding(), "超时后终端仍然打开")
     Key(KEY_ESCAPE)
     Session.Extract()
-    for _, name in ipairs({ "核电站", "航天基地", "大坝", "核电站", "大坝" }) do
-        assert(Session.Begin(name, name == "大坝" and "普通" or "机密", 8763))
+    for _, name in ipairs({ "碧流能源站", "苍穹发射场", "鹰嘴坝区", "碧流能源站", "鹰嘴坝区" }) do
+        assert(Session.Begin(name, name == "鹰嘴坝区" and "普通" or "机密", 8763))
         Map.Show(); UI.Layout()
         local definition = assert(Maps.Get(name))
         local children = Widget("actionMapImage"):GetChildren()
         assert(#children == 23 + #definition.safes and children[#children].props.id == "fixedExitPoint1",
             "切图遗留柜墙点位或改变撤离标记顺序")
-        if name ~= "大坝" then
+        if name ~= "鹰嘴坝区" then
             assert(not UI.GetRoot():FindById("highValuePoint5") and not Session.GetContainerInfo(BREACH_CHEST)
-                and not Dam.Show(BREACH_CHEST), "非大坝地图出现破壁行动柜墙")
+                and not Dam.Show(BREACH_CHEST), "非鹰嘴坝区地图出现联锁行动柜墙")
         end
         for i = 1, #definition.safes do
             Click("highValuePoint" .. i)
-            assert(name == "大坝" and i == 5 and Dam.IsVisible()
+            assert(name == "鹰嘴坝区" and i == 5 and Dam.IsVisible()
                 or not Dam.IsVisible() and Widget("chestViewport"):IsVisible(), "切图后点位样式错误")
             ReturnToActionMap()
         end
         Session.Extract()
     end
-    assert(Session.Begin("大坝", "普通", 8764))
+    assert(Session.Begin("鹰嘴坝区", "普通", 8764))
     Map.Show()
     assert(Inventory:Restore(snapshot))
     Inventory.storageEnabled = storage
     Lock.New = originalNew
-    print("[大坝验证] 多柜门独立破解、整墙共用倒计时、超时锁死、防重领取、跨地图点位清理和新局重置通过")
+    print("[鹰嘴坝区验证] 多柜门独立破解、整墙共用倒计时、超时锁死、防重领取、跨地图点位清理和新局重置通过")
 end)
 
 V.atFrame(240, function()

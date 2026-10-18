@@ -282,7 +282,7 @@ function ActionMapUI.Build(onOpen, onExtract, onInventory)
             ZoomButton("actionMapReset", "复位", function() ActionMapUI.ResetView() end, 64),
         } })
     inventoryHUD:AddChild(UI.Label { id = "actionMapContext", position = "absolute", left = 18, top = 18,
-        text = "大坝 · 普通", fontSize = 12, fontColor = { 221, 230, 228, 255 },
+        text = "鹰嘴坝区 · 普通", fontSize = 12, fontColor = { 221, 230, 228, 255 },
         backgroundColor = { 10, 22, 25, 210 }, padding = 8, pointerEvents = "none" })
     root_ = UI.Panel { id = "actionMapScreen", position = "absolute", top = 0, left = 0, right = 0, bottom = 0,
         backgroundColor = { 8, 12, 14, 255 }, overflow = "hidden", visible = false, zIndex = 30,

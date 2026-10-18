@@ -98,7 +98,7 @@ V.atFrame(15, function()
     local balancePanel = balanceLabel.parent
     assert(balancePanel and balancePanel:GetChildAt(1) == balanceLabel, "首页金额应显示在说明文字上方")
     local balanceCaption = balancePanel:GetChildAt(2) --[[@as Label]]
-    assert(balanceCaption:GetText() == "哈弗币 · 可用余额", "首页余额说明文字未保留")
+    assert(balanceCaption:GetText() == "信用点 · 可用余额", "首页余额说明文字未保留")
     local moneyCases = {
         { value = 0, text = "0" },
         { value = 286500, text = "286,500" },
@@ -123,9 +123,9 @@ V.atFrame(15, function()
     DeploymentUI.UseInventoryBalance()
     assert(balanceLabel:GetText() == Data.FormatMoney(actualBalance), "首页未恢复实际余额")
     print("[部署验证] 首页金额与说明位置对调、一百万边界及 k 单位刷新通过")
-    local names = { "大坝", "核电站", "航天基地", "溪谷", "阿尔卡特拉斯监狱" }
+    local names = { "鹰嘴坝区", "碧流能源站", "苍穹发射场", "青溪峡谷", "孤屿要塞" }
     local expectedFees = { { 0, 20000 }, { 35000, 90000 }, { 50000, 150000 }, { 0, 20000 }, { 40000, 120000 } }
-    -- 只有前三张有行动底图，溪谷与监狱尚未开放。
+    -- 只有前三张有行动底图，青溪峡谷与孤屿要塞尚未开放。
     local implemented = { true, true, true, false, false }
     local seen = {}
     for i, map in ipairs(Data.Maps) do
@@ -167,20 +167,20 @@ V.atFrame(15, function()
     DeploymentUI.SelectMap(2)
     CheckSelection(2, 1, "C:SelectMap(2)")
     DeploymentUI.SelectMode(2)
-    -- 核电当前是绝密，大坝没有绝密，切回后回退到首个模式（普通）。
+    -- 核电当前是绝密，鹰嘴坝区没有绝密，切回后回退到首个模式（普通）。
     DeploymentUI.SelectMap(1)
     CheckSelection(1, 1, "D:SelectMap(1) 从核电绝密")
-    -- 键盘左右只在已实现地图之间循环，不会停在未开放的溪谷/监狱上。
-    -- 大坝(普通) → 航天/核电：两者都没有普通，回退到各自首个模式（机密）。
+    -- 键盘左右只在已实现地图之间循环，不会停在未开放的青溪峡谷/孤屿要塞上。
+    -- 鹰嘴坝区(普通) → 航天/核电：两者都没有普通，回退到各自首个模式（机密）。
     DeploymentUI.HandleKey(KEY_LEFT)
     CheckSelection(3, 1, "E:LEFT->航天")
     DeploymentUI.HandleKey(KEY_LEFT)
     CheckSelection(2, 1, "F:LEFT->核电")
     DeploymentUI.HandleKey(KEY_RIGHT)
     CheckSelection(3, 1, "G:RIGHT->航天")
-    -- 航天是机密，大坝也有机密，切回时保留同模式。
+    -- 航天是机密，鹰嘴坝区也有机密，切回时保留同模式。
     DeploymentUI.HandleKey(KEY_RIGHT)
-    CheckSelection(1, 2, "H:RIGHT->大坝")
+    CheckSelection(1, 2, "H:RIGHT->鹰嘴坝区")
     DeploymentUI.SelectMap(0)
     DeploymentUI.SelectMap(6)
     DeploymentUI.SelectMap(4)
@@ -207,7 +207,7 @@ V.atFrame(40, function()
         DeploymentUI.Show()
         Click("modeCard2")
         assert(deploy:IsDisabled(), "零余额不应允许机密模式部署")
-        assert(deploy.props.text == "哈弗币不足", "余额不足时按钮应保留提示")
+        assert(deploy.props.text == "信用点不足", "余额不足时按钮应保留提示")
         Click("deployButton")
         DeploymentUI.HandleKey(KEY_RETURN)
         assert(DeploymentUI.IsVisible(), "余额不足时点击或回车不应开始行动")
@@ -219,26 +219,26 @@ V.atFrame(40, function()
     DeploymentUI.SelectMap(3)
     DeploymentUI.SelectMode(2)
     DeploymentUI.SetPreviewBalance(100000)
-    assert(deploy:IsDisabled(), "航天基地绝密模式余额限制失效")
+    assert(deploy:IsDisabled(), "苍穹发射场绝密模式余额限制失效")
     DeploymentUI.SetPreviewBalance(Data.Balance)
     DeploymentUI.SelectMap(1)
     DeploymentUI.SelectMode(1)
-    print("[部署验证] 大坝免费模式、零余额确认和机密费用边界通过")
+    print("[部署验证] 鹰嘴坝区免费模式、零余额确认和机密费用边界通过")
 end)
 
 V.atFrame(60, function()
     local list = UI.GetRoot():FindById("mapList") --[[@as ScrollView]]
     list:UpdateContentSize()
     list:ScrollToBottom()
-    -- 上一段结束时大坝停在普通；点未开放的监狱/溪谷只弹提示，战区与模式都不变。
+    -- 上一段结束时鹰嘴坝区停在普通；点未开放的孤屿要塞/青溪峡谷只弹提示，战区与模式都不变。
     Click("mapCard5")
     Click("mapCard4")
     list:ScrollToTop()
     CheckSelection(1, 1)
-    -- 点已开放的航天：大坝普通在航天不存在，回退到航天首个模式（机密）。
+    -- 点已开放的航天：鹰嘴坝区普通在航天不存在，回退到航天首个模式（机密）。
     Click("mapCard3")
     CheckSelection(3, 1)
-    -- 航天是机密，大坝也有机密，切回时保留同模式。
+    -- 航天是机密，鹰嘴坝区也有机密，切回时保留同模式。
     Click("mapCard1")
     CheckSelection(1, 2)
     DeploymentUI.HandleKey(KEY_1)
@@ -266,14 +266,14 @@ V.atFrame(130, function()
     DeploymentUI.SelectMap(1)
     DeploymentUI.SelectMode(2)
     Click("deployButton")
-    assert(not DeploymentUI.IsVisible(), "大坝机密没有进入行动")
+    assert(not DeploymentUI.IsVisible(), "鹰嘴坝区机密没有进入行动")
     assert(Label("headerBalance"):GetText() == Data.FormatMoney(Data.Balance), "本地行动发生真实扣币")
     assert(UI.GetRoot():FindById("actionMapScreen"):IsVisible(), "开始行动未显示地图")
     assert(not UI.GetRoot():FindById("chestViewport"):IsVisible(), "未点击点位时不应显示保险箱")
     Click("supplyPoint_medical_bag")
-    assert(require("LootUI").IsLootVisible(), "大坝机密医疗包未进入搜刮")
+    assert(require("LootUI").IsLootVisible(), "鹰嘴坝区机密医疗包未进入搜刮")
     local context = require("ActionSession").GetContext()
-    assert(context.map == "大坝" and context.mode == "机密", "同图机密模式没有传递到行动")
+    assert(context.map == "鹰嘴坝区" and context.mode == "机密", "同图机密模式没有传递到行动")
     for _, id in ipairs({ "lootPointContext", "lootDropProfile", "lootInteractionHint" }) do
         assert(not UI.GetRoot():FindById(id), "机密搜刮仍显示爆率或说明文字")
     end

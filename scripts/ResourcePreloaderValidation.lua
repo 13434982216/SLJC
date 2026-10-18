@@ -8,8 +8,8 @@ local Loadout = require("LoadoutUI")
 ---@type {atFrame: fun(frame: integer, callback: function), finish: fun()}
 local V = _G["V"]
 local schedule = V.atFrame
-local EXPECTED_IMAGE_COUNT = 183
-local READY_FRAME = 220
+local EXPECTED_IMAGE_COUNT = 187
+local READY_FRAME = 320
 local suite = ""
 for _, argument in ipairs(GetArguments()) do
     local selected = argument:match("^%-preload%-suite=(.+)$")

@@ -1,4 +1,4 @@
--- 破壁行动保管区：整片柜墙共用一个倒计时，每个柜门独立破解；超时后未开启的柜门全部锁死。
+-- 联锁保管区：整片柜墙共用一个倒计时，每个柜门独立破解；超时后未开启的柜门全部锁死。
 ---@class DamLockerSession
 ---@field Update fun(self: DamLockerSession, dt: number)
 ---@field Select fun(self: DamLockerSession): string
@@ -98,7 +98,7 @@ function DamLocker:BeginOpening()
     self.stage = "opening"
     self.openingTime = 0
     self.feedback = "3 个信号已命中，正在释放锁栓"
-    print("[大坝保险柜] " .. self.feedback)
+    print("[鹰嘴坝区保险柜] " .. self.feedback)
 end
 
 -- 超时只锁死尚未破解的柜门；已开启柜门与箱内物资不受影响。
@@ -124,7 +124,7 @@ function DamLocker:Update(dt)
         if self.openingTime >= 0.9 then
             self.stage = "success"
             self.feedback = "保险柜已开启"
-            print("[大坝保险柜] 柜门已释放，开放单件物资搜刮")
+            print("[鹰嘴坝区保险柜] 柜门已释放，开放单件物资搜刮")
         end
     end
 end
@@ -138,7 +138,7 @@ function DamLocker:Select()
         self.mistakes = self.mistakes + 1
         self.cooldown, self.feedbackTime = 0.45, 0.8
         self.feedback = "信号未对齐，已命中次数保留"
-        print("[大坝保险柜] 信号未命中，保留已同步模块和倒计时")
+        print("[鹰嘴坝区保险柜] 信号未命中，保留已同步模块和倒计时")
         return "miss"
     end
     self.verified[index] = true
@@ -149,7 +149,7 @@ function DamLocker:Select()
     end
     self.cooldown, self.feedbackTime = 0.22, 0
     self.feedback = string.format("模块 [ %02d ] 已同步  ·  命中 %d / %d", self.modules[index], self.hits, self.requiredHits)
-    print("[大坝保险柜] " .. self.feedback)
+    print("[鹰嘴坝区保险柜] " .. self.feedback)
     if self.hits >= self.requiredHits then self:BeginOpening() end
     return "hit"
 end
@@ -165,7 +165,7 @@ function DamWall.New(seed, doors)
     self.remaining = self.duration
     self.expired = false
     self.lockers = {}
-    print("[大坝保险柜] 保管区信号终端已连接：可开 " .. self.doors
+    print("[鹰嘴坝区保险柜] 保管区信号终端已连接：可开 " .. self.doors
         .. " 个柜门，共用倒计时 " .. self.duration .. " 秒，命中 3 个不同频带开启")
     return self
 end
@@ -202,7 +202,7 @@ function DamWall:Expire()
     for _, locker in pairs(self.lockers) do
         if locker:Expire() then locked = locked + 1 end
     end
-    print("[大坝保险柜] 保管区倒计时归零，锁死 " .. locked .. " 个未开启柜门")
+    print("[鹰嘴坝区保险柜] 保管区倒计时归零，锁死 " .. locked .. " 个未开启柜门")
 end
 
 function DamWall:Update(dt)

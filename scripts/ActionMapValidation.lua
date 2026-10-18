@@ -189,7 +189,7 @@ V.atFrame(35, function()
         Click("backToActionMap")
         assert(Map.IsVisible() and not Widget("chestViewport"):IsVisible(), "无法返回地图")
     end
-    local breach = assert(require("ActionMapConfig").Get("大坝")).safes[5]
+    local breach = assert(require("ActionMapConfig").Get("鹰嘴坝区")).safes[5]
     UI.Layout()
     local map = Widget("actionMapImage"):GetAbsoluteLayout()
     local marker = Widget("highValuePoint5"):GetAbsoluteLayout()
@@ -197,13 +197,13 @@ V.atFrame(35, function()
     assert(breach.chest == 27 and breach.lockStyle == "wall"
         and math.abs(marker.x + marker.w / 2 - map.x - breach.x * map.w) <= tolerance
         and math.abs(marker.y + marker.h / 2 - map.y - breach.y * map.h) <= tolerance,
-        "坝顶破壁行动点位没有对应截图位置或覆盖原保险箱")
+        "坝顶联锁行动点位没有对应位置或覆盖原保险箱")
     Click("highValuePoint5", true)
     assert(require("DamSafeUI").IsVisible() and not Widget("chestViewport"):IsVisible(),
-        "只有坝顶新增点位应显示破壁行动柜墙")
+        "只有坝顶新增点位应显示联锁行动柜墙")
     Key(KEY_ESCAPE)
     assert(Map.IsVisible() and captured == nil)
-    print("[地图验证] 原四箱保持旧款，坝顶独立破壁行动点位、鼠标/触摸及返回地图通过")
+    print("[地图验证] 原四箱保持旧款，坝顶独立联锁行动点位、鼠标/触摸及返回地图通过")
 end)
 
 V.atFrame(45, function()

@@ -393,7 +393,7 @@ function DamSafeUI.OpenDoor(index)
     local locker = wall_:GetLocker(chest)
     if locker.stage == "expired" then
         DamSafeUI.Refresh()
-        print("[大坝保险柜] 第 " .. ordinal .. " 号柜门已超时锁定，无法开启")
+        print("[鹰嘴坝区保险柜] 第 " .. ordinal .. " 号柜门已超时锁定，无法开启")
         return false
     end
     if locker.stage == "success" then
@@ -407,7 +407,7 @@ function DamSafeUI.OpenDoor(index)
     GameAudio.SetLoop("safe_unlock", locker.stage == "cracking" or locker.stage == "opening")
     if terminal_ then terminal_:Animate({ keyframes = { [0] = { opacity = 0, translateY = 8 },
         [1] = { opacity = 1, translateY = 0 } }, duration = 0.18, fillMode = "forwards" }) end
-    print("[大坝保险柜] 连接第 " .. ordinal .. " 号柜门终端，进度保留")
+    print("[鹰嘴坝区保险柜] 连接第 " .. ordinal .. " 号柜门终端，进度保留")
     return true
 end
 
@@ -424,7 +424,7 @@ function DamSafeUI.Open()
             return DamSafeUI.OpenDoor(index)
         end
     end
-    print("[大坝保险柜] 保管区没有可开启的柜门")
+    print("[鹰嘴坝区保险柜] 保管区没有可开启的柜门")
     return false
 end
 
@@ -458,11 +458,11 @@ function DamSafeUI.Show(index)
     if not wall_ then wall_ = Game.Wall.New(round * 127 + index * 71, DOOR_COLUMNS) end
     chest_, state_, signature_ = 0, nil, ""
     DamSafeUI.CloseDecoder()
-    if context_ then context_:SetText(marker.name .. "  /  破壁行动保管区") end
+    if context_ then context_:SetText(marker.name .. "  /  联锁保管区") end
     root_:Show()
     DamSafeUI.UpdateLayout(true)
     DamSafeUI.Refresh()
-    print("[大坝保险柜] 显示嵌墙式柜群，点位 " .. index .. "，可开 " .. DOOR_COLUMNS .. " 个柜门")
+    print("[鹰嘴坝区保险柜] 显示嵌墙式柜群，点位 " .. index .. "，可开 " .. DOOR_COLUMNS .. " 个柜门")
     return true
 end
 
@@ -637,7 +637,7 @@ function DamSafeUI.Build(onReturn, onLoot, onInventory)
         verticalAlign = "middle", textAlign = "center" })
     openedLabel_ = Label("已开启 0 / " .. DOOR_COLUMNS, 10, C.muted, { id = "damSafeOpenedCount", width = "100%", height = 20,
         verticalAlign = "middle", textAlign = "center" })
-    context_ = Label("破壁行动保管区", 11, C.muted, { position = "absolute", bottom = 16, left = 16, width = "72%" })
+    context_ = Label("联锁保管区", 11, C.muted, { position = "absolute", bottom = 16, left = 16, width = "72%" })
     preview_ = UI.Panel { width = "100%", height = "100%", children = {
         Decoration("room", { position = "absolute", left = 0, top = 0, width = "100%", height = "100%" }),
         UI.SafeAreaView { width = "100%", height = "100%", alignItems = "center", pointerEvents = "box-none", children = {
@@ -648,7 +648,7 @@ function DamSafeUI.Build(onReturn, onLoot, onInventory)
                         verticalAlign = "middle", backgroundColor = { 59, 24, 25, 220 } }), remaining_, openedLabel_ } },
             Button("‹ 返回地图", function() DamSafeUI.Return() end, { id = "damSafeBack", position = "absolute", left = 16, top = 16, width = 120, height = 38 }),
             Button("背包  /  B", function() starts_ = {}; onInventory() end, { id = "damSafeInventory", position = "absolute", right = 16, bottom = 16, width = 106, height = 38 }),
-            Label("大坝  /  破壁行动", 11, C.white, { position = "absolute", top = 23, right = 20, textAlign = "right" }),
+            Label("鹰嘴坝区  /  联锁行动", 11, C.white, { position = "absolute", top = 23, right = 20, textAlign = "right" }),
             wallHint_, context_,
         } },
     } }

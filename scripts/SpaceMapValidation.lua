@@ -1,4 +1,4 @@
--- 通过 ResourcePreloaderValidation 的 SpaceMapValidation 套件验收航天入口与大坝回归。
+-- 通过 ResourcePreloaderValidation 的 SpaceMapValidation 套件验收航天入口与鹰嘴坝区回归。
 local UI = require("urhox-libs/UI")
 local Map = require("ActionMapUI")
 local Maps = require("ActionMapConfig")
@@ -82,19 +82,19 @@ local function CheckMap(name)
     local exit = Widget("fixedExitPoint1"):GetAbsoluteLayout()
     assert(math.abs(exit.x + exit.w / 2 - r.x - definition.exit.x * r.w) <= tolerance
         and math.abs(exit.y + exit.h / 2 - r.y - definition.exit.y * r.h) <= tolerance,
-        "[航天验证] 撤离点仍位于大坝坐标")
+        "[航天验证] 撤离点仍位于鹰嘴坝区坐标")
 end
 
 V.atFrame(15, function()
-    assert(Map.SupportsMap("space") and Map.SupportsMap("航天基地") and Map.SupportsMap("大坝")
-        and Map.SupportsMap("核电站") and Map.SupportsMap("nuclear"), "[航天验证] 地图能力判断错误")
+    assert(Map.SupportsMap("space") and Map.SupportsMap("苍穹发射场") and Map.SupportsMap("鹰嘴坝区")
+        and Map.SupportsMap("碧流能源站") and Map.SupportsMap("nuclear"), "[航天验证] 地图能力判断错误")
     assert(cache:Exists("image/space_map_clean.png"), "[航天验证] 航天底图不在本地资源中")
     Deployment.SelectMap(3)
     Deployment.SelectMode(1)
     Click("deployButton")
-    assert(Session.GetContext().map == "航天基地" and Session.GetContext().mode == "机密",
+    assert(Session.GetContext().map == "苍穹发射场" and Session.GetContext().mode == "机密",
         "[航天验证] 航天机密没有进入真实行动")
-    CheckMap("航天基地")
+    CheckMap("苍穹发射场")
     for _, point in ipairs(Map.SupplyPoints) do
         local chest = assert(Session.GetSupplyContainer(point.id))
         Click("supplyPoint_" .. point.id)
@@ -152,7 +152,7 @@ V.atFrame(35, function()
     UI.Layout()
     local server = Widget("supplyPoint_server"):GetAbsoluteLayout()
     Map.SetZoom(2, server.x + server.w / 2, server.y + server.h / 2)
-    CheckMap("航天基地")
+    CheckMap("苍穹发射场")
     Click("supplyPoint_server")
     assert(Loot.IsLootVisible(), "[航天验证] 二倍缩放后的点位无法点击")
     Key(KEY_ESCAPE)
@@ -161,20 +161,20 @@ V.atFrame(35, function()
     Key(KEY_ESCAPE)
     Deployment.SelectMap(1)
     Click("deployButton")
-    assert(Session.GetContext().map == "航天基地" and Map.GetView().zoom == 1,
+    assert(Session.GetContext().map == "苍穹发射场" and Map.GetView().zoom == 1,
         "[航天验证] 选择其他地图覆盖了尚未撤离的航天局")
-    CheckMap("航天基地")
+    CheckMap("苍穹发射场")
     assert(Session.GetLoot(assert(Session.GetSupplyContainer("server"))) == firstContainer,
         "[航天验证] 返回部署后容器状态丢失")
     Click("fixedExitPoint1")
-    assert(Results.IsVisible() and Session.GetReport().map == "航天基地" and not Session.IsActive(),
+    assert(Results.IsVisible() and Session.GetReport().map == "苍穹发射场" and not Session.IsActive(),
         "[航天验证] 航天撤离未结束本局")
     Key(KEY_ESCAPE)
     Deployment.SelectMap(3)
     Deployment.SelectMode(2)
     Click("deployButton")
     assert(Session.GetContext().mode == "绝密", "[航天验证] 绝密未传入本局上下文")
-    CheckMap("航天基地")
+    CheckMap("苍穹发射场")
     Click("highValuePoint1")
     OpenSafe()
     assert(captured ~= safeSessions[1] and captured.stage == "cracking" and captured.active == 1,
@@ -192,7 +192,7 @@ end)
 
 V.atFrame(55, function()
     for _, point in ipairs(Map.SupplyPoints) do
-        local confidential = assert(Supply.GetProfile("航天基地", "机密", point.id))
+        local confidential = assert(Supply.GetProfile("苍穹发射场", "机密", point.id))
         local topSecret = assert(Supply.GetProfile("space", "topSecret", point.id))
         local sum = 0
         for _, value in pairs(topSecret.weights) do assert(value >= 0); sum = sum + value end
@@ -222,16 +222,16 @@ V.atFrame(55, function()
         confidential.weights.empty, topSecret.weights.empty = 999, 999
         assert(Supply.GetProfile("dam", "confidential", point.id).weights.empty == previous
             and Supply.GetProfile("space", "confidential", point.id).weights.empty ~= 999,
-            "[航天验证] 航天/大坝可变配置相互污染")
+            "[航天验证] 航天/鹰嘴坝区可变配置相互污染")
     end
     Click("fixedExitPoint1")
     Key(KEY_ESCAPE)
     Deployment.SelectMap(1)
     Deployment.SelectMode(1)
     Click("deployButton")
-    CheckMap("大坝")
+    CheckMap("鹰嘴坝区")
     Click("supplyPoint_medical_bag")
-    assert(Loot.IsLootVisible(), "[航天验证] 大坝切回后原搜刮失效")
+    assert(Loot.IsLootVisible(), "[航天验证] 鹰嘴坝区切回后原搜刮失效")
     Key(KEY_ESCAPE)
     Click("fixedExitPoint1")
     Key(KEY_ESCAPE)
@@ -245,10 +245,10 @@ V.atFrame(55, function()
     Click("deployButton")
     -- 截图阶段不收取实物；恢复真实库存后只显示航天底图。
     if not Map.IsVisible() then
-        assert(Session.Begin("航天基地", "机密", 73129))
+        assert(Session.Begin("苍穹发射场", "机密", 73129))
         Deployment.Hide()
         Map.Show()
     end
-    print("[航天验证] 两模式掉落白名单、配置隔离、大坝回切和库存恢复通过")
+    print("[航天验证] 两模式掉落白名单、配置隔离、鹰嘴坝区回切和库存恢复通过")
     V.finish()
 end)

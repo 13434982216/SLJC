@@ -87,8 +87,8 @@ end
 
 V.atFrame(8, function()
     require("DeploymentUI").Hide()
-    -- 本套件验证大坝原有保险箱的滚轮解码，坝顶破壁行动柜墙另行验证。
-    require("ActionSession").Begin("大坝", "普通", 7421)
+    -- 本套件验证鹰嘴坝区原有保险箱的滚轮解码，坝顶联锁行动柜墙另行验证。
+    require("ActionSession").Begin("鹰嘴坝区", "普通", 7421)
     ReturnToActionMap()
     HandleUpdate("Update", { GetFloat = function() return 0 end } --[[@as UpdateEventData]])
     ShowSafePreview(1)
@@ -168,7 +168,7 @@ V.atFrame(100, function()
     end
 end)
 
--- 三个受控相位用于序列截图：同一绿色字符从中央框上方经过中心，再移动到下方。
+-- 三个受控相位用于序列观察：同一绿色字符从中央框上方经过中心，再移动到下方。
 V.atFrame(105, function()
     assert(captured)
     for _, column in ipairs(captured.columns) do column.speed = 0 end

@@ -1,5 +1,5 @@
 -- 横屏保险箱交互，基于 scaffold-2d 的 UI 生命周期与事件结构。
--- 原有保险箱保留落地大箱和滚轮解码；仅指定破壁行动点位使用柜墙信号同步终端。
+-- 原有保险箱保留落地大箱和滚轮解码；仅指定联锁行动点位使用柜墙信号同步终端。
 local UI = require("urhox-libs/UI")
 local LockGame = require("LockGame")
 local DamSafeUI = require("DamSafeUI")
@@ -195,7 +195,7 @@ function Start()
     }, function() CreateUI() end)
     SubscribeToEvent("Update", "HandleUpdate")
     SubscribeToEvent("KeyDown", "HandleKeyDown")
-    print("[保险箱] 界面启动：原保险箱滚轮破解，坝顶破壁行动柜墙同步解锁；F 交互、空格开锁、Esc 退出")
+    print("[保险箱] 界面启动：原保险箱滚轮破解，坝顶联锁行动柜墙同步解锁；F 交互、空格开锁、Esc 退出")
 end
 
 function CreateUI()
@@ -302,7 +302,7 @@ function CreateUI()
         CloseSafe()
         if not ActionSession.IsActive() and not ActionMapUI.SupportsMap(map) then
             DeploymentUI.Show()
-            UI.Toast.Show("当前可探索地图为大坝、核电站、航天基地，其他地图暂仅提供部署预览", { duration = 3, variant = "info" })
+            UI.Toast.Show("当前可探索地图为鹰嘴坝区、碧流能源站、苍穹发射场，其他地图暂仅提供部署预览", { duration = 3, variant = "info" })
             print("[行动] 当前地图未实现，保留部署预览，不替换为其他地图底图")
             return
         end

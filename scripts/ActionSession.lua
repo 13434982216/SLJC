@@ -51,7 +51,7 @@ local elapsed_ = 0
 local cash_ = 0
 local opened_ = 0
 local depositSequence_ = 0
-local map_, mode_ = "大坝", "普通"
+local map_, mode_ = "鹰嘴坝区", "普通"
 ---@type table<string, number>
 local loot_ = {}
 ---@type table<number, boolean>
@@ -198,7 +198,7 @@ function Session.Begin(map, mode, seed)
     elapsed_, cash_, opened_, depositSequence_ = 0, 0, 0, 0
     loot_, collected_, openedChests_, containers_, computerSessions_ = {}, {}, {}, {}, {}
     report_ = nil
-    map_, mode_ = map or "大坝", mode or "普通"
+    map_, mode_ = map or "鹰嘴坝区", mode or "普通"
     print("[行动账本] 开始第 " .. round_ .. " 局：" .. map_ .. " / " .. mode_)
     return true
 end

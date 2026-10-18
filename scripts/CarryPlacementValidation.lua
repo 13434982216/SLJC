@@ -559,7 +559,7 @@ end)
 
 V.atFrame(20, function()
     Loadout.Hide()
-    Session.Begin("大坝", "普通", 45)
+    Session.Begin("鹰嘴坝区", "普通", 45)
     local chest = Session.GetLoot(1)
     chest.entries = {
         { token = "carry-test-one", id = "gold_ssd", column = 1, row = 1, width = 1, height = 1,
@@ -658,7 +658,7 @@ V.atFrame(35, function()
     assert(Inventory:MoveMaterial("red_gpu", "warehouse", "backpack", Position(1, 3, 1)))
     assert(Inventory:MoveMaterial("gold_phone_satellite", "warehouse", "backpack", Position(1, 5, 1)))
     assert(Inventory:MoveMaterial("gold_ssd", "warehouse", "pockets", Position(1, 1, 1)))
-    Session.Begin("大坝", "普通", 66)
+    Session.Begin("鹰嘴坝区", "普通", 66)
     local chest = Session.GetLoot(1)
     chest.entries = { { token = "put-unknown", id = "gold_ssd", column = 7, row = 2, width = 1, height = 1,
         taken = false, found = false, searchProgress = 0 } }
@@ -897,7 +897,7 @@ V.atFrame(100, function()
     assert(Inventory:MoveMaterial("gold_ssd", "warehouse", "pockets", Position(1, 1, 1)))
     assert(Inventory:MoveMaterial("gold_ssd", "warehouse", "pockets", Position(3, 3, 1)))
     assert(Inventory:MoveMaterial("red_gpu", "warehouse", "backpack", Position(1, 1, 3)))
-    Session.Begin("大坝", "普通", 45)
+    Session.Begin("鹰嘴坝区", "普通", 45)
     assert(Loot.ShowInventory())
     UI.Layout()
     local first, last

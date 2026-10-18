@@ -67,10 +67,10 @@ Inventory.Items = {
         description = "沿用当前四格容量。可卸下回库或替换，外观和后续型号尚未设计。" },
     { id = "documents", name = "机密文件", category = "material", grade = "purple", rarity = "紫色", gridWidth = 2, gridHeight = 2, color = { 181, 137, 220, 255 },
         price = 45000, slots = 0, weight = "0.3 kg", code = "INTEL / 01",
-        description = "旧版概念物资，名称与正式物品映射尚未核实，保留原占格及价格兼容旧存档；不进入新随机掉落池。出售后结算哈弗币。", footprintVerified = false },
+        description = "旧版概念物资，名称与正式物品映射尚未核实，保留原占格及价格兼容旧存档；不进入新随机掉落池。出售后结算信用点。", footprintVerified = false },
     { id = "gold", name = "金条", category = "material", grade = "gold", rarity = "金色", gridWidth = 2, gridHeight = 1, color = { 239, 197, 107, 255 },
         price = 80000, slots = 0, weight = "1.0 kg", code = "VALUABLE / 02",
-        description = "旧版概念金条，保留原占格及价格兼容旧存档；不进入新随机掉落池，不等同正式物品万足金条。出售后结算哈弗币。", footprintVerified = false },
+        description = "旧版概念金条，保留原占格及价格兼容旧存档；不进入新随机掉落池，不等同正式物品万足金条。出售后结算信用点。", footprintVerified = false },
 }
 
 for level, tier in ipairs(SafeConfig.Tiers) do
@@ -904,7 +904,7 @@ function Inventory:Buy(id, quantity)
     if not item or item.category == "material" or item.purchasable == false then return false, "该物品暂未开放购买" end
     if not IsWhole(quantity, 99) or quantity < 1 then return false, "购买数量无效" end
     local total = item.price * quantity
-    if self.balance < total then return false, "哈弗币不足" end
+    if self.balance < total then return false, "信用点不足" end
     if self:GetCount(id) + quantity > MAX_COUNT then return false, "装备持有数量已达上限" end
     local snapshot = self:GetSnapshot()
     snapshot.balance = snapshot.balance - total
@@ -932,7 +932,7 @@ function Inventory:Sell(id, quantity)
         snapshot.carry[category][id] = (snapshot.carry[category][id] or 0) - amount
         remove = remove - amount
     end
-    return self:Commit(snapshot, "出售 " .. item.name .. " ×" .. quantity .. "，收入 " .. Data.FormatMoney(total) .. " 哈弗币")
+    return self:Commit(snapshot, "出售 " .. item.name .. " ×" .. quantity .. "，收入 " .. Data.FormatMoney(total) .. " 信用点")
 end
 
 function Inventory:Equip(id)

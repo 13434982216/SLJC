@@ -262,7 +262,7 @@ end
 local function CheckPoint(spec)
     local before = Inventory:GetSnapshot()
     local normal = assert(Config.GetProfile("dam", "normal", spec.id))
-    local confidential = assert(Config.GetProfile("大坝", "机密", spec.id))
+    local confidential = assert(Config.GetProfile("鹰嘴坝区", "机密", spec.id))
     assert(not Equal(normal.weights, confidential.weights) and normal ~= confidential
         and normal.weights ~= confidential.weights and normal.itemWeights ~= confidential.itemWeights,
         "[物资验证] 普通/机密只是改文案或共享可变配置：" .. spec.id)
@@ -272,7 +272,7 @@ local function CheckPoint(spec)
         local minimum = assert(mode == "normal" and spec.rolls[1] or spec.rolls[3])
         local maximum = assert(mode == "normal" and spec.rolls[2] or spec.rolls[4])
         CheckDistribution(profile, expected, minimum, maximum, "[物资验证] " .. spec.id .. "/" .. mode .. "：")
-        assert(Equal(profile, Config.GetProfile("大坝", index == 1 and "普通" or "机密", spec.id)), "[物资验证] 中文配置别名不一致")
+        assert(Equal(profile, Config.GetProfile("鹰嘴坝区", index == 1 and "普通" or "机密", spec.id)), "[物资验证] 中文配置别名不一致")
         local chest = assert(Session.GetSupplyContainer(spec.id))
         local rolls = 0
         Roll.RollProfile = function(p, rng)
@@ -285,7 +285,7 @@ local function CheckPoint(spec)
             "[物资验证] Generate 实际抽数超范围或额外补物")
         CheckContainer(container, chest, 19, profile)
         Roll.RollProfile = originalProfile
-        local again = assert(originalGenerate(chest, 19, index == 1 and "普通" or "机密", SEED, "大坝", spec.id))
+        local again = assert(originalGenerate(chest, 19, index == 1 and "普通" or "机密", SEED, "鹰嘴坝区", spec.id))
         assert(Equal(container, again) and container ~= again and container.entries ~= again.entries,
             "[物资验证] 固定种子/中文别名不可复现或新生成共享表")
         if #again.entries > 0 then
@@ -382,7 +382,7 @@ local function InstallCounter()
         local info = assert(Session.GetContainerInfo(chest))
         assert(info.id == chest, "[物资验证] 容器信息错误地复用其他点位 ID")
         if not info.locked then
-            assert(map == "大坝" and pointId == info.pointId, "[物资验证] 普通点位未传地图及点位上下文")
+            assert(map == "鹰嘴坝区" and pointId == info.pointId, "[物资验证] 普通点位未传地图及点位上下文")
         end
         return originalGenerate(chest, round, mode, seed, map, pointId)
     end
@@ -391,7 +391,7 @@ end
 local function CacheFirstRound()
     assert(not Session.IsActive(), "[物资验证] 必须独立运行，不能叠加已有行动/UI 测试")
     state.baseline = Inventory:GetSnapshot()
-    Begin("大坝", "普通")
+    Begin("鹰嘴坝区", "普通")
     state.round = Session.GetContext().round
     InstallCounter()
     for _, id in ipairs({ 0, -1, 1.5, math.huge, 0 / 0, 37 }) do
@@ -401,7 +401,7 @@ local function CacheFirstRound()
     for _, info in ipairs(state.infos) do
         assert(Session.HasLootRemaining(info.id) and not state.calls[info.id], "[物资验证] 未生成剩余查询触发roll")
         local container = assert(Session.GetLoot(info.id), "[物资验证] 点位没有独立容器：" .. info.pointId)
-        local profile = assert(Config.GetProfile("大坝", "普通", info.pointId))
+        local profile = assert(Config.GetProfile("鹰嘴坝区", "普通", info.pointId))
         CheckContainer(container, info.id, state.round, profile)
         if info.locked then assert(#container.entries == 2, "[物资验证] 保险箱首次生成不是普通模式 2 件") end
         state.containers[info.id] = container
@@ -445,7 +445,7 @@ end
 
 local function CheckCacheAcrossFrames()
     local context = Copy(Session.GetContext())
-    assert(not Session.Begin("航天基地", "绝密", 999), "[物资验证] 活跃局允许更换上下文/种子")
+    assert(not Session.Begin("苍穹发射场", "绝密", 999), "[物资验证] 活跃局允许更换上下文/种子")
     assert(Equal(context, Session.GetContext()), "[物资验证] 重入改变本局上下文")
     Session.Update(3)
     for index = #state.infos, 1, -1 do
@@ -467,7 +467,7 @@ local function CheckCacheAcrossFrames()
 end
 
 local function CheckNextRound()
-    Begin("大坝", "普通")
+    Begin("鹰嘴坝区", "普通")
     assert(Session.GetContext().round == state.round + 1, "[物资验证] 下一局没有递增 round")
     for index = #state.infos, 1, -1 do
         local info = state.infos[index]
@@ -479,7 +479,7 @@ local function CheckNextRound()
         ---@type LootContainer?
         local expected = nil
         if info.locked then expected = originalGenerate(info.id, Session.GetContext().round, "普通", SEED)
-        else expected = originalGenerate(info.id, Session.GetContext().round, "普通", SEED, "大坝", info.pointId) end
+        else expected = originalGenerate(info.id, Session.GetContext().round, "普通", SEED, "鹰嘴坝区", info.pointId) end
         assert(Equal(container, expected), "[物资验证] 逆序打开影响生产种子结果")
         for _, entry in ipairs(container.entries) do assert(not state.oldTokens[entry.token], "[物资验证] 下一局复用旧 token") end
     end
@@ -496,7 +496,7 @@ local function CheckNextRound()
     Roll.Generate = originalGenerate
     -- 未知/未开放地图模式的普通物资点必须拒绝，不能通过 Session 回退到普通点位配置。
     -- 保险箱仍走无 pointId 的历史兼容接口，不把该接口的默认模式行为误当新点位规则。
-    for _, context in ipairs({ {"未知地图","普通"}, {"大坝","未知模式"}, {"核电站","普通"}, {"大坝","绝密"} }) do
+    for _, context in ipairs({ {"未知地图","普通"}, {"鹰嘴坝区","未知模式"}, {"碧流能源站","普通"}, {"鹰嘴坝区","绝密"} }) do
         Begin(context[1], context[2])
         for _, spec in ipairs(EXPECTED) do
             assert(not Session.GetLoot(assert(Session.GetSupplyContainer(spec.id))), "[物资验证] Session 未拒绝非法普通点位上下文")
@@ -507,7 +507,7 @@ local function CheckNextRound()
 end
 
 local function CheckEmptyCache()
-    Begin("大坝", "机密")
+    Begin("鹰嘴坝区", "机密")
     local calls = 0
     -- 只替换独立 RNG：真实 RollProfile 仍走空签分支；同时验证最小抽数与全空无保底。
     Roll.NewRandom = function() return function() return 0 end end
@@ -562,7 +562,7 @@ local function CheckAtomicTransfers()
     initial.equipped.backpack, initial.equipped.rig = "pack_gt5", "rig_gir"
     initial.carry.pockets.green_circuit_board = 2 -- 两件旧携行 + 一件仓库，与新拾取实例区分。
     assert(Inventory:Restore(initial))
-    Begin("大坝", "普通")
+    Begin("鹰嘴坝区", "普通")
     local source = assert(Session.GetSupplyContainer("toolbox"))
     local other = assert(Session.GetSupplyContainer("medical_bag"))
     Roll.Generate = function(chest, round, mode, seed, map, pointId)
@@ -668,7 +668,7 @@ local function CheckAtomicTransfers()
     assert(not Session.TakeLoot(source, deposit.token, "pockets")
         and not Session.PutLoot(source, entry.id, "pockets", 1)
         and Equal(settled, Inventory:GetSnapshot()), "[物资验证] 结束后仍能拿放")
-    Begin("大坝", "普通")
+    Begin("鹰嘴坝区", "普通")
     for _, prior in ipairs({ deposit, safe.entries[#safe.entries] }) do
         assert(not Session.GetEntry(source, prior.token) and not Session.GetEntry(safeId, prior.token)
             and not Session.TakeLoot(source, prior.token, "pockets")
@@ -710,41 +710,41 @@ local function CheckUserMaterials()
     }
     -- 四张新增截图的独立期望：名称、截图价、横宽、纵高、资料页 ID。
     local collectibles = {
-        red_africa_heart = { "非洲之心", 13798384, 1, 1, 1044 },
-        red_ocean_tear = { "海洋之泪", 32099233, 1, 1, 1204 },
+        red_africa_heart = { "巨型钻石原石", 13798384, 1, 1, 1044 },
+        red_ocean_tear = { "深海蓝宝石", 32099233, 1, 1, 1204 },
         red_tank_model = { "主战坦克模型", 2142119, 3, 3, 1041 },
-        red_chess_board = { "“纵横”", 3435702, 3, 3, 1047 },
+        red_chess_board = { "奢华棋盘", 3435702, 3, 3, 1047 },
         red_impressionist_painting = { "印象派名画", 2105569, 3, 3, 1203 },
-        red_tear_crown = { "万金泪冠", 3294707, 3, 3, 1048 },
+        red_tear_crown = { "宝石泪冠", 3294707, 3, 3, 1048 },
         red_fine_porcelain = { "名窑瓷器", 1495216, 2, 4, 1226 },
         red_ifv_model = { "步战车模型", 1386437, 3, 2, 1045 },
-        red_reis_gramophone = { "雷斯的留声机", 1282036, 2, 3, 1050 },
-        red_claudius_bust = { "克劳迪乌斯半身像", 1392878, 2, 3, 1042 },
-        red_fishmoon_scepter = { "鱼月徽权杖首", 7322738, 2, 3, 1353 },
+        red_reis_gramophone = { "古董留声机", 1282036, 2, 3, 1050 },
+        red_claudius_bust = { "古代大理石半身像", 1392878, 2, 3, 1042 },
+        red_fishmoon_scepter = { "黄金权杖首", 7322738, 2, 3, 1353 },
         red_life_support = { "便携式生命支持系统", 648781, 2, 2, 1256 },
         red_musket_display = { "滑膛枪展品", 736050, 4, 1, 1046 },
         red_gold_crocodile = { "黄金鳄鱼头雕像", 521227, 2, 2, 1227 },
-        red_celestial_globe = { "“天圆地方”", 578433, 2, 2, 1040 },
+        red_celestial_globe = { "古代天体仪", 578433, 2, 2, 1040 },
         gold_gazelle = { "黄金瞪羚", 432780, 2, 2, 1043 },
         gold_spinosaur_claw = { "棘龙爪化石", 350040, 2, 1, 1049 },
         gold_bullion = { "万足金条", 333903, 1, 2, 948 },
-        gold_saeed_watch = { "赛伊德的怀表", 216831, 1, 1, 950 },
+        gold_saeed_watch = { "古董怀表", 216831, 1, 1, 950 },
         gold_luxury_watch = { "名贵机械表", 212469, 1, 1, 949 },
         gold_gilded_card = { "鎏金卡牌", 197787, 1, 1, 1217 },
         gold_local_jewelry = { "本地特色首饰", 398896, 3, 2, 947 },
         gold_mantel_clock = { "座钟", 199972, 2, 2, 951 },
         gold_jeweled_crown = { "珠宝头冠", 145282, 3, 1, 946 },
-        gold_hummel_figurine = { "荷美尔陶俑", 91550, 1, 2, 957 },
+        gold_hummel_figurine = { "古典陶瓷人偶", 91550, 1, 2, 957 },
         gold_laurel_crown = { "金枝桂冠", 85856, 2, 1, 952 },
         gold_dancing_lady = { "起舞的女郎挂饰", 84443, 1, 2, 1354 },
-        gold_saeed_crossbow = { "赛伊德的手弩", 83934, 2, 1, 961 },
-        gold_reis_music_book = { "雷斯的乐谱本", 90955, 1, 2, 959 },
+        gold_saeed_crossbow = { "精致手弩", 83934, 2, 1, 961 },
+        gold_reis_music_book = { "古董乐谱本", 90955, 1, 2, 959 },
         gold_merit_medal = { "功绩勋章", 82213, 1, 1, 960 },
         gold_guard_ring = { "卫队金扳指", 171197, 1, 1, 953 },
         gold_employee_award = { "优秀雇员奖杯", 68458, 1, 1, 958 },
-        gold_gathros_judgment = { "格赫罗斯的审判", 64141, 1, 1, 1205 },
+        gold_gathros_judgment = { "审判徽记", 64141, 1, 1, 1205 },
         gold_telepathy_cube = { "心灵感应.魔方", 76771, 1, 1, 954 },
-        gold_asara_goblet = { "阿萨拉特色酒杯", 63296, 1, 1, 963 },
+        gold_asara_goblet = { "古典金属酒杯", 63296, 1, 1, 963 },
         gold_pen = { "金笔", 62567, 1, 1, 1206 },
         gold_raven_pendant = { "渡鸦项坠", 63471, 1, 1, 955 },
         gold_clockwork_music_box = { "发条八音盒", 59277, 1, 1, 962 },
@@ -752,9 +752,9 @@ local function CheckUserMaterials()
         gold_clam_pearls = { "三角蚌小珍珠", 56760, 1, 1, 964 },
         gold_mosaic_lamp = { "马赛克灯台", 129208, 2, 3, 976 },
         gold_ceremonial_dagger = { "仪典匕首", 99634, 3, 2, 973 },
-        gold_asara_lantern = { "阿萨拉特色提灯", 36440, 1, 2, 971 },
-        gold_asara_water_jug = { "阿萨拉风情水壶", 34712, 1, 2, 969 },
-        gold_asara_wine_jug = { "阿萨拉特色酒壶", 25044, 1, 2, 965 },
+        gold_asara_lantern = { "民族风提灯", 36440, 1, 2, 971 },
+        gold_asara_water_jug = { "民族风水壶", 34712, 1, 2, 969 },
+        gold_asara_wine_jug = { "民族风酒壶", 25044, 1, 2, 965 },
         purple_pirate_cutlass = { "海盗弯刀", 36322, 1, 1, 966 },
         purple_gold_badge = { "黄金饰章", 22060, 1, 2, 967 },
         purple_horn_wall_decor = { "犄角墙饰", 18508, 2, 1, 975 },
@@ -767,7 +767,7 @@ local function CheckUserMaterials()
         blue_dancing_lady = { "“起舞的女郎”挂饰", 14782, 1, 2, 972 },
         blue_wristband = { "腕带", 10395, 1, 1, 1264 },
         blue_pirate_silver_coin = { "古怪的海盗银币", 8885, 1, 1, 977 },
-        green_asara_ceramics = { "阿萨拉特色陶瓷", 5858, 2, 2, 983 },
+        green_asara_ceramics = { "民族风陶瓷", 5858, 2, 2, 983 },
         green_sun_disc = { "太阳碟", 5235, 2, 2, 981 },
         green_sphinx_statue = { "古老的斯芬克斯像", 5058, 2, 2, 979 },
     }
@@ -803,7 +803,7 @@ local function CheckUserMaterials()
         local size = assert(footprints[item.id])
         assert(Inventory:GetItem(item.id) == item and item.footprintVerified == true
             and item.gridWidth == size[1] and item.gridHeight == size[2]
-            and item.footprintSource == "https://orzice.com/v/info/" .. size[3],
+            and item.footprintSource == "project://footprint/" .. size[3],
             "[物资验证] 物资真实占格或资料来源不一致：" .. item.id)
         local test = Inventory.New(0)
         local fixture = test:GetSnapshot()
@@ -869,11 +869,11 @@ V.atFrame(10, function()
                     "[物资验证] 物资点未一对一映射独立容器")
             end
         end
-        -- 4 个原保险箱 + 破壁行动柜墙一排 10 个柜门 + 22 个普通物资点 = 36 个容器。
+        -- 4 个原保险箱 + 联锁行动柜墙一排 10 个柜门 + 22 个普通物资点 = 36 个容器。
         assert(#state.safeIds == 14 and #state.infos == 36 and not Session.GetSupplyContainer("safe")
             and not Session.GetSupplyContainer("未知点"), "[物资验证] 容器编号不是四个原保险箱、十个柜门加 22 普通物资点")
         assert(state.safeIds[5] == 27 and Session.GetContainerInfo(27).lockStyle == "wall",
-            "[物资验证] 破壁行动柜墙挤占原保险箱或物资容器编号")
+            "[物资验证] 联锁行动柜墙挤占原保险箱或物资容器编号")
         for ordinal = 1, 10 do
             local chest = 26 + ordinal
             assert(state.safeIds[4 + ordinal] == chest and Session.GetContainerInfo(chest).lockStyle == "wall",

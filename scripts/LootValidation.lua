@@ -347,7 +347,7 @@ local function CheckCatalog()
         ids[item.id] = true
         assert(allowed[item.grade] == item.rarity and item.color and item.price > 0, "物资品质/参考价格无效")
         assert(item.footprintVerified == true and type(item.footprintSource) == "string"
-            and item.footprintSource:find("https://orzice.com/v/info/", 1, true), "真实占格缺少核实来源：" .. item.id)
+            and item.footprintSource:find("project://footprint/", 1, true), "真实占格缺少核实来源：" .. item.id)
         if item.grade == "red" or item.grade == "gold" then valuable = valuable + 1 end
         local width, height = Inventory:GetMaterialFootprint(item.id)
         assert(width and height and width >= 1 and height >= 1 and width == math.floor(width) and height == math.floor(height))

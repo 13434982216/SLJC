@@ -642,7 +642,7 @@ local function RefreshDetail()
         detail_:AddChild(Text(nil, "物资占格  " .. columns .. " × " .. rows .. "   /   重量  " .. item.weight, 10, C.white))
     end
     detail_:AddChild(Text("tradeDetailOwned", "", 10, C.green))
-    detail_:AddChild(Text("tradeUnitPrice", (tab_ == "sell" and "回收单价  " or "购买单价  ") .. Money.FormatMoney(item.price) .. " 哈弗币", 10, C.gold))
+    detail_:AddChild(Text("tradeUnitPrice", (tab_ == "sell" and "回收单价  " or "购买单价  ") .. Money.FormatMoney(item.price) .. " 信用点", 10, C.gold))
     equip_ = Button("tradeEquip", "装备此物品", function()
         local ok, message = Inventory:Equip(selectedId_)
         TradeUI.Refresh()
@@ -667,7 +667,7 @@ function TradeUI.Refresh()
     if not item and not root_:FindById("tradeDetailEmpty") then RefreshDetail() end
     SetText("tradeDetailOwned", (tab_ == "sell" and "可售数量  " or "仓库持有  ") .. owned .. (isEquipped and "   /   当前装备" or ""))
     SetText("tradeQuantity", tostring(quantity_))
-    SetText("tradeTotal", item and Money.FormatMoney(item.price * quantity_) .. " 哈弗币" or "")
+    SetText("tradeTotal", item and Money.FormatMoney(item.price * quantity_) .. " 信用点" or "")
     SetText("tradeTotalTitle", tab_ == "sell" and "预计收入" or "支付总额")
     SetText("tradeListTitle", category_ == "rig" and "胸挂专区" or category_ == "backpack" and "背包专区" or "仓库物资")
     SetText("tradeListNote", tab_ == "sell" and "" or "购买后入库，首件自动装备")
@@ -711,7 +711,7 @@ function TradeUI.Refresh()
     if action_ then
         local canTrade = item ~= nil and (tab_ == "sell" and owned >= quantity_
             or tab_ == "buy" and item.purchasable ~= false and Inventory:GetBalance() >= item.price * quantity_)
-        action_:SetText(not item and "请选择物资" or not canTrade and (tab_ == "sell" and "暂无可售物资" or "哈弗币不足") or tab_ == "sell" and "出售物资  →" or "购买装备  →")
+        action_:SetText(not item and "请选择物资" or not canTrade and (tab_ == "sell" and "暂无可售物资" or "信用点不足") or tab_ == "sell" and "出售物资  →" or "购买装备  →")
         action_:SetDisabled(not canTrade)
     end
 end
@@ -789,9 +789,9 @@ function TradeUI.RequestTrade()
     local total = item.price * quantity_
     SetText("tradeConfirmTitle", tab_ == "sell" and "确认出售" or "确认购买")
     SetText("tradeConfirmItem", item.name .. " ×" .. quantity_)
-    SetText("tradeConfirmTotal", (tab_ == "sell" and "收入  +" or "支付  −") .. Money.FormatMoney(total) .. " 哈弗币", C.gold)
+    SetText("tradeConfirmTotal", (tab_ == "sell" and "收入  +" or "支付  −") .. Money.FormatMoney(total) .. " 信用点", C.gold)
     SetText("tradeConfirmBalance", "结算后余额  " .. Money.FormatMoney(Inventory:GetBalance() + (tab_ == "sell" and total or -total)))
-    SetText("tradeConfirmNote", tab_ == "sell" and "确认后扣除对应物资，立即结算，无手续费。" or "确认后扣除哈弗币，装备存入仓库。")
+    SetText("tradeConfirmNote", tab_ == "sell" and "确认后扣除对应物资，立即结算，无手续费。" or "确认后扣除信用点，装备存入仓库。")
     if confirm_ then confirm_:Show() end
 end
 
@@ -974,7 +974,7 @@ function TradeUI.Build(onBack)
                             Text(nil, "TRADING POST / 物资流通", 8, C.dim, { letterSpacing = 1 }) } },
                         UI.Spacer(), Text(nil, "● 即时结算", 9, C.green),
                         UI.Panel { gap = 4, alignItems = "flex-end", children = {
-                            Text(nil, "哈弗币 · 可用余额", 9, C.muted), Text("tradeBalance", "", 19, C.white, { fontWeight = "bold" }) } },
+                            Text(nil, "信用点 · 可用余额", 9, C.muted), Text("tradeBalance", "", 19, C.white, { fontWeight = "bold" }) } },
                     } },
                     UI.Panel { height = 40, flexDirection = "row", gap = 10, children = {
                         Button("tradeTab_buy", "购买装备", function() TradeUI.SelectTab("buy") end, { width = 142 }),

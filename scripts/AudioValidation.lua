@@ -42,7 +42,7 @@ local function Run()
         return ok
     end
     Deployment.Hide()
-    Session.Begin("大坝", "普通", 12345)
+    Session.Begin("鹰嘴坝区", "普通", 12345)
 
     local originalNew = Lock.New
     local normal = Lock.New()

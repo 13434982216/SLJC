@@ -46,11 +46,11 @@ local DeploymentConfig = {
     Balance = 286500,
     Maps = {
         {
-            id = "dam", name = "大坝", english = "DAM", code = "A-01", implemented = true,
-            image = "image/行动部署_高坝枢纽_20261009030616.png",
+            id = "dam", name = "鹰嘴坝区", english = "EAGLE DAM", code = "A-01", implemented = true,
+            image = "image/行动部署_鹰嘴坝区_20261009030616.png",
             coordinates = "35° 42′ N / 51° 23′ E",
             terrain = "峡谷 / 水电设施", duration = "25 分钟", weather = "黄昏 · 晴",
-            description = "沿峡谷潜入大坝与水电设施。搜寻工业物资与机密文件，规划你的撤离路线。",
+            description = "沿峡谷潜入鹰嘴坝区与水电设施。搜寻工业物资与机密文件，规划你的撤离路线。",
             loot = "工业物资 / 机密文件",
             modes = { "normal", "confidential" },
             fees = { 0, 20000 }, risk = { "低", "中等" },
@@ -61,8 +61,8 @@ local DeploymentConfig = {
             },
         },
         {
-            id = "nuclear", name = "核电站", english = "NUCLEAR POWER PLANT", code = "A-02", implemented = true,
-            image = "image/行动部署_核电站_20261010062712.png",
+            id = "nuclear", name = "碧流能源站", english = "BILIU ENERGY STATION", code = "A-02", implemented = true,
+            image = "image/行动部署_碧流能源站_20261010062712.png",
             coordinates = "24° 18′ N / 58° 06′ E",
             terrain = "能源设施 / 工业管廊", duration = "30 分钟", weather = "阴天 · 薄雾",
             description = "穿过冷却塔与工业管廊。探索反应堆厂房和检修仓库，搜集精密设备与能源资料。",
@@ -76,11 +76,11 @@ local DeploymentConfig = {
             },
         },
         {
-            id = "space", name = "航天基地", english = "SPACE CENTER", code = "A-03", implemented = true,
-            image = "image/行动部署_航天基地_20261010062710.png",
+            id = "space", name = "苍穹发射场", english = "SKYVAULT LAUNCH SITE", code = "A-03", implemented = true,
+            image = "image/行动部署_苍穹发射场_20261010062710.png",
             coordinates = "31° 56′ N / 46° 12′ E",
             terrain = "发射设施 / 高戒备", duration = "35 分钟", weather = "日暮 · 薄雾",
-            description = "进入封锁的航天基地。探索发射塔与总装中心，高等级安保守护着航天数据和稀有设备。",
+            description = "进入封锁的苍穹发射场。探索发射塔与总装中心，高等级安保守护着航天数据和稀有设备。",
             loot = "航天数据 / 稀有设备",
             modes = { "confidential", "topSecret" },
             fees = { 50000, 150000 }, risk = { "高", "极限" },
@@ -91,8 +91,8 @@ local DeploymentConfig = {
             },
         },
         {
-            id = "valley", name = "溪谷", english = "VALLEY", code = "A-04",
-            image = "image/行动部署_溪谷_20261010062713.png",
+            id = "valley", name = "青溪峡谷", english = "GREEN CREEK VALLEY", code = "A-04",
+            image = "image/行动部署_青溪峡谷_20261010062713.png",
             coordinates = "34° 27′ N / 49° 15′ E",
             terrain = "山林 / 溪流村落", duration = "30 分钟", weather = "清晨 · 山雾",
             description = "沿溪流穿行林间村落。探索山村与隐蔽营地，利用石桥和山路规划撤离路线。",
@@ -106,16 +106,16 @@ local DeploymentConfig = {
             },
         },
         {
-            id = "alcatraz", name = "阿尔卡特拉斯监狱", english = "ALCATRAZ PRISON", code = "A-05",
-            image = "image/行动部署_阿尔卡特拉斯监狱_20261010062706.png",
+            id = "alcatraz", name = "孤屿要塞", english = "LONE ISLE FORTRESS", code = "A-05",
+            image = "image/行动部署_孤屿要塞_20261010062706.png",
             coordinates = "37° 49′ N / 122° 25′ W",
-            terrain = "海岛监狱 / 封锁禁区", duration = "35 分钟", weather = "阴天 · 海雾",
-            description = "登上被海雾笼罩的监狱岛。深入监舍与旧发电房搜集机密档案，留意码头撤离路线。",
+            terrain = "海岛要塞 / 封锁禁区", duration = "35 分钟", weather = "阴天 · 海雾",
+            description = "登上被海雾笼罩的孤岛要塞。深入营房与旧发电房搜集机密档案，留意码头撤离路线。",
             loot = "机密档案 / 贵重物资",
             modes = { "confidential", "topSecret" },
             fees = { 40000, 120000 }, risk = { "高", "极高" },
             points = {
-                { name = "监狱主楼", x = 43, y = 32, type = "hot" },
+                { name = "要塞主楼", x = 43, y = 32, type = "hot" },
                 { name = "旧发电房", x = 69, y = 46, type = "hot" },
                 { name = "码头撤离点", x = 81, y = 65, type = "exit" },
             },
@@ -187,7 +187,7 @@ end
 ---@return string
 function DeploymentConfig.FormatFee(value)
     if value == 0 then return "免费" end
-    return DeploymentConfig.FormatMoney(value) .. " 哈弗币"
+    return DeploymentConfig.FormatMoney(value) .. " 信用点"
 end
 
 return DeploymentConfig

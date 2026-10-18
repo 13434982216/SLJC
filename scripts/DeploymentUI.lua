@@ -351,7 +351,7 @@ function DeploymentUI.Build(onStartAction, onOpenTrade, onPrepare, onSafeCases)
                                 backgroundColor = { 13, 37, 32, 255 } }),
                             UI.Panel { gap = 4, alignItems = "flex-end", children = {
                                 Text("headerBalance", "286,500", 18, C.white, { fontWeight = "bold", letterSpacing = 1 }),
-                                Text(nil, "哈弗币 · 可用余额", 9, C.muted),
+                                Text(nil, "信用点 · 可用余额", 9, C.muted),
                             } },
                         } },
                     content_, footer_,
@@ -375,7 +375,7 @@ function DeploymentUI.Refresh()
             borderWidth = i == mapIndex_ and 2 or 1 })
         local check = root_:FindById("mapCheck" .. i)
         if check then check:SetVisible(i == mapIndex_) end
-        -- 使用切入该地图后实际可选的模式，避免把其他地图的绝密费用标在大坝/溪谷上。
+        -- 使用切入该地图后实际可选的模式，避免把其他地图的绝密费用标在鹰嘴坝区/青溪峡谷上。
         local previewIndex = Data.ResolveModeIndex(i, map.modes[modeIndex_])
         local previewMode = Data.GetMode(i, previewIndex)
         mapFeeLabels_[i]:SetText(Data.FormatFee(Data.Maps[i].fees[previewIndex]) .. " / " .. previewMode.name)
@@ -412,7 +412,7 @@ function DeploymentUI.Refresh()
     SetText("reward", mode.reward, mode.color)
     SetText("headerBalance", Data.FormatMoney(balance_))
     if deploy_ then
-        deploy_:SetText(enough and "开始行动  →" or "哈弗币不足")
+        deploy_:SetText(enough and "开始行动  →" or "信用点不足")
         deploy_:SetDisabled(not enough)
         deploy_:SetStyle({ backgroundColor = mode.color, hoverBackgroundColor = mode.color,
             pressedBackgroundColor = mode.dark, disabledBackgroundColor = { 42, 51, 53, 255 } })

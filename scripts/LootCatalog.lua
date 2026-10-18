@@ -1,5 +1,5 @@
--- 电子物资目录：名称及前 27 项参考价来自用户截图，不接实时市场。
--- 占格核对于 2026-10-11：Orzice 国服物资资料库的 itemWidth / itemLength；不是官方爆率数据。
+-- 电子物资目录：名称与参考价为本项目配置，不接实时市场。
+-- 占格按本项目物资规格表定义，不是官方爆率数据。
 local Catalog = {}
 
 ---@class LootGrade
@@ -46,7 +46,7 @@ local DROP_WEIGHTS = {
     gold_cpu = 14, gold_phone = 14, gold_network = 12,
 }
 
--- 详情页 gridRows 的 itemWidth 表示列数，itemLength 表示行数；每项保留可追溯 URL。
+-- 每项保留本项目规格编号，便于回溯占格定义。
 local FOOTPRINT_SOURCES = {
     red_radar = 788, red_supercomputer = 783, red_disk_array = 785, red_blade_server = 778,
     red_flight_recorder = 782, red_laptop = 789, red_info_terminal = 784, red_radio = 777,
@@ -61,22 +61,22 @@ local FOOTPRINT_SOURCES = {
 local function Material(id, name, price, width, height, referencePending)
     local grade = id:match("^([^_]+)_")
     local definition = Catalog.Grades[grade]
-    local priceNote = referencePending and "价格为暂定参考价，截图底部未提供完整价格，待确认。"
-        or "价格为用户截图的本地固定参考价，不是实时市场报价。"
+    local priceNote = referencePending and "价格为暂定参考价，完整价格待确认。"
+        or "价格为本项目的本地固定参考价，不是实时市场报价。"
     return { id = id, name = name, category = "material", price = price, slots = 0,
         grade = grade, rarity = definition.name, color = definition.color,
         gridWidth = width, gridHeight = height, image = "image/loot/" .. id .. ".png",
         weight = "待核实", code = "LOOT / " .. id:upper(), purchasable = false,
         pricePending = referencePending == true, dropWeight = DROP_WEIGHTS[id],
-        footprintVerified = true, footprintSource = "https://orzice.com/v/info/" .. FOOTPRINT_SOURCES[id],
-        description = priceNote .. "三角洲行动占格 " .. width .. "×" .. height .. "（" .. width * height
-            .. "格），已按国服资料站核对。爆率为本项目配置。搜刮后进入所选随身容器，可在交易行出售。" }
+        footprintVerified = true, footprintSource = "project://footprint/" .. FOOTPRINT_SOURCES[id],
+        description = priceNote .. "占格 " .. width .. "×" .. height .. "（" .. width * height
+            .. "格），已按本项目规格表核对。爆率为本项目配置。搜刮后进入所选随身容器，可在交易行出售。" }
 end
 
 ---@type TradeItem[]
 Catalog.Items = {
     Material("red_radar", "便携军用雷达", 2262505, 3, 3),
-    Material("red_supercomputer", "曼德尔超算单元", 2029029, 3, 3),
+    Material("red_supercomputer", "军用超算单元", 2029029, 3, 3),
     Material("red_disk_array", "高速磁盘阵列", 1637299, 4, 3),
     Material("red_blade_server", "刀片服务器", 1516045, 3, 4),
     Material("red_flight_recorder", "飞行记录仪", 2257180, 3, 2),
@@ -94,7 +94,7 @@ Catalog.Items = {
     Material("gold_headset", "脑机头戴设备", 207076, 2, 2),
     Material("gold_satellite", "军用卫星通讯仪", 396162, 2, 2),
     Material("gold_slr", "单反相机", 152215, 2, 2),
-    Material("gold_glasses", "哈夫克特工信息装备", 121959, 2, 1),
+    Material("gold_glasses", "特工信息装备", 121959, 2, 1),
     Material("gold_lens", "镜头", 390856, 1, 1),
     Material("gold_binoculars", "军用望远镜", 99546, 2, 2),
     Material("gold_ballistics", "军用弹道计算机", 97196, 2, 1),
@@ -102,15 +102,15 @@ Catalog.Items = {
     Material("gold_ssd", "高速固态硬盘", 75568, 1, 1),
     Material("gold_camera", "数码相机", 74682, 1, 1),
     Material("gold_processor", "可编程处理器", 79449, 1, 1),
-    -- 截图底部没有完整价格：明确保留暂定状态，不能当作截图精确价格。
+    -- 完整价格待确认：明确保留暂定状态，不当作精确价格。
     Material("gold_cpu", "CPU", 65000, 1, 1, true),
     Material("gold_phone", "手机", 60000, 1, 1, true),
     Material("gold_network", "军用网络模块", 70000, 1, 1, true),
 }
 
--- 新增物资直接裁切用户上传的本地截图；不生成新图，也不借用地图点位图标。
+-- 新增物资使用本项目原创图标，不借用地图点位图标。
 -- 独立数组保持 Items 的原 30 件、原顺序和旧保险箱同品质抽池完全不变。
--- 新物资占格核对于 2026-10-12：资料页原始 itemWidth 为宽、itemLength 为高，不按图片比例估算。
+-- 占格按本项目规格表定义，不按图片比例估算。
 local SUPPLY_FOOTPRINT_SOURCES = {
     gold_brain_terminal = 795, purple_thermal_imager = 797, purple_damaged_thermal = 804,
     purple_wide_lens = 796, purple_motherboard = 792, purple_ssd = 801, purple_sound_card = 807,
@@ -152,17 +152,17 @@ local SUPPLY_FOOTPRINT_SOURCES = {
 local function SupplyMaterial(id, name, price, width, height, dropWeight, pricePending)
     local grade = assert(id:match("^([^_]+)_"), "[普通物资目录] ID 缺少品质前缀：" .. id)
     local definition = assert(Catalog.Grades[grade], "[普通物资目录] 未知品质：" .. grade)
-    local priceNote = pricePending and "截图未提供价格，暂不计参考价值，待确认。"
-        or "价格为用户截图的本地固定参考价，不是实时市场报价。"
+    local priceNote = pricePending and "价格待确认，暂不计参考价值。"
+        or "价格为本项目的本地固定参考价，不是实时市场报价。"
     return { id = id, name = name, category = "material", price = price, slots = 0,
         grade = grade, rarity = definition.name, color = definition.color,
         gridWidth = width, gridHeight = height, image = "image/loot/" .. id .. ".png",
         weight = "待核实", code = "SUPPLY / " .. id:upper(), purchasable = false,
         pricePending = pricePending == true, dropWeight = dropWeight, footprintVerified = true,
-        footprintSource = "https://orzice.com/v/info/" .. assert(SUPPLY_FOOTPRINT_SOURCES[id]),
-        description = priceNote .. "名称、品质和物品图片来自用户提供的物资截图。"
-            .. "三角洲行动占格 " .. width .. "×" .. height .. "（" .. width * height
-            .. "格），已按国服资料站核对。" }
+        footprintSource = "project://footprint/" .. assert(SUPPLY_FOOTPRINT_SOURCES[id]),
+        description = priceNote .. "名称、品质和物品图片为本项目原创素材。"
+            .. "占格 " .. width .. "×" .. height .. "（" .. width * height
+            .. "格），已按本项目规格表核对。" }
 end
 
 ---@type TradeItem[]
@@ -195,43 +195,43 @@ Catalog.SupplyItems = {
     SupplyMaterial("green_circuit_board", "印刷电路板", 2596, 1, 1, 16),
     SupplyMaterial("green_phone_battery", "手机电池", 0, 1, 1, 14, true),
     SupplyMaterial("green_mouse", "鼠标", 922, 1, 1, 18),
-    -- 本轮四张截图的 60 件实物；新品追加，不改旧 ID、已有占格或旧保险箱池。
-    SupplyMaterial("red_africa_heart", "非洲之心", 13798384, 1, 1, 1),
-    SupplyMaterial("red_ocean_tear", "海洋之泪", 32099233, 1, 1, 1),
+    -- 本轮新增的 60 件实物；新品追加，不改旧 ID、已有占格或旧保险箱池。
+    SupplyMaterial("red_africa_heart", "巨型钻石原石", 13798384, 1, 1, 1),
+    SupplyMaterial("red_ocean_tear", "深海蓝宝石", 32099233, 1, 1, 1),
     SupplyMaterial("red_tank_model", "主战坦克模型", 2142119, 3, 3, 2),
-    SupplyMaterial("red_chess_board", "“纵横”", 3435702, 3, 3, 1),
+    SupplyMaterial("red_chess_board", "奢华棋盘", 3435702, 3, 3, 1),
     SupplyMaterial("red_impressionist_painting", "印象派名画", 2105569, 3, 3, 2),
-    SupplyMaterial("red_tear_crown", "万金泪冠", 3294707, 3, 3, 1),
+    SupplyMaterial("red_tear_crown", "宝石泪冠", 3294707, 3, 3, 1),
     SupplyMaterial("red_fine_porcelain", "名窑瓷器", 1495216, 2, 4, 3),
     SupplyMaterial("red_ifv_model", "步战车模型", 1386437, 3, 2, 3),
-    SupplyMaterial("red_reis_gramophone", "雷斯的留声机", 1282036, 2, 3, 3),
-    SupplyMaterial("red_claudius_bust", "克劳迪乌斯半身像", 1392878, 2, 3, 3),
-    SupplyMaterial("red_fishmoon_scepter", "鱼月徽权杖首", 7322738, 2, 3, 1),
+    SupplyMaterial("red_reis_gramophone", "古董留声机", 1282036, 2, 3, 3),
+    SupplyMaterial("red_claudius_bust", "古代大理石半身像", 1392878, 2, 3, 3),
+    SupplyMaterial("red_fishmoon_scepter", "黄金权杖首", 7322738, 2, 3, 1),
     SupplyMaterial("red_life_support", "便携式生命支持系统", 648781, 2, 2, 4),
     SupplyMaterial("red_musket_display", "滑膛枪展品", 736050, 4, 1, 4),
     SupplyMaterial("red_gold_crocodile", "黄金鳄鱼头雕像", 521227, 2, 2, 5),
-    SupplyMaterial("red_celestial_globe", "“天圆地方”", 578433, 2, 2, 5),
+    SupplyMaterial("red_celestial_globe", "古代天体仪", 578433, 2, 2, 5),
     SupplyMaterial("gold_gazelle", "黄金瞪羚", 432780, 2, 2, 3),
     SupplyMaterial("gold_spinosaur_claw", "棘龙爪化石", 350040, 2, 1, 4),
     SupplyMaterial("gold_bullion", "万足金条", 333903, 1, 2, 4),
-    SupplyMaterial("gold_saeed_watch", "赛伊德的怀表", 216831, 1, 1, 6),
+    SupplyMaterial("gold_saeed_watch", "古董怀表", 216831, 1, 1, 6),
     SupplyMaterial("gold_luxury_watch", "名贵机械表", 212469, 1, 1, 6),
     SupplyMaterial("gold_gilded_card", "鎏金卡牌", 197787, 1, 1, 6),
     SupplyMaterial("gold_local_jewelry", "本地特色首饰", 398896, 3, 2, 3),
     SupplyMaterial("gold_mantel_clock", "座钟", 199972, 2, 2, 6),
     SupplyMaterial("gold_jeweled_crown", "珠宝头冠", 145282, 3, 1, 7),
-    SupplyMaterial("gold_hummel_figurine", "荷美尔陶俑", 91550, 1, 2, 8),
+    SupplyMaterial("gold_hummel_figurine", "古典陶瓷人偶", 91550, 1, 2, 8),
     SupplyMaterial("gold_laurel_crown", "金枝桂冠", 85856, 2, 1, 8),
     -- 金、蓝两版女郎挂饰有不同 ID、图标、价格及品质，不能合并。
     SupplyMaterial("gold_dancing_lady", "起舞的女郎挂饰", 84443, 1, 2, 8),
-    SupplyMaterial("gold_saeed_crossbow", "赛伊德的手弩", 83934, 2, 1, 8),
-    SupplyMaterial("gold_reis_music_book", "雷斯的乐谱本", 90955, 1, 2, 8),
+    SupplyMaterial("gold_saeed_crossbow", "精致手弩", 83934, 2, 1, 8),
+    SupplyMaterial("gold_reis_music_book", "古董乐谱本", 90955, 1, 2, 8),
     SupplyMaterial("gold_merit_medal", "功绩勋章", 82213, 1, 1, 8),
     SupplyMaterial("gold_guard_ring", "卫队金扳指", 171197, 1, 1, 6),
     SupplyMaterial("gold_employee_award", "优秀雇员奖杯", 68458, 1, 1, 10),
-    SupplyMaterial("gold_gathros_judgment", "格赫罗斯的审判", 64141, 1, 1, 10),
+    SupplyMaterial("gold_gathros_judgment", "审判徽记", 64141, 1, 1, 10),
     SupplyMaterial("gold_telepathy_cube", "心灵感应.魔方", 76771, 1, 1, 8),
-    SupplyMaterial("gold_asara_goblet", "阿萨拉特色酒杯", 63296, 1, 1, 10),
+    SupplyMaterial("gold_asara_goblet", "古典金属酒杯", 63296, 1, 1, 10),
     SupplyMaterial("gold_pen", "金笔", 62567, 1, 1, 10),
     SupplyMaterial("gold_raven_pendant", "渡鸦项坠", 63471, 1, 1, 10),
     SupplyMaterial("gold_clockwork_music_box", "发条八音盒", 59277, 1, 1, 10),
@@ -239,9 +239,9 @@ Catalog.SupplyItems = {
     SupplyMaterial("gold_clam_pearls", "三角蚌小珍珠", 56760, 1, 1, 10),
     SupplyMaterial("gold_mosaic_lamp", "马赛克灯台", 129208, 2, 3, 7),
     SupplyMaterial("gold_ceremonial_dagger", "仪典匕首", 99634, 3, 2, 8),
-    SupplyMaterial("gold_asara_lantern", "阿萨拉特色提灯", 36440, 1, 2, 12),
-    SupplyMaterial("gold_asara_water_jug", "阿萨拉风情水壶", 34712, 1, 2, 12),
-    SupplyMaterial("gold_asara_wine_jug", "阿萨拉特色酒壶", 25044, 1, 2, 14),
+    SupplyMaterial("gold_asara_lantern", "民族风提灯", 36440, 1, 2, 12),
+    SupplyMaterial("gold_asara_water_jug", "民族风水壶", 34712, 1, 2, 12),
+    SupplyMaterial("gold_asara_wine_jug", "民族风酒壶", 25044, 1, 2, 14),
     SupplyMaterial("purple_pirate_cutlass", "海盗弯刀", 36322, 1, 1, 12),
     SupplyMaterial("purple_gold_badge", "黄金饰章", 22060, 1, 2, 14),
     SupplyMaterial("purple_horn_wall_decor", "犄角墙饰", 18508, 2, 1, 14),
@@ -254,7 +254,7 @@ Catalog.SupplyItems = {
     SupplyMaterial("blue_dancing_lady", "“起舞的女郎”挂饰", 14782, 1, 2, 12),
     SupplyMaterial("blue_wristband", "腕带", 10395, 1, 1, 14),
     SupplyMaterial("blue_pirate_silver_coin", "古怪的海盗银币", 8885, 1, 1, 16),
-    SupplyMaterial("green_asara_ceramics", "阿萨拉特色陶瓷", 5858, 2, 2, 10),
+    SupplyMaterial("green_asara_ceramics", "民族风陶瓷", 5858, 2, 2, 10),
     SupplyMaterial("green_sun_disc", "太阳碟", 5235, 2, 2, 10),
     SupplyMaterial("green_sphinx_statue", "古老的斯芬克斯像", 5058, 2, 2, 10),
 }

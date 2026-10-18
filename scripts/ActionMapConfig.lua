@@ -12,7 +12,7 @@ local Config = {}
 ---@field x number
 ---@field y number
 ---@field chest integer
----@field lockStyle string? wall 为破壁行动柜墙，未设置时保留原保险箱
+---@field lockStyle string? wall 为联锁行动柜墙，未设置时保留原保险箱
 ---@field doors integer? 柜墙可开启柜门数；占用 chest 起的连续容器编号
 
 ---@class ActionMapDefinition
@@ -28,7 +28,7 @@ local Config = {}
 ---@type table<string, ActionMapDefinition>
 local maps = {
     dam = {
-        id = "dam", name = "大坝", image = "image/action_map_clean.png", width = 1920, height = 1080,
+        id = "dam", name = "鹰嘴坝区", image = "image/action_map_clean.png", width = 1920, height = 1080,
         supplies = {
             { id = "server", name = "服务器", x = 0.483, y = 0.238 },
             { id = "computer", name = "电脑", x = 0.536, y = 0.240 },
@@ -58,88 +58,86 @@ local maps = {
             { name = "行政辖区 · 东侧保险箱", x = 0.566, y = 0.302, chest = 2 },
             { name = "水泥厂 · 保险箱", x = 0.357, y = 0.456, chest = 3 },
             { name = "主变电站 · 保险箱", x = 0.568, y = 0.575, chest = 4 },
-            -- 上传截图红箭头指向坝顶建筑，独立于下方行政辖区两箱；原点位不挪动。
+            -- 坝顶联锁保管区独立于下方行政辖区两箱；原点位不挪动。
             -- 保管区一排 10 个柜门各自一个容器：27–36，整墙共用一个倒计时。
-            { name = "坝顶 · 破壁行动保管区", x = 0.562, y = 0.170, chest = 27, lockStyle = "wall", doors = 10 },
+            { name = "坝顶 · 联锁保管区", x = 0.562, y = 0.170, chest = 27, lockStyle = "wall", doors = 10 },
         },
         exit = { x = 0.2607, y = 0.5722, name = "水泥厂西南 · 固定撤离点" },
     },
     space = {
-        id = "space", name = "航天基地", image = "image/space_map_clean.png", width = 1280, height = 1080,
-        -- 本地清理图裁掉原图左侧 340 像素，保持基地形状不拉伸。
-        -- 点位按原图建筑位置转换，宿舍/总装/发射/试车区分别配置；同类只放一处，容器不共享。
+        id = "space", name = "苍穹发射场", image = "image/space_map_clean.png", width = 1920, height = 1080,
+        -- 点位按本地底图建筑位置配置：总装大楼/发射工位/储罐区/铁轨区分列；同类只放一处，容器不共享。
         supplies = {
-            { id = "server", name = "服务器", x = (940 - 340) / 1280, y = 154 / 1080 },
-            { id = "computer", name = "电脑", x = (1320 - 340) / 1280, y = 217 / 1080 },
-            { id = "computer_case", name = "电脑机箱", x = (1060 - 340) / 1280, y = 139 / 1080 },
-            { id = "weapon_case", name = "武器箱", x = (563 - 340) / 1280, y = 377 / 1080 },
-            { id = "large_weapon_case", name = "大武器箱", x = (1335 - 340) / 1280, y = 504 / 1080 },
-            { id = "ammo_case", name = "弹药箱", x = (1190 - 340) / 1280, y = 337 / 1080 },
-            { id = "tool_cabinet", name = "工具柜", x = (805 - 340) / 1280, y = 345 / 1080 },
-            { id = "toolbox", name = "工具箱", x = (1190 - 340) / 1280, y = 135 / 1080 },
-            { id = "clothing", name = "衣物", x = (615 - 340) / 1280, y = 215 / 1080 },
-            { id = "medical_bag", name = "医疗包", x = (592 - 340) / 1280, y = 317 / 1080 },
-            { id = "medical_pile", name = "医疗物资堆", x = (795 - 340) / 1280, y = 530 / 1080 },
-            { id = "travel_bag", name = "旅行包", x = (790 - 340) / 1280, y = 1010 / 1080 },
-            { id = "briefcase", name = "手提箱", x = (1075 - 340) / 1280, y = 488 / 1080 },
-            { id = "storage_locker", name = "储物柜", x = (920 - 340) / 1280, y = 550 / 1080 },
-            { id = "advanced_storage", name = "高级储物箱", x = (920 - 340) / 1280, y = 327 / 1080 },
-            { id = "drawer_cabinet", name = "抽屉柜", x = (1065 - 340) / 1280, y = 320 / 1080 },
-            { id = "mountain_bag", name = "登山包", x = (1190 - 340) / 1280, y = 710 / 1080 },
-            { id = "courier_box", name = "快递箱", x = (1195 - 340) / 1280, y = 615 / 1080 },
-            { id = "aviation_storage", name = "航空储物箱", x = (1090 - 340) / 1280, y = 620 / 1080 },
-            { id = "trash_bin", name = "垃圾桶", x = (687 - 340) / 1280, y = 433 / 1080 },
-            { id = "mixer_truck", name = "搅拌车", x = (1000 - 340) / 1280, y = 774 / 1080 },
-            { id = "field_supplies", name = "野外物资箱", x = (690 - 340) / 1280, y = 662 / 1080 },
+            { id = "server", name = "服务器", x = 0.410, y = 0.150 },
+            { id = "computer", name = "电脑", x = 0.700, y = 0.210 },
+            { id = "computer_case", name = "电脑机箱", x = 0.560, y = 0.135 },
+            { id = "weapon_case", name = "武器箱", x = 0.180, y = 0.360 },
+            { id = "large_weapon_case", name = "大武器箱", x = 0.720, y = 0.480 },
+            { id = "ammo_case", name = "弹药箱", x = 0.640, y = 0.320 },
+            { id = "tool_cabinet", name = "工具柜", x = 0.360, y = 0.330 },
+            { id = "toolbox", name = "工具箱", x = 0.640, y = 0.130 },
+            { id = "clothing", name = "衣物", x = 0.230, y = 0.205 },
+            { id = "medical_bag", name = "医疗包", x = 0.210, y = 0.300 },
+            { id = "medical_pile", name = "医疗物资堆", x = 0.355, y = 0.500 },
+            { id = "travel_bag", name = "旅行包", x = 0.350, y = 0.930 },
+            { id = "briefcase", name = "手提箱", x = 0.560, y = 0.465 },
+            { id = "storage_locker", name = "储物柜", x = 0.455, y = 0.525 },
+            { id = "advanced_storage", name = "高级储物箱", x = 0.455, y = 0.315 },
+            { id = "drawer_cabinet", name = "抽屉柜", x = 0.555, y = 0.305 },
+            { id = "mountain_bag", name = "登山包", x = 0.640, y = 0.680 },
+            { id = "courier_box", name = "快递箱", x = 0.645, y = 0.585 },
+            { id = "aviation_storage", name = "航空储物箱", x = 0.585, y = 0.590 },
+            { id = "trash_bin", name = "垃圾桶", x = 0.285, y = 0.415 },
+            { id = "mixer_truck", name = "搅拌车", x = 0.525, y = 0.740 },
+            { id = "field_supplies", name = "野外物资箱", x = 0.290, y = 0.630 },
         },
         safes = {
-            { name = "浮力室 · 保险箱", x = (850 - 340) / 1280, y = 434 / 1080, chest = 1 },
-            { name = "总装室 · 保险箱", x = (965 - 340) / 1280, y = 447 / 1080, chest = 2 },
-            { name = "蓝室 · 保险箱", x = (1080 - 340) / 1280, y = 415 / 1080, chest = 3 },
-            { name = "发射区 · 保险箱", x = (900 - 340) / 1280, y = 930 / 1080, chest = 4 },
+            { name = "燃料区 · 保险箱", x = 0.290, y = 0.650, chest = 1 },
+            { name = "总装厂房 · 保险箱", x = 0.420, y = 0.120, chest = 2 },
+            { name = "发射工位 · 保险箱", x = 0.510, y = 0.420, chest = 3 },
+            { name = "检修库区 · 保险箱", x = 0.680, y = 0.780, chest = 4 },
         },
-        exit = { x = (1370 - 340) / 1280, y = 827 / 1080, name = "水平试车间东侧 · 固定撤离点" },
+        exit = { x = 0.830, y = 0.520, name = "试车场东侧 · 固定撤离点" },
     },
     nuclear = {
-        id = "nuclear", name = "核电站", image = "image/nuclear_map_clean.png", width = 1248, height = 968,
-        -- 上传截图为 1920×1080；本地清理 HUD/旧标记后裁剪 (320,55)–(1568,1023)。
-        -- 点位按保留的厂房、学院、研究所与仓库配置，不代表原游戏官方物资位置。
+        id = "nuclear", name = "碧流能源站", image = "image/nuclear_map_clean.png", width = 1920, height = 1080,
+        -- 点位按本地底图建筑位置配置：冷却塔/反应堆安全壳/汽轮机厂房/变电站/宿舍区。
         supplies = {
-            { id = "server", name = "服务器", x = 925 / 1248, y = 425 / 968 },
-            { id = "computer", name = "电脑", x = 1040 / 1248, y = 405 / 968 },
-            { id = "computer_case", name = "电脑机箱", x = 310 / 1248, y = 615 / 968 },
-            { id = "weapon_case", name = "武器箱", x = 540 / 1248, y = 545 / 968 },
-            { id = "large_weapon_case", name = "大武器箱", x = 745 / 1248, y = 580 / 968 },
-            { id = "ammo_case", name = "弹药箱", x = 390 / 1248, y = 550 / 968 },
-            { id = "tool_cabinet", name = "工具柜", x = 180 / 1248, y = 390 / 968 },
-            { id = "toolbox", name = "工具箱", x = 970 / 1248, y = 280 / 968 },
-            { id = "clothing", name = "衣物", x = 155 / 1248, y = 815 / 968 },
-            { id = "medical_bag", name = "医疗包", x = 340 / 1248, y = 415 / 968 },
-            { id = "medical_pile", name = "医疗物资堆", x = 415 / 1248, y = 735 / 968 },
-            { id = "travel_bag", name = "旅行包", x = 1155 / 1248, y = 720 / 968 },
-            { id = "briefcase", name = "手提箱", x = 1095 / 1248, y = 680 / 968 },
-            { id = "storage_locker", name = "储物柜", x = 480 / 1248, y = 430 / 968 },
-            { id = "advanced_storage", name = "高级储物箱", x = 800 / 1248, y = 110 / 968 },
-            { id = "drawer_cabinet", name = "抽屉柜", x = 985 / 1248, y = 85 / 968 },
-            { id = "mountain_bag", name = "登山包", x = 75 / 1248, y = 600 / 968 },
-            { id = "courier_box", name = "快递箱", x = 540 / 1248, y = 760 / 968 },
-            { id = "aviation_storage", name = "航空储物箱", x = 560 / 1248, y = 850 / 968 },
-            { id = "trash_bin", name = "垃圾桶", x = 320 / 1248, y = 245 / 968 },
-            { id = "mixer_truck", name = "搅拌车", x = 285 / 1248, y = 855 / 968 },
-            { id = "field_supplies", name = "野外物资箱", x = 1160 / 1248, y = 520 / 968 },
+            { id = "server", name = "服务器", x = 0.400, y = 0.430 },
+            { id = "computer", name = "电脑", x = 0.470, y = 0.410 },
+            { id = "computer_case", name = "电脑机箱", x = 0.140, y = 0.630 },
+            { id = "weapon_case", name = "武器箱", x = 0.265, y = 0.560 },
+            { id = "large_weapon_case", name = "大武器箱", x = 0.365, y = 0.595 },
+            { id = "ammo_case", name = "弹药箱", x = 0.190, y = 0.565 },
+            { id = "tool_cabinet", name = "工具柜", x = 0.085, y = 0.400 },
+            { id = "toolbox", name = "工具箱", x = 0.445, y = 0.290 },
+            { id = "clothing", name = "衣物", x = 0.075, y = 0.835 },
+            { id = "medical_bag", name = "医疗包", x = 0.165, y = 0.425 },
+            { id = "medical_pile", name = "医疗物资堆", x = 0.200, y = 0.755 },
+            { id = "travel_bag", name = "旅行包", x = 0.545, y = 0.740 },
+            { id = "briefcase", name = "手提箱", x = 0.520, y = 0.700 },
+            { id = "storage_locker", name = "储物柜", x = 0.235, y = 0.440 },
+            { id = "advanced_storage", name = "高级储物箱", x = 0.385, y = 0.115 },
+            { id = "drawer_cabinet", name = "抽屉柜", x = 0.475, y = 0.090 },
+            { id = "mountain_bag", name = "登山包", x = 0.035, y = 0.615 },
+            { id = "courier_box", name = "快递箱", x = 0.265, y = 0.780 },
+            { id = "aviation_storage", name = "航空储物箱", x = 0.275, y = 0.870 },
+            { id = "trash_bin", name = "垃圾桶", x = 0.155, y = 0.255 },
+            { id = "mixer_truck", name = "搅拌车", x = 0.140, y = 0.875 },
+            { id = "field_supplies", name = "野外物资箱", x = 0.545, y = 0.535 },
         },
         safes = {
-            { name = "核心反应区 · 保险箱", x = 600 / 1248, y = 395 / 968, chest = 1 },
-            { name = "压水堆 · 保险箱", x = 1045 / 1248, y = 215 / 968, chest = 2 },
-            { name = "仿星器研究所 · 保险箱", x = 975 / 1248, y = 360 / 968, chest = 3 },
-            { name = "老科学院 · 保险箱", x = 330 / 1248, y = 700 / 968, chest = 4 },
+            { name = "反应堆厂房 · 保险箱", x = 0.290, y = 0.405, chest = 1 },
+            { name = "冷却塔 · 保险箱", x = 0.505, y = 0.220, chest = 2 },
+            { name = "汽轮机厂房 · 保险箱", x = 0.470, y = 0.370, chest = 3 },
+            { name = "宿舍区 · 保险箱", x = 0.160, y = 0.720, chest = 4 },
         },
-        exit = { x = 85 / 1248, y = 490 / 968, name = "应急火电站西侧 · 固定撤离点" },
+        exit = { x = 0.040, y = 0.505, name = "厂区西门 · 固定撤离点" },
     },
 }
 local aliases = {
-    dam = "dam", ["大坝"] = "dam", space = "space", ["航天基地"] = "space",
-    nuclear = "nuclear", ["核电站"] = "nuclear",
+    dam = "dam", ["鹰嘴坝区"] = "dam", space = "space", ["苍穹发射场"] = "space",
+    nuclear = "nuclear", ["碧流能源站"] = "nuclear",
 }
 
 ---@param map string?

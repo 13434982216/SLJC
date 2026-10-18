@@ -608,7 +608,7 @@ V.atFrame(55, function()
     assert(LabelText("tradeDetailName") == "金条" and Widget("tradeTransactionControls"):IsVisible(),
         "点击物资未恢复详情与交易操作")
     Click("tradeAction")
-    assert(LabelText("tradeConfirmTotal") == "收入  +80,000 哈弗币", "出售预览金额错误")
+    assert(LabelText("tradeConfirmTotal") == "收入  +80,000 信用点", "出售预览金额错误")
     Click("tradeCancel")
     assert(Inventory:GetCount("gold") == 1, "取消出售扣除了库存")
     Click("tradeAction")
