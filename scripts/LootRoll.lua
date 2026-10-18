@@ -138,7 +138,7 @@ function LootRoll.Generate(chest, round, mode, seed, map, pointId)
     end
     print("[点位爆率] " .. (map or "兼容保险箱") .. " / " .. LootRoll.ResolveMode(mode) .. " / " .. (pointId or "safe")
         .. "，容器 " .. chest .. " 抽取 " .. rolls .. " 次，生成 " .. #container.entries .. " 件；"
-        .. (pointId and pointId ~= "safe" and "补给空槽不保底、不重抽" or "保险箱固定一件，本局重开不刷新"))
+        .. (pointId and pointId ~= "safe" and "补给空槽不保底、不重抽" or "保险箱按难度必出多件，本局重开不刷新"))
     return container
 end
 

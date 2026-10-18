@@ -30,8 +30,9 @@ local V = _G["V"]
 local snapshot, storage = Inventory:GetSnapshot(), Inventory.storageEnabled
 Inventory.storageEnabled = false
 local fixture = Inventory.New(286500):GetSnapshot()
-fixture.counts.rig_light, fixture.counts.pack_field = 1, 1
-fixture.equipped.rig, fixture.equipped.backpack = "rig_light", "pack_field"
+-- 保险箱普通模式出 2 件，单件最大 4×3：用 32 格远征背包保证两件大件都能同时装入。
+fixture.counts.rig_light, fixture.counts.pack_expedition = 1, 1
+fixture.equipped.rig, fixture.equipped.backpack = "rig_light", "pack_expedition"
 assert(Inventory:Restore(fixture))
 
 ---@param chest number
@@ -303,7 +304,7 @@ V.atFrame(200, function()
     assert(state.stage == "success" and Loot.IsLootVisible() and not Dam.IsDecoding(), "解锁未进入搜刮")
     CheckHighlight(false)
     local container = assert(Session.GetLoot(firstChest))
-    assert(#container.entries == 1 and Session.HasLootRemaining(firstChest), "柜门初始掉落不是必有一件")
+    assert(#container.entries == 2 and Session.HasLootRemaining(firstChest), "柜门初始掉落不是普通模式 2 件")
     local counts = Inventory:GetSnapshot().counts
     Loot.Update(100)
     assert(container.entries[1].found and Session.HasLootRemaining(firstChest), "仅搜索发现就判为搜空")
@@ -321,22 +322,28 @@ V.atFrame(200, function()
     Click("damSafeDoor" .. DoorIndex(firstChest), true)
     assert(Loot.IsLootVisible() and Session.GetLoot(firstChest) == container, "重开已解锁柜门再次破解或刷新奖励")
     local entry = container.entries[1]
-    assert(Session.TakeLoot(firstChest, entry.token, "backpack"), "柜门唯一初始物资不能领取")
+    assert(Session.TakeLoot(firstChest, entry.token, "backpack"), "柜门首件初始物资不能领取")
     assert(Inventory:GetSnapshot().counts[entry.id] == (counts[entry.id] or 0) + 1)
     assert(not Session.TakeLoot(firstChest, entry.token, "backpack"), "重复领取")
+    -- 普通模式出 2 件：第二件要先搜索发现再收取，全部 taken 才判定搜空。
+    local secondEntry = container.entries[2]
+    Loot.Update(100)
+    assert(secondEntry.found and Session.HasLootRemaining(firstChest), "第二件未随搜索发现或提前判定搜空")
+    assert(Session.TakeLoot(firstChest, secondEntry.token, "backpack"), "柜门第二件初始物资不能领取")
+    assert(Inventory:GetSnapshot().counts[secondEntry.id] == (counts[secondEntry.id] or 0) + 1)
     assert(not Session.HasLootRemaining(firstChest), "全部taken仍提示有物资")
     Click("lootClose")
     assert(Dam.IsVisible() and not Loot.IsVisible())
-    -- 一件限制只约束初始掉落；放回旧实例继续使用已有拿放机制并恢复提示。
+    -- 初始件数只约束生成；放回旧实例继续使用已有拿放机制并恢复提示。
     local placements = Inventory:GetPlacements("backpack")
     local source = #placements
-    assert(placements[source].id == entry.id, "本次收取未追加背包实例")
-    assert(Session.PutLoot(firstChest, entry.id, "backpack", source), "一件初始规则错误阻止放回")
-    assert(#container.entries == 2 and Session.HasLootRemaining(firstChest), "放回未追加条目或恢复剩余状态")
+    assert(placements[source].id == secondEntry.id, "本次收取未追加背包实例")
+    assert(Session.PutLoot(firstChest, secondEntry.id, "backpack", source), "初始件数规则错误阻止放回")
+    assert(#container.entries == 3 and Session.HasLootRemaining(firstChest), "放回未追加条目或恢复剩余状态")
     Dam.Refresh()
     -- 1 号柜门已解锁，按 F 会优先跳到仍未破解的 2 号柜门；这里显式点回 1 号柜门取回放回的物资。
     Click("damSafeDoor" .. DoorIndex(firstChest), true)
-    local returned = container.entries[2]
+    local returned = container.entries[3]
     assert(Session.TakeLoot(firstChest, returned.token, "backpack"))
     Click("lootClose")
     -- 第二个柜门仍可独立开启，且拿到的是它自己的容器。
@@ -352,7 +359,7 @@ V.atFrame(200, function()
     end
     Dam.Update(0.9)
     assert(Loot.IsLootVisible() and Session.GetLoot(secondChest) ~= container, "第二个柜门复用了第一个柜门物资")
-    assert(#assert(Session.GetLoot(secondChest)).entries == 1, "第二个柜门初始掉落不是必有一件")
+    assert(#assert(Session.GetLoot(secondChest)).entries == 2, "第二个柜门初始掉落不是普通模式 2 件")
     Click("lootClose")
     -- 超时：剩余未开柜门全部锁死，已开启柜门与物资不受影响。
     local leftBefore = wall.remaining

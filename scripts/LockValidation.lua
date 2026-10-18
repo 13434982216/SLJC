@@ -7,7 +7,7 @@ local V = _G["V"]
 local function TestLogic()
     math.randomseed(7421)
     local state = LockGame.New()
-    assert(LockGame.RequiredHits == 3 and #state.columns == 3 and state.active == 1, "密码应只生成三列")
+    assert(LockGame.RequiredHits == 4 and #state.columns == LockGame.RequiredHits and state.active == 1, "密码应只生成四列")
     for i, column in ipairs(state.columns) do
         assert(math.abs(column.speed - (3.3 + (i - 1) * 0.44)) < 1e-9, "解码速度没有提高到两倍")
         local lead = (column.phase - (column.target - 1)) % #column.glyphs
@@ -47,16 +47,16 @@ local function TestLogic()
     state:Update(41)
     assert(state.stage == "failed" and state.remaining == 0, "超时未结束")
     state:Reset()
-    assert(#state.columns == 3 and state.active == 1 and state.stage == "cracking", "重置未恢复三列")
+    assert(#state.columns == LockGame.RequiredHits and state.active == 1 and state.stage == "cracking", "重置未恢复四列")
     for i = 1, LockGame.RequiredHits do
         state.cooldown = 0
         state.columns[i].phase = state.columns[i].target - 1
         assert(state:Select() == "hit" and state.columns[i].locked and state.active == i + 1,
             "正确密码锁定失败")
         assert(state.stage == (i < LockGame.RequiredHits and "cracking" or "opening"),
-            "未命中第三列就开箱，或第三列命中后仍需额外列")
+            "未命中第四列就开箱，或第四列命中后仍需额外列")
     end
-    assert(state.stage == "opening" and state.openingTime == 0, "三列锁定未进入开箱")
+    assert(state.stage == "opening" and state.openingTime == 0, "四列锁定未进入开箱")
     assert(state:Select() == "ignored", "开箱期间仍可提交密码")
     state:Update(0.89)
     assert(state.stage == "opening", "0.9秒前提前开箱成功")
@@ -65,7 +65,7 @@ local function TestLogic()
     local phase = state.columns[1].phase
     state:Update(10)
     assert(state.columns[1].phase == phase, "已锁定列仍在滚动")
-    print("[验证] 逻辑断言全部通过：边界、首尾、连点、失误、超时、三列命中与0.9秒成功")
+    print("[验证] 逻辑断言全部通过：边界、首尾、连点、失误、超时、四列命中与0.9秒成功")
 end
 
 TestLogic()

@@ -275,8 +275,8 @@ AtFrame(35, function()
         Click("chestSlide1")
         local lock = assert(captured)
         assert(Widget("decoderOverlay"):IsVisible() and lock.stage == "cracking"
-            and Lock.RequiredHits == 3 and #lock.columns == 3,
-            "[核电验证] 点击箱体未进入三列滚动破解")
+            and Lock.RequiredHits == 4 and #lock.columns == Lock.RequiredHits,
+            "[核电验证] 点击箱体未进入四列滚动破解")
         safeSessions[index] = lock
         local first = lock.columns[1]
         first.speed, first.phase, lock.cooldown = 0, first.target - 1, 0
@@ -293,7 +293,7 @@ AtFrame(35, function()
             column.speed, column.phase, lock.cooldown = 0, column.target - 1, 0
             SelectPassword()
         end
-        assert(lock.stage == "opening", "[核电验证] 实际三列密码选择未通过")
+        assert(lock.stage == "opening", "[核电验证] 实际四列密码选择未通过")
         lock:Update(1)
         UpdateDecoder()
         assert(Loot.IsLootVisible() and Widget("lootChestTitle").props.text == Session.GetContainerInfo(index).name,

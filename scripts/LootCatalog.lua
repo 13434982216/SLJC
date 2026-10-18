@@ -22,16 +22,17 @@ Catalog.GradeColors = {
     purple = Catalog.Grades.purple.color, blue = Catalog.Grades.blue.color, green = Catalog.Grades.green.color,
 }
 
--- 每个保险箱必出一件物资；保留同品质内单件权重和各难度原有红/金比例，不是官方爆率。
+-- 保险箱必出物资，件数按难度递增：普通 2、机密 3、绝密 4 次抽签，每次必中不空签。
+-- 保留同品质内单件权重和各难度原有红/金比例，不是官方爆率。
 ---@class LootDropProfile
 ---@field rollsMin integer
 ---@field rollsMax integer
 ---@field weights {empty: number, gold: number, red: number}
 ---@type table<string, LootDropProfile>
 Catalog.DropProfiles = {
-    normal = { rollsMin = 1, rollsMax = 1, weights = { empty = 0, gold = 67, red = 3 } },
-    confidential = { rollsMin = 1, rollsMax = 1, weights = { empty = 0, gold = 73, red = 12 } },
-    topSecret = { rollsMin = 1, rollsMax = 1, weights = { empty = 0, gold = 73, red = 22 } },
+    normal = { rollsMin = 2, rollsMax = 2, weights = { empty = 0, gold = 67, red = 3 } },
+    confidential = { rollsMin = 3, rollsMax = 3, weights = { empty = 0, gold = 73, red = 12 } },
+    topSecret = { rollsMin = 4, rollsMax = 4, weights = { empty = 0, gold = 73, red = 22 } },
 }
 -- 同品质内再按单件权重抽取；高价值大件更少见，全部 30 件均有非零权重。
 local DROP_WEIGHTS = {

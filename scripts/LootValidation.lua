@@ -373,7 +373,7 @@ local function Solve()
     end
     captured:Update(1); UpdateDecoder()
     assert(captured.stage == "success" and Loot.IsVisible() and not Widget("decoderOverlay"):IsVisible(),
-        "三列破解后未进入独立搜刮页")
+        "四列破解后未进入独立搜刮页")
 end
 
 local function DiscoverOne()

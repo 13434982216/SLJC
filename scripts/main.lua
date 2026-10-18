@@ -17,6 +17,7 @@ local DeploymentConfig = require("DeploymentConfig")
 local SafeCaseUI = require("SafeCaseUI")
 local SafeCaseService = require("SafeCaseService")
 local SafeCaseConfig = require("SafeCaseConfig")
+local GameAudio = require("GameAudio")
 
 local CONFIG = {
     Title = "箱中物",
@@ -187,6 +188,7 @@ function Start()
         scale = UI.Scale.DEFAULT,
     })
     Inventory:Load()
+    GameAudio.Start()
     SafeCaseService.Start()
     ResourcePreloader.Start(CONFIG.Title, {
         DeploymentConfig.Maps, { CONFIG.ChestImage }, DamSafeUI.Images, ActionMapUI.Images, LoadoutUI.Images, Inventory.Items, SafeCaseConfig.Images,
@@ -554,6 +556,7 @@ function OpenSafe()
 end
 
 function CloseSafe()
+    GameAudio.SetLoop("safe_unlock", false)
     DamSafeUI.Hide()
     ComputerUI.Hide()
     LootUI.Hide()
@@ -615,6 +618,8 @@ end
 function UpdateDecoder()
     if not overlayOpen_ or not session_ then return end
     local state = session_
+    GameAudio.SetLoop("safe_unlock", not LootUI.IsVisible()
+        and (state.stage == "cracking" or state.stage == "opening"))
     if state.stage ~= lastStage_ then
         lastStage_ = state.stage
         ShowResult()
@@ -706,7 +711,12 @@ function HandleUpdate(eventType, eventData)
             selectButton_:SetStyle({ width = diameter, height = diameter, borderRadius = diameter / 2,
                 fontSize = math.min(14, diameter / 8) })
         end
+        local previousStage = session_.stage
         session_:Update(dt)
+        if previousStage == "opening" and session_.stage == "success" then
+            GameAudio.SetLoop("safe_unlock", false)
+            GameAudio.Play("safe_open")
+        end
         UpdateDecoder()
     end
 end
@@ -744,6 +754,7 @@ end
 function Stop()
     SafeCaseService.Stop()
     ResourcePreloader.Stop()
+    GameAudio.Stop()
     UI.Shutdown()
 end
 

@@ -1,7 +1,7 @@
 -- 保险箱破解状态：滚动、命中判定与界面使用同一份字符相位。
 local LockGame = {}
 LockGame.__index = LockGame
-LockGame.RequiredHits = 3
+LockGame.RequiredHits = 4
 
 ---@class SafeColumn
 ---@field phase number
@@ -80,7 +80,8 @@ function LockGame:Reset()
             locked = false,
         }
     end
-    print("[保险箱] 新密码生成：3 列向下滚动，命中 3 次开启，限时 40 秒，允许 3 次失误")
+    print(string.format("[保险箱] 新密码生成：%d 列向下滚动，命中 %d 次开启，限时 %.0f 秒，允许 %d 次失误",
+        LockGame.RequiredHits, LockGame.RequiredHits, self.duration, self.maxMistakes))
 end
 
 -- 判定设计（以字符行高为单位）：

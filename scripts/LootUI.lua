@@ -5,6 +5,7 @@ local Session = require("ActionSession")
 local TradeUI = require("TradeUI")
 local Money = require("DeploymentConfig")
 local CarryInteraction = require("CarryInteraction")
+local GameAudio = require("GameAudio")
 local LootUI = {}
 local C = {
     white = { 221, 230, 228, 255 }, muted = { 137, 156, 159, 255 },
@@ -267,6 +268,7 @@ local function MakeDraggable(card, id, from, token, sourceIndex, cellSize)
         if placement then pointer_.rotated = placement.width ~= width end
         if selectedToken_ == token and selectedFrom_ == from and from == "chest" then pointer_.rotated = selectedRotated_ end
         suppressClick_ = false
+        GameAudio.SetLoop("loot_search", false)
     end
     card.props.onClick = function(_, event)
         if from ~= "chest" and refreshPending_ then return end
@@ -591,6 +593,24 @@ function LootUI.IsInventoryVisible()
     return LootUI.IsVisible() and inventoryMode_
 end
 
+-- 搜索音严格跟随真实搜索条件；背包模式、暂停、拖拽和搜索完成均保持安静。
+local function SyncSearchAudio()
+    local active = false
+    if LootUI.IsLootVisible() and Session.IsActive() and loot_ and searching_ and not pointer_ then
+        for _, entry in ipairs(loot_.entries) do
+            if not entry.found and not entry.taken then active = true; break end
+        end
+    end
+    GameAudio.SetLoop("loot_search", active)
+end
+
+function LootUI.ToggleSearch()
+    if not LootUI.IsLootVisible() then return end
+    searching_ = not searching_
+    SyncSearchAudio()
+    UpdateSummary()
+end
+
 local function ShowMode(inventory)
     ResetPointer()
     inventoryMode_ = inventory
@@ -607,6 +627,7 @@ local function ShowMode(inventory)
     if carryScroll_ then carryScroll_:ScrollToTop() end
     if chestScroll_ then chestScroll_:ScrollToTop() end
     LootUI.UpdateLayout(true)
+    SyncSearchAudio()
 end
 
 function LootUI.Show(chest)
@@ -628,6 +649,7 @@ function LootUI.ShowInventory()
 end
 
 function LootUI.Hide()
+    GameAudio.SetLoop("loot_search", false)
     ResetPointer()
     if root_ then root_:Hide() end
     loot_, inventoryMode_ = nil, false
@@ -758,6 +780,7 @@ function LootUI.Update(dt)
                 entry.searchProgress = math.min(1, (entry.searchProgress or 0) + math.max(0, dt) / duration)
                 if entry.searchProgress >= 1 then
                     entry.found = true
+                    GameAudio.Play("loot_pickup", 0.45)
                     RefreshChest()
                     UpdateSelection()
                     local item = Inventory:GetItem(entry.id)
@@ -768,6 +791,7 @@ function LootUI.Update(dt)
             end
         end
     end
+    SyncSearchAudio()
     UpdateSearchIndicators()
     UpdateSummary()
 end
@@ -776,7 +800,7 @@ function LootUI.HandleKey(key)
     if not LootUI.IsVisible() then return false end
     if key == KEY_ESCAPE or inventoryMode_ and key == KEY_B then
         if pointer_ and pointer_.dragging then ResetPointer() else LootUI.Close() end
-    elseif key == KEY_SPACE and not inventoryMode_ then searching_ = not searching_ end
+    elseif key == KEY_SPACE and not inventoryMode_ then LootUI.ToggleSearch() end
     return true
 end
 
@@ -801,7 +825,7 @@ function LootUI.Build(onClose)
             UI.Panel { width = "100%", height = 32, flexDirection = "row", gap = 8, alignItems = "center", children = {
                 Text("lootSearchState", "正在搜索", 10, C.muted,
                     { flexGrow = 1, flexBasis = 0, minWidth = 0, maxLines = 1 }),
-                Button("lootSearchToggle", "暂停搜索", function() searching_ = not searching_ end, { width = 82, height = 28, fontSize = 9 }),
+                Button("lootSearchToggle", "暂停搜索", function() LootUI.ToggleSearch() end, { width = 82, height = 28, fontSize = 9 }),
             } }, chestScroll_,
         } }
     ghost_ = UI.Panel { id = "lootDragGhost", position = "absolute", left = 0, top = 0,

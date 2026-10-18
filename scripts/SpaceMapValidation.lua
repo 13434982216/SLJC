@@ -126,7 +126,7 @@ V.atFrame(35, function()
             and not Widget("decoderOverlay"):IsVisible(), "[航天验证] 保险箱没有先显示箱体")
         OpenSafe()
         local lock = assert(captured)
-        assert(Lock.RequiredHits == 3 and #lock.columns == 3, "[航天验证] 保险箱未生成三列密码")
+        assert(Lock.RequiredHits == 4 and #lock.columns == Lock.RequiredHits, "[航天验证] 保险箱未生成四列密码")
         safeSessions[index] = lock
         for _, column in ipairs(lock.columns) do
             column.speed = 0

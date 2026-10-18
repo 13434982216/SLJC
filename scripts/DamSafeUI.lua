@@ -4,6 +4,7 @@ local Session = require("ActionSession")
 local Game = require("DamSafeGame")
 local Maps = require("ActionMapConfig")
 local Loot = require("LootUI")
+local GameAudio = require("GameAudio")
 local DamSafeUI = {}
 DamSafeUI.Images = { "image/dam-safe/drawer.png" }
 local C = {
@@ -249,6 +250,7 @@ function DamSafeUI.UpdateHighlight(dt)
 end
 
 function DamSafeUI.CloseDecoder()
+    GameAudio.SetLoop("safe_unlock", false)
     if overlay_ then overlay_:Hide() end
     if terminal_ then terminal_:StopAnimation() end
     starts_ = {}
@@ -402,6 +404,7 @@ function DamSafeUI.OpenDoor(index)
     if overlay_ then overlay_:Show() end
     DamSafeUI.UpdateLayout(true)
     DamSafeUI.Refresh()
+    GameAudio.SetLoop("safe_unlock", locker.stage == "cracking" or locker.stage == "opening")
     if terminal_ then terminal_:Animate({ keyframes = { [0] = { opacity = 0, translateY = 8 },
         [1] = { opacity = 1, translateY = 0 } }, duration = 0.18, fillMode = "forwards" }) end
     print("[大坝保险柜] 连接第 " .. ordinal .. " 号柜门终端，进度保留")
@@ -473,7 +476,12 @@ function DamSafeUI.Update(dt)
         wall_:Update(dt)
         if wall_.expired and not wasExpired and DamSafeUI.IsDecoding() then DamSafeUI.CloseDecoder() end
     end
-    if state_ and DamSafeUI.IsDecoding() then state_:Update(dt) end
+    if state_ and DamSafeUI.IsDecoding() then
+        local previousStage = state_.stage
+        state_:Update(dt)
+        GameAudio.SetLoop("safe_unlock", state_.stage == "cracking" or state_.stage == "opening")
+        if previousStage == "opening" and state_.stage == "success" then GameAudio.Play("safe_open") end
+    end
     DamSafeUI.UpdateHighlight(dt)
     DamSafeUI.Refresh()
     if state_ and state_.stage == "success" and DamSafeUI.IsDecoding() then

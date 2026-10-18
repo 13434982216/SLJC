@@ -136,7 +136,7 @@ local function Text(id)
     return label:GetText()
 end
 
--- 首次 cracking 直接锁定三列；仅 failed 可 RetrySafe，success 重开不得重试。
+-- 首次 cracking 直接锁定四列；仅 failed 可 RetrySafe，success 重开不得重试。
 local function OpenLoot(index)
     Click("highValuePoint" .. index); OpenSafe()
     assert(captured, "没有保险箱会话")

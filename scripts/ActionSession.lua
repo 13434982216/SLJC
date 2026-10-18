@@ -5,6 +5,7 @@ local SupplyConfig = require("SupplyLootConfig")
 local CarryLayout = require("CarryLayout")
 local MorseGame = require("MorseGame")
 local MapConfig = require("ActionMapConfig")
+local GameAudio = require("GameAudio")
 local Session = {}
 
 ---@class LootEntry
@@ -283,6 +284,7 @@ function Session.TakeLoot(chest, token, target, position)
     entry.taken = true
     RecordMaterialDelta(before, after)
     MarkOpened(chest)
+    GameAudio.Play("loot_pickup")
     print("[行动账本] 第 " .. chest .. " 个箱子收取 " .. entry.id .. "，箱内与账户同步成功，不发现金奖励")
     return true, message
 end
@@ -327,6 +329,7 @@ function Session.PutLoot(chest, id, from, sourceIndex, position, expectedRevisio
         taken = false, found = true, searchProgress = 1,
     }
     RecordMaterialDelta(before, Inventory:GetSnapshot())
+    GameAudio.Play("loot_pickup", 0.75)
     print("[行动账本] 第 " .. chest .. " 个箱子放回 " .. id .. "，只移出一件，现金与仓库数量不变")
     return true, Inventory:GetItem(id).name .. " ×1 已放回物资容器"
 end

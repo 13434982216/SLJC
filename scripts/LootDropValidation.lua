@@ -25,9 +25,9 @@ local uiBaseline = {}
 local saved = Inventory:GetSnapshot()
 local storage, storageBlocked, lastTrade = Inventory.storageEnabled, Inventory.storageBlocked, Inventory.lastTrade
 local PROFILES = {
-    { key = "normal", name = "普通", min = 1, max = 1, empty = 0, gold = 67, red = 3 },
-    { key = "confidential", name = "机密", min = 1, max = 1, empty = 0, gold = 73, red = 12 },
-    { key = "topSecret", name = "绝密", min = 1, max = 1, empty = 0, gold = 73, red = 22 },
+    { key = "normal", name = "普通", min = 2, max = 2, empty = 0, gold = 67, red = 3 },
+    { key = "confidential", name = "机密", min = 3, max = 3, empty = 0, gold = 73, red = 12 },
+    { key = "topSecret", name = "绝密", min = 4, max = 4, empty = 0, gold = 73, red = 22 },
 }
 -- 2026-10-11 Orzice与公开理包模拟器30/30交叉核对；独立固定期望，不能仅拿目录校验自身。
 local EXPECTED_FOOTPRINTS = {
@@ -133,12 +133,12 @@ end
 ---@param container LootContainer
 ---@param chest number
 ---@param round number
----@param maximum number
----@param allowEmpty boolean? 只供注入nil/超大候选的故障fixture；生产必须一件
+---@param maximum number 生产保险箱抽数上限，也等于必出件数
+---@param allowEmpty boolean? 只供注入nil/超大候选的故障fixture；生产必须满件
 local function CheckContainer(container, chest, round, maximum, allowEmpty)
     assert(container.columns == 8 and container.rows == 8
-        and (allowEmpty and #container.entries <= maximum or #container.entries == 1),
-        "箱体尺寸错误，或生产初始保险箱不是必有一件")
+        and (allowEmpty and #container.entries <= maximum or #container.entries == maximum),
+        "箱体尺寸错误，或生产初始保险箱件数不等于抽数上限")
     local occupied, tokens, area = {}, {}, 0
     for index, entry in ipairs(container.entries) do
         local item = Inventory:GetItem(entry.id)
@@ -199,8 +199,8 @@ local function CheckSeedAndGeometry()
             calls = 0
             local first = LootRoll.Generate(1, round, expected.key, seed)
             local firstCalls = calls
-            assert(firstCalls == 1 and #first.entries == 1,
-                "生产保险箱没有只抽一次并恰好生成一件")
+            assert(firstCalls == expected.max and #first.entries == expected.max,
+                "生产保险箱没有按难度抽满并生成等量物资")
             calls = 0
             local second = LootRoll.Generate(2, round, expected.key, seed)
             assert(calls >= expected.min and calls <= expected.max and #second.entries <= calls)
@@ -237,7 +237,7 @@ local function CheckSeedAndGeometry()
     end
     assert(different, "独立PRNG忽略seed")
     CheckUnchanged(before, "随机生成")
-    print("[爆率验证] 固定seed可复现、顺序/全局random隔离、不同seed/箱差异、初始一件与矩形面积/token通过")
+    print("[爆率验证] 固定seed可复现、顺序/全局random隔离、不同seed/箱差异、按难度满件与矩形面积/token通过")
 end
 
 local function CheckInitialAndFaults()
@@ -248,33 +248,34 @@ local function CheckInitialAndFaults()
             local count = 0
             LootRoll.Roll = function(mode, rng) count = count + 1; return originalRoll(mode, rng) end
             local container = assert(LootRoll.Generate(1, 19, expected.key, 1024))
-            assert(count == 1 and #container.entries == 1, "合法rng端点没有恰好生成一件初始物资")
-            CheckContainer(container, 1, 19, 1)
+            assert(count == expected.max and #container.entries == expected.max, "合法rng端点没有按难度生成等量初始物资")
+            CheckContainer(container, 1, 19, expected.max)
         end
         -- 仅注入异常nil候选验证不重抽；这不是生产空签概率，也不是允许初始空箱。
         local count = 0
         LootRoll.Roll = function() count = count + 1; return nil end
         local fault = assert(LootRoll.Generate(2, 19, expected.key, 2048))
-        assert(count == 1 and #fault.entries == 0, "异常nil候选触发额外重抽")
-        CheckContainer(fault, 2, 19, 1, true)
+        assert(count == expected.max and #fault.entries == 0, "异常nil候选触发额外重抽")
+        CheckContainer(fault, 2, 19, expected.max, true)
     end
     LootRoll.NewRandom = function() return function() return 0 end end
     local fullItem = Clone(Catalog.Items[1]) --[[@as TradeItem]]
     fullItem.gridWidth, fullItem.gridHeight = 8, 8
     local count = 0
     -- 8×8与9×9仅为尺寸故障fixture；正常目录最大矩形均可放入初始空箱。
+    -- 普通模式抽 2 次：8×8 首件占满整箱，第二件放不下且不重抽，故只落 1 件。
     LootRoll.Roll = function() count = count + 1; return fullItem end
     local full = assert(LootRoll.Generate(1, 19, "normal", 1024))
-    assert(count == 1 and #full.entries == 1 and full.entries[1].width == 8 and full.entries[1].height == 8,
+    assert(count == 2 and #full.entries == 1 and full.entries[1].width == 8 and full.entries[1].height == 8,
         "单件大矩形被截断或额外抽取")
     count = 0
     fullItem.gridWidth, fullItem.gridHeight = 9, 9
     local oversized = assert(LootRoll.Generate(1, 19, "normal", 1024))
-    assert(count == 1 and #oversized.entries == 0, "超大异常候选被重抽或裁成可用尺寸")
-    CheckContainer(oversized, 1, 19, 1, true)
+    assert(count == 2 and #oversized.entries == 0, "超大异常候选被重抽或裁成可用尺寸")
+    CheckContainer(oversized, 1, 19, 2, true)
     LootRoll.Roll, LootRoll.NewRandom = originalRoll, originalRandom
-    CheckUnchanged(before, "初始一件/异常候选生成")
-    print("[爆率验证] 合法rng端点初始必有一件，nil/超大故障fixture不重抽不裁切通过")
+    CheckUnchanged(before, "初始满件/异常候选生成")
+    print("[爆率验证] 合法rng端点按难度满件，nil/超大故障fixture不重抽不裁切通过")
 end
 
 local function CheckFrequencies()
@@ -330,20 +331,20 @@ local function CheckSessionCache()
         assert(Session.HasLootRemaining(chest) and calls == 0, "未生成剩余查询没有返回true或提前生成物资")
     end
     local first, second = Session.GetLoot(1), Session.GetLoot(2)
-    assert(first and second and #first.entries == 1 and #second.entries == 1 and calls == 2
+    assert(first and second and #first.entries == 2 and #second.entries == 2 and calls == 2
         and recorded[1].seed == 24681357 and recorded[2].seed == 24681357
         and recorded[1].round == recorded[2].round,
-        "同局两箱不是初始一件或没有共享局seed")
+        "同局两箱不是普通模式 2 件或没有共享局seed")
     local firstState, oldTokens = {}, {}
     for _, entry in ipairs(first.entries) do oldTokens[entry.token] = true end
     first.entries[1].found, first.entries[1].searchProgress = true, 0.5
     firstState = cjson.decode(cjson.encode(first))
     assert(Session.HasLootRemaining(1) and calls == 2 and Equal(firstState, first), "只读查询改变已生成缓存")
-    first.entries[1].taken = true
+    for _, entry in ipairs(first.entries) do entry.taken = true end
     local exhaustedState = cjson.decode(cjson.encode(first))
     assert(not Session.HasLootRemaining(1) and calls == 2 and Equal(exhaustedState, first),
         "全部taken未返回false或剩余查询改动缓存")
-    first.entries[1].taken = false
+    for _, entry in ipairs(first.entries) do entry.taken = false end
     assert(not Session.Begin("航天基地", "绝密", 987654) and Session.GetLoot(1) == first and Session.GetLoot(2) == second
         and calls == 2 and Equal(firstState, first), "同局重开/返回重新roll或替换缓存表")
     if #first.entries > 0 then
@@ -418,7 +419,8 @@ end
 
 local function SolveForUI()
     local session = assert(captured) --[[@as LockSession]]
-    assert(session.stage == "cracking" and #session.columns == 3, "真实开箱未创建三列破解会话")
+    assert(session.stage == "cracking" and Lock.RequiredHits == 4 and #session.columns == Lock.RequiredHits,
+        "真实开箱未创建四列破解会话")
     for _, column in ipairs(session.columns) do
         session.cooldown = 0
         column.phase = column.target - 1
@@ -509,8 +511,8 @@ V.atFrame(35, function()
         LootRoll.Generate, LootRoll.Roll = originalGenerate, originalRoll
         Click("deployButton"); Click("highValuePoint1", true); OpenSafe(); SolveForUI()
         productionUIChest = Session.GetLoot(1)
-        assert(productionUIChest and #productionUIChest.entries == 1,
-            "固定seed没有生成恰好一件生产保险箱物资")
+        assert(productionUIChest and #productionUIChest.entries == 2,
+            "固定seed没有生成普通模式 2 件生产保险箱物资")
         local round = tonumber(productionUIChest.entries[1].token:match("^round_(%d+)_"))
         assert(round)
         local reportMode = "普通"

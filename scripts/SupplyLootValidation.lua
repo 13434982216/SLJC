@@ -341,9 +341,9 @@ local function CheckContextsAndStrictPool()
         end
     end
     local safeExpected = {
-        { mode = "normal", values = {0,0,0,0,67,3}, min = 1, max = 1 },
-        { mode = "confidential", values = {0,0,0,0,73,12}, min = 1, max = 1 },
-        { mode = "topSecret", values = {0,0,0,0,73,22}, min = 1, max = 1 },
+        { mode = "normal", values = {0,0,0,0,67,3}, min = 2, max = 2 },
+        { mode = "confidential", values = {0,0,0,0,73,12}, min = 3, max = 3 },
+        { mode = "topSecret", values = {0,0,0,0,73,22}, min = 4, max = 4 },
     }
     for _, expected in ipairs(safeExpected) do
         local profile = assert(Config.GetProfile("dam", expected.mode, "safe"))
@@ -359,7 +359,7 @@ local function CheckContextsAndStrictPool()
         for _, map in ipairs({ "dam", "nuclear", "space", "valley", "alcatraz" }) do
             assert(Equal(profile, Config.GetProfile(map, expected.mode, "safe")), "[物资验证] 已知地图保险箱兼容丢失")
             local safe = assert(originalGenerate(1, 19, expected.mode, SEED, map, "safe"))
-            assert(#safe.entries == 1, "[物资验证] 显式地图保险箱没有必有一件初始物资")
+            assert(#safe.entries == expected.max, "[物资验证] 显式地图保险箱件数不等于该难度抽数")
             CheckContainer(safe, 1, 19, profile)
         end
     end
@@ -403,7 +403,7 @@ local function CacheFirstRound()
         local container = assert(Session.GetLoot(info.id), "[物资验证] 点位没有独立容器：" .. info.pointId)
         local profile = assert(Config.GetProfile("大坝", "普通", info.pointId))
         CheckContainer(container, info.id, state.round, profile)
-        if info.locked then assert(#container.entries == 1, "[物资验证] 保险箱首次生成不是必有一件") end
+        if info.locked then assert(#container.entries == 2, "[物资验证] 保险箱首次生成不是普通模式 2 件") end
         state.containers[info.id] = container
         for _, entry in ipairs(container.entries) do
             assert(not state.oldTokens[entry.token], "[物资验证] 同局跨点 token 重复")
@@ -475,7 +475,7 @@ local function CheckNextRound()
         assert(container ~= state.containers[info.id] and state.calls[info.id] == 2,
             "[物资验证] 下一局沿用旧容器或没有重新生成")
         CheckContainer(container, info.id, Session.GetContext().round, assert(Config.GetProfile("dam", "normal", info.pointId)))
-        if info.locked then assert(#container.entries == 1, "[物资验证] 新局保险箱初始数量不是一件") end
+        if info.locked then assert(#container.entries == 2, "[物资验证] 新局保险箱初始数量不是普通模式 2 件") end
         ---@type LootContainer?
         local expected = nil
         if info.locked then expected = originalGenerate(info.id, Session.GetContext().round, "普通", SEED)
@@ -569,7 +569,7 @@ local function CheckAtomicTransfers()
         if chest == source then return Fixture(chest, round, "green_circuit_board", 2) end
         if chest == other then return Fixture(chest, round, "green_phone_battery", 64) end
         local info = assert(Session.GetContainerInfo(chest))
-        if info.locked then return Fixture(chest, round, "red_sensor", 1) end
+        if info.locked then return Fixture(chest, round, "red_sensor", 2) end
         return originalGenerate(chest, round, mode, seed, map, pointId)
     end
     local box, fullBox = assert(Session.GetLoot(source)), assert(Session.GetLoot(other))
@@ -651,10 +651,10 @@ local function CheckAtomicTransfers()
     safeEntry.found, safeEntry.searchProgress = true, 1
     assert(Session.TakeLoot(safeId, safeEntry.token, "pockets", position))
     assert(Session.PutLoot(safeId, "red_sensor", "pockets", 3))
-    assert(Session.HasLootRemaining(safeId) and #safe.entries == 2, "[物资验证] 放回保险箱未恢复剩余状态")
-    assert(Session.PutLoot(safeId, "green_circuit_board", "pockets", 1), "[物资验证] 初始一件规则限制玩家追加物资")
-    local added = safe.entries[3]
-    assert(#safe.entries == 3 and added.id == "green_circuit_board" and not added.taken and not safe.entries[2].taken,
+    assert(Session.HasLootRemaining(safeId) and #safe.entries == 3, "[物资验证] 放回保险箱未恢复剩余状态")
+    assert(Session.PutLoot(safeId, "green_circuit_board", "pockets", 1), "[物资验证] 初始件数规则限制玩家追加物资")
+    local added = safe.entries[4]
+    assert(#safe.entries == 4 and added.id == "green_circuit_board" and not added.taken and not safe.entries[3].taken,
         "[物资验证] 保险箱不能同时保留两件放回物资")
     assert(Session.TakeLoot(safeId, added.token, "pockets", { compartment = 1, column = 1, row = 1 }),
         "[物资验证] 追加保险箱物资不能重新领取")
