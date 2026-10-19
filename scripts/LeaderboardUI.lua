@@ -135,12 +135,17 @@ end
 
 function Page.Refresh()
     if not root_ then return end
-    -- 未加载过或云变量刚就绪时主动拉一次；已加载则不重复请求。
-    if not loaded_ and not loading_ and Service.IsAvailable() then Load() end
-    if not Service.IsAvailable() and feedback_ then
+    if Service.IsAvailable() then
+        -- 未加载过时主动拉一次；已加载则不重复请求。
+        if not loaded_ and not loading_ then Load() end
+        return
+    end
+    -- 离线环境：隐藏空行，只留提示，避免出现一排没有内容的行号。
+    if feedback_ then
         feedback_:SetText("云变量不可用，无法读取全服榜单")
         feedback_:SetFontColor(C.warn)
     end
+    for _, row in ipairs(rows_) do row.wrap:SetVisible(false) end
 end
 
 -- ============================================================================
@@ -173,6 +178,8 @@ function Page.Show()
     root_:Show()
     if myBalance_ then myBalance_:SetText(Money.FormatMoney(Inventory:GetBalance())) end
     Page.UpdateLayout(true)
+    -- 每次打开都拉一次，避免看到上一次会话的旧排名。
+    loaded_ = false
     Page.Refresh()
 end
 
@@ -286,7 +293,10 @@ function Page.Build(onBack)
     } }
 
     local items = {}
-    for i = 1, 30 do items[i] = Row(i) end
+    for i = 1, 30 do
+        items[i] = Row(i)
+        rows_[i].wrap:Hide()
+    end
     list_ = UI.Panel { id = "leaderboardList", width = "100%", gap = 6, flexShrink = 0, children = items }
 
     scroll_ = UI.ScrollView { id = "leaderboardScroll", width = "100%", flexGrow = 1, flexBasis = 0,
