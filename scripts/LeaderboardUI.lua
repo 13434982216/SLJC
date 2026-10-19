@@ -1,7 +1,6 @@
 -- 财富榜页面：按信用点余额排序，展示全服玩家与自己的排名。
 -- 只做渲染与交互，余额同步与榜单读取交给 LeaderboardService。
 local UI = require("urhox-libs/UI")
-local Inventory = require("TradeInventory")
 local Money = require("DeploymentConfig")
 local Service = require("LeaderboardService")
 
@@ -38,8 +37,6 @@ local myRank_ = nil
 local myBalance_ = nil
 ---@type Label?
 local total_ = nil
----@type Button?
-local refresh_ = nil
 
 ---@type LeaderboardRow[]
 local rows_ = {}
@@ -254,7 +251,7 @@ function Page.Build(onBack)
                 { fontWeight = "bold", letterSpacing = 4, height = 36, lineHeight = 1.1, verticalAlign = "middle" }),
             Text(nil, "CREDIT LEADERBOARD / 全服信用点排行", 8, C.faint, { letterSpacing = 2, height = 14 }),
         } },
-        refresh_ = UI.Button { id = "leaderboardRefresh", text = "刷新", variant = "secondary",
+        UI.Button { id = "leaderboardRefresh", text = "刷新", variant = "secondary",
             width = 74, height = 34, fontSize = 10, borderRadius = 0, boxShadow = false,
             borderWidth = 1, borderColor = C.accentDim, backgroundColor = { 18, 30, 28, 255 },
             hoverBackgroundColor = { 30, 52, 48, 255 }, pressedBackgroundColor = { 14, 24, 22, 255 },

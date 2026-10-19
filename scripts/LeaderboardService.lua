@@ -16,16 +16,22 @@ local timer_ = 0
 local writing_ = false
 local generation_ = 0
 
+-- 账号信息可能晚于 Start 就绪，每次查询都重新判定一次。
+local function CloudReady()
+    return clientCloud ~= nil
+        and tostring(clientCloud.userId or "0") ~= "0"
+        and tostring(clientCloud.userId or "") ~= ""
+end
+
 function Service.IsAvailable()
+    available_ = CloudReady()
     return available_
 end
 
 function Service.Start()
     running_ = true
     generation_ = generation_ + 1
-    available_ = clientCloud ~= nil
-        and tostring(clientCloud.userId or "0") ~= "0"
-        and tostring(clientCloud.userId or "") ~= ""
+    available_ = CloudReady()
     lastPushed_, dirty_, timer_, writing_ = -1, true, 0, false
     print("[财富榜] 云变量" .. (available_ and "可用，余额将自动同步" or "不可用，仅本地展示"))
 end
@@ -66,7 +72,11 @@ local function Push()
 end
 
 function Service.Update(dt)
-    if not running_ or not available_ or writing_ then return end
+    if not running_ or writing_ then return end
+    if not available_ then
+        available_ = CloudReady()
+        if not available_ then return end
+    end
     if math.floor(Inventory:GetBalance()) ~= lastPushed_ then dirty_ = true end
     if not dirty_ then return end
     timer_ = timer_ + math.max(0, dt)
@@ -95,7 +105,7 @@ end
 ---@param onSuccess fun(result: LeaderboardResult)
 ---@param onError fun(reason: string)
 function Service.Fetch(onSuccess, onError)
-    if not available_ then onError("云变量不可用"); return end
+    if not Service.IsAvailable() then onError("云变量不可用"); return end
     local token = generation_
     local myId = clientCloud.userId
     local list, myRank, myScore, total = nil, nil, nil, nil
