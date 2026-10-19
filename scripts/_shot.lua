@@ -1,18 +1,27 @@
--- 截图专用驱动：预热完成后打开安全箱页面并保持，供 -screenshot 抓取。
-local Preloader = require("ResourcePreloader")
-local Page = require("SafeCaseUI")
-local Deployment = require("DeploymentUI")
----@type {atFrame: fun(frame: integer, callback: function)}
-local V = _G["V"]
+-- 截图专用入口：加载 main 后，预热完成时打开财富榜页面并保持，供 -screenshot 抓取。
+require "main"
 
-local function Show(frame)
-    V.atFrame(frame, function()
-        if not Preloader.IsReady() then
-            Show(frame + 20)
-            return
-        end
-        Deployment.Hide()
-        Page.Show()
-    end)
+local Preloader = require("ResourcePreloader")
+local Page = require("LeaderboardUI")
+local Deployment = require("DeploymentUI")
+
+local baseStart = Start
+local frames_ = 0
+local opened_ = false
+
+---@param eventType string
+---@param eventData UpdateEventData
+function ShotUpdate(eventType, eventData)
+    frames_ = frames_ + 1
+    if opened_ or frames_ < 30 then return end
+    if not Preloader.IsReady() then return end
+    opened_ = true
+    Deployment.Hide()
+    Page.Show()
+    print("[SHOT-DRIVER] 已打开财富榜页面")
 end
-Show(200)
+
+function Start()
+    baseStart()
+    SubscribeToEvent("Update", "ShotUpdate")
+end
