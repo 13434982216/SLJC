@@ -296,7 +296,8 @@ end
 ---@param onPrepare? function
 ---@return Panel
 ---@param onSafeCases? function
-function DeploymentUI.Build(onStartAction, onOpenTrade, onPrepare, onSafeCases)
+---@param onLeaderboard? function
+function DeploymentUI.Build(onStartAction, onOpenTrade, onPrepare, onSafeCases, onLeaderboard)
     startAction_ = onStartAction
     prepareAction_ = onPrepare or function() end
     backdrop_ = UI.Panel {
@@ -337,6 +338,9 @@ function DeploymentUI.Build(onStartAction, onOpenTrade, onPrepare, onSafeCases)
                                 Text(nil, "OPERATION SELECT / 战区选择", 8, C.dim, { letterSpacing = 2 }),
                             } },
                             UI.Spacer(),
+                            Button("openLeaderboard", "财富榜", function()
+                                if onLeaderboard then onLeaderboard() end
+                            end, { width = 82, height = 34, fontSize = 10, borderColor = C.amber, textColor = C.amber }),
                             Button("openSafeCases", "每日安全箱", function()
                                 if onSafeCases then onSafeCases() end
                             end, { width = 108, height = 34, fontSize = 10, borderColor = C.green, textColor = C.green }),

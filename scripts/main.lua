@@ -17,6 +17,8 @@ local DeploymentConfig = require("DeploymentConfig")
 local SafeCaseUI = require("SafeCaseUI")
 local SafeCaseService = require("SafeCaseService")
 local SafeCaseConfig = require("SafeCaseConfig")
+local LeaderboardUI = require("LeaderboardUI")
+local LeaderboardService = require("LeaderboardService")
 local GameAudio = require("GameAudio")
 
 local CONFIG = {
@@ -190,6 +192,7 @@ function Start()
     Inventory:Load()
     GameAudio.Start()
     SafeCaseService.Start()
+    LeaderboardService.Start()
     ResourcePreloader.Start(CONFIG.Title, {
         DeploymentConfig.Maps, { CONFIG.ChestImage }, DamSafeUI.Images, ActionMapUI.Images, LoadoutUI.Images, Inventory.Items, SafeCaseConfig.Images,
     }, function() CreateUI() end)
@@ -324,9 +327,15 @@ function CreateUI()
         CloseSafe()
         ResetChestPointers()
         LoadoutUI.Show()
-    end, function() OpenDailySafeCases("deployment") end))
+    end, function() OpenDailySafeCases("deployment") end, function()
+        DeploymentUI.Hide()
+        LeaderboardUI.Show()
+    end))
     uiRoot_:AddChild(SafeCaseUI.Build(function()
         if safeCaseOrigin_ == "loadout" then LoadoutUI.Show() else DeploymentUI.Show() end
+    end))
+    uiRoot_:AddChild(LeaderboardUI.Build(function()
+        DeploymentUI.Show()
     end))
     -- 换加载页但保留同一个 UI context，复用已预热图片。
     UI.SetRoot(uiRoot_, true)
@@ -676,12 +685,14 @@ end
 function HandleUpdate(eventType, eventData)
     local dt = eventData:GetFloat("TimeStep")
     SafeCaseService.Update(dt)
+    LeaderboardService.Update(dt)
     if not ResourcePreloader.IsReady() then
         ResourcePreloader.Update(dt)
         return
     end
     flashTime_ = math.max(0, flashTime_ - dt)
     SafeCaseUI.Update()
+    LeaderboardUI.Update()
     DeploymentUI.UpdateLayout()
     TradeUI.Update(dt)
     LoadoutUI.Update()
@@ -727,6 +738,7 @@ function HandleKeyDown(eventType, eventData)
     if not ResourcePreloader.IsReady() then return end
     if eventData:GetBool("Repeat") then return end
     local key = eventData:GetInt("Key")
+    if LeaderboardUI.HandleKey(key) then return end
     if SafeCaseUI.HandleKey(key) then return end
     if ComputerUI.HandleKey(key) then return end
     if ExtractionUI.HandleKey(key) then return end
@@ -753,6 +765,7 @@ end
 
 function Stop()
     SafeCaseService.Stop()
+    LeaderboardService.Stop()
     ResourcePreloader.Stop()
     GameAudio.Stop()
     UI.Shutdown()
