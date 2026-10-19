@@ -339,6 +339,9 @@ function CreateUI()
     end))
     -- 换加载页但保留同一个 UI context，复用已预热图片。
     UI.SetRoot(uiRoot_, true)
+    -- SHOT-TEMP: 截图验证用，交付前移除
+    DeploymentUI.Hide()
+    LeaderboardUI.Show()
 end
 
 function CreateDecoderOverlay()
