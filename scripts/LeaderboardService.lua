@@ -124,6 +124,7 @@ function Service.Fetch(onSuccess, onError)
         local ids = {}
         for _, item in ipairs(list or {}) do ids[#ids + 1] = item.userId end
         local function Finish(nickMap)
+            nickMap = nickMap or {}
             if token ~= generation_ then return end
             local entries = {}
             for _, item in ipairs(list or {}) do
@@ -139,6 +140,7 @@ function Service.Fetch(onSuccess, onError)
             onSuccess({ entries = entries, myRank = myRank, myBalance = myScore or 0,
                 total = total or #entries })
         end
+        if #ids == 0 then Finish({}); return end
         local called = pcall(function()
             GetUserNickname({
                 userIds = ids,

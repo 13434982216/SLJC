@@ -1,6 +1,7 @@
 -- 财富榜页面：按信用点余额排序，展示全服玩家与自己的排名。
 -- 只做渲染与交互，余额同步与榜单读取交给 LeaderboardService。
 local UI = require("urhox-libs/UI")
+local Inventory = require("TradeInventory")
 local Money = require("DeploymentConfig")
 local Service = require("LeaderboardService")
 
@@ -72,7 +73,8 @@ local function ApplyResult(result)
     loaded_ = true
     loading_ = false
     if total_ then total_:SetText(tostring(result.total or 0)) end
-    if myBalance_ then myBalance_:SetText(Money.FormatMoney(result.myBalance or 0)) end
+    -- 余额以本地权威值展示，未同步时也不会落后于实际账户。
+    if myBalance_ then myBalance_:SetText(Money.FormatMoney(Inventory:GetBalance())) end
     if myRank_ then
         if result.myRank then
             myRank_:SetText("#" .. tostring(result.myRank))
@@ -169,6 +171,7 @@ end
 function Page.Show()
     if not root_ then return end
     root_:Show()
+    if myBalance_ then myBalance_:SetText(Money.FormatMoney(Inventory:GetBalance())) end
     Page.UpdateLayout(true)
     Page.Refresh()
 end
