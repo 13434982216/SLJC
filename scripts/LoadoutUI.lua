@@ -669,6 +669,15 @@ function LoadoutUI.Refresh()
     end
     SetText("loadoutValue", "装备价值  ◉ " .. Money.FormatMoney(value))
     SetText("loadoutBalance", Money.FormatMoney(Inventory:GetBalance()))
+    local rows, maxLevel = Inventory:GetWarehouseRows(), Inventory:GetWarehouseLevelCount()
+    local level = Inventory:GetWarehouseLevel()
+    SetText("loadoutWarehouseInfo", "容量 " .. rows .. " 行 · 等级 " .. level .. "/" .. maxLevel)
+    local upgradeButton = root_:FindById("loadoutWarehouseUpgrade") --[[@as Button?]]
+    if upgradeButton then
+        local cost = Inventory:GetWarehouseUpgradeCost()
+        upgradeButton:SetDisabled(cost == nil or Inventory:GetBalance() < cost)
+        upgradeButton:SetText(cost == nil and "已满级" or ("扩容 " .. Money.FormatMoney(cost)))
+    end
     local ready = Inventory:IsReady()
     -- 装备不再是进入行动的前提：缺装备只提示，按钮始终可点。
     local missing = not Inventory:GetEquipped("rig") and not Inventory:GetEquipped("backpack") and "胸挂和背包"
@@ -834,8 +843,17 @@ function LoadoutUI.Build(onBack, onContinue, onTrade, onSafeCases)
     end, { width = "100%", height = 40, fontSize = 9 })
     local warehouseColumn = UI.Panel { id = "loadoutWarehouse", flexGrow = 1, flexBasis = 0, minWidth = 0,
         height = "100%", gap = 8, children = {
-            UI.Panel { height = 24, flexDirection = "row", alignItems = "center", children = {
-                Text(nil, "│ 仓库", 12, C.white), UI.Spacer(), Text("loadoutWarehouseCount", "空仓库", 9, C.muted) } },
+            UI.Panel { height = 24, flexDirection = "row", alignItems = "center", gap = 8, children = {
+                Text(nil, "│ 仓库", 12, C.white),
+                Text("loadoutWarehouseInfo", "", 8, C.muted),
+                UI.Spacer(),
+                Button("loadoutWarehouseUpgrade", "扩容", function()
+                    CancelInteraction()
+                    local ok, message = Inventory:UpgradeWarehouse()
+                    LoadoutUI.Refresh(); Status(message, ok)
+                    if ok and warehouseScroll_ then warehouseScroll_:ScrollToTop() end
+                end, { width = 78, height = 22, fontSize = 8, textColor = C.amber }),
+                Text("loadoutWarehouseCount", "空仓库", 9, C.muted) } },
             UI.Panel { flexGrow = 1, flexBasis = 0, width = "100%", minHeight = 0, flexDirection = "row", gap = 5,
                 backgroundImage = LoadoutUI.Images.warehouse, backgroundFit = "cover", children = {
                     UI.Panel { width = 46, height = "100%", gap = 3, backgroundColor = { 48, 64, 73, 140 }, children = tabs },

@@ -115,7 +115,30 @@ local SAVE_SLOTS = { "trade_inventory_a.json", "trade_inventory_b.json" }
 local MAX_BALANCE = 1000000000000
 local MAX_COUNT = 1000000
 local MAX_CARRY_COUNT = 40 -- 最大装备容量为 40 格；单格物资也必须能完整恢复。
-local WAREHOUSE_COLUMNS, WAREHOUSE_MAX_ROWS = 8, 64
+local WAREHOUSE_COLUMNS = 8
+-- 仓库容量等级：整备仓库（8 列）与交易行物资仓库（12 列）共用同一等级，各自按行数扩容。
+-- 最高级 64 行与旧版上限一致，旧存档迁移时逐级提升到能容纳现有内容，绝不因扩容丢物。
+local WAREHOUSE_TIERS = {
+    { rows = 12, cost = 0 },
+    { rows = 18, cost = 30000 },
+    { rows = 26, cost = 60000 },
+    { rows = 36, cost = 110000 },
+    { rows = 48, cost = 180000 },
+    { rows = 64, cost = 280000 },
+}
+local MAX_WAREHOUSE_LEVEL = #WAREHOUSE_TIERS
+local WAREHOUSE_MAX_ROWS = WAREHOUSE_TIERS[MAX_WAREHOUSE_LEVEL].rows -- 持久化行数上限，与最高等级一致。
+local GEAR_SELL_RATE = 0.5 -- 装备回收价为原价的一半。
+
+-- 按需要的行数选取最小可用等级；超过最高级时封顶，由 Normalize 重新装箱或安全回库。
+---@param rows number
+---@return number level
+local function LevelForRows(rows)
+    for level, tier in ipairs(WAREHOUSE_TIERS) do
+        if tier.rows >= rows then return level end
+    end
+    return MAX_WAREHOUSE_LEVEL
+end
 local FOOTPRINT_VERSION = 3
 local POCKET_VERSION = 2
 local DEFAULT_SAFE_VERSION = 1
@@ -169,6 +192,7 @@ function Inventory:init(balance)
     self.warehouseLayout = {}
     ---@type table<string, WarehousePosition>
     self.materialWarehouseLayout = {}
+    self.warehouseLevel = 1
     self.storageEnabled = false
     self.storageBlocked = false
     self.activeSlot = 0
@@ -206,8 +230,32 @@ function Inventory:GetWarehouseCount(id)
     return math.max(0, count)
 end
 
+function Inventory:GetWarehouseLevel()
+    return self.warehouseLevel
+end
+
+function Inventory:GetWarehouseLevelCount()
+    return MAX_WAREHOUSE_LEVEL
+end
+
+---@param level number?
+---@return number rows
+function Inventory:GetWarehouseRows(level)
+    local index = math.max(1, math.min(MAX_WAREHOUSE_LEVEL, math.floor(level or self.warehouseLevel)))
+    return WAREHOUSE_TIERS[index].rows
+end
+
+-- 下一级扩容的费用；已满级返回 nil。
+---@return number? cost
+---@return number? nextRows
+function Inventory:GetWarehouseUpgradeCost()
+    if self.warehouseLevel >= MAX_WAREHOUSE_LEVEL then return nil end
+    local next = WAREHOUSE_TIERS[self.warehouseLevel + 1]
+    return next.cost, next.rows
+end
+
 function Inventory:GetWarehouseSize()
-    return WAREHOUSE_COLUMNS, WAREHOUSE_MAX_ROWS
+    return WAREHOUSE_COLUMNS, self:GetWarehouseRows()
 end
 
 -- 同类合并计数不改变单件占格：物资按目录真实宽高，装备卡保留 2×2。
@@ -227,7 +275,7 @@ end
 local function WarehouseAdapter(inventory)
     return { GetMaterialFootprint = function(_, id) return inventory:GetWarehouseFootprint(id) end,
         GetCompartments = function() return { { column = 1, row = 1,
-            width = WAREHOUSE_COLUMNS, height = WAREHOUSE_MAX_ROWS } } end }
+            width = WAREHOUSE_COLUMNS, height = inventory:GetWarehouseRows() } } end }
 end
 
 -- [SSD][显卡显卡][雷达雷达雷达]：八列内按真实矩形检测，筛选隐藏的卡片也占格。
@@ -321,7 +369,7 @@ local MATERIAL_WAREHOUSE_COLUMNS = 12
 local function MaterialWarehouseAdapter(inventory)
     return { GetMaterialFootprint = function(_, id) return inventory:GetMaterialFootprint(id) end,
         GetCompartments = function() return { { column = 1, row = 1,
-            width = MATERIAL_WAREHOUSE_COLUMNS, height = WAREHOUSE_MAX_ROWS } } end }
+            width = MATERIAL_WAREHOUSE_COLUMNS, height = inventory:GetWarehouseRows() } } end }
 end
 
 local function MaterialWarehouseOccupied(inventory, layout, ignore)
@@ -361,7 +409,7 @@ local function NormalizeMaterialWarehouse(inventory, source, counts)
 end
 
 function Inventory:GetMaterialWarehouseSize()
-    return MATERIAL_WAREHOUSE_COLUMNS, WAREHOUSE_MAX_ROWS
+    return MATERIAL_WAREHOUSE_COLUMNS, self:GetWarehouseRows()
 end
 
 function Inventory:GetMaterialWarehouseLayout()
@@ -552,6 +600,7 @@ function Inventory:GetSnapshot()
         defaultSafeVersion = DEFAULT_SAFE_VERSION,
         dailySafe = self.dailySafe and SafeConfig.Copy(self.dailySafe) or nil,
         balance = self.balance, counts = counts, carry = carry,
+        warehouseLevel = self.warehouseLevel,
         warehouseLayout = self:GetWarehouseLayout(), materialWarehouseLayout = self:GetMaterialWarehouseLayout(), carryLayout = carryLayout,
         equipped = { rig = self.equipped.rig, backpack = self.equipped.backpack, safe = self.equipped.safe } }
 end
@@ -721,14 +770,65 @@ function Inventory:Restore(snapshot)
     local grantDefaultSafe = legacyDefaultSafe and (counts.safe_basic or 0) < 1
     if grantDefaultSafe then counts.safe_basic = 1 end
     if legacyDefaultSafe and equipped.safe == "" then equipped.safe = "safe_basic" end
-    local layout = NormalizeWarehouse(self, snapshot.version == 4 and snapshot.warehouseLayout or nil, counts, carry, equipped)
-    if not layout then return false end
-    local materialLayout = NormalizeMaterialWarehouse(self, snapshot.materialWarehouseLayout, counts)
-    if not materialLayout then return false end
+    -- 仓库等级：旧存档没有该字段时按现有内容自动给足容量，绝不因扩容丢物。
+    local savedLevel = snapshot.warehouseLevel
+    if savedLevel ~= nil and (not IsWhole(savedLevel, MAX_WAREHOUSE_LEVEL) or savedLevel < 1) then return false end
+    local neededRows = 1
+    if type(snapshot.warehouseLayout) == "table" then
+        for id, p in pairs(snapshot.warehouseLayout) do
+            if self:GetItem(id) and type(p) == "table" and IsWhole(p.row, WAREHOUSE_MAX_ROWS)
+                and IsWhole(p.column, WAREHOUSE_COLUMNS) then
+                local w, h = self:GetWarehouseFootprint(id)
+                neededRows = math.max(neededRows, p.row + (p.rotated and w or h) - 1)
+            end
+        end
+    else
+        local area = 0
+        for _, item in ipairs(Inventory.Items) do
+            local count = WarehouseCount(item.id, counts, carry, equipped, item)
+            if count > 0 then
+                local w, h = self:GetWarehouseFootprint(item.id)
+                area = area + w * h * count
+            end
+        end
+        neededRows = math.max(neededRows, math.ceil(area / WAREHOUSE_COLUMNS))
+    end
+    if type(snapshot.materialWarehouseLayout) == "table" then
+        for id, p in pairs(snapshot.materialWarehouseLayout) do
+            local item = self:GetItem(id)
+            if item and item.category == "material" and type(p) == "table" and IsWhole(p.row, WAREHOUSE_MAX_ROWS)
+                and IsWhole(p.column, MATERIAL_WAREHOUSE_COLUMNS) then
+                local w, h = self:GetMaterialFootprint(id)
+                neededRows = math.max(neededRows, p.row + (p.rotated and w or h) - 1)
+            end
+        end
+    else
+        local area = 0
+        for _, item in ipairs(Inventory.Items) do
+            if item.category == "material" and (counts[item.id] or 0) > 0 then
+                local w, h = self:GetMaterialFootprint(item.id)
+                area = area + w * h * counts[item.id]
+            end
+        end
+        neededRows = math.max(neededRows, math.ceil(area / MATERIAL_WAREHOUSE_COLUMNS))
+    end
+    -- 逐级尝试：装箱失败（占格估计偏低）时提升等级重试，直到最高级；仍失败才拒绝。
+    local layout, materialLayout, warehouseLevel
+    for level = math.max(savedLevel or 1, LevelForRows(neededRows)), MAX_WAREHOUSE_LEVEL do
+        self.warehouseLevel = level
+        layout = NormalizeWarehouse(self, snapshot.version == 4 and snapshot.warehouseLayout or nil, counts, carry, equipped)
+        if layout then
+            materialLayout = NormalizeMaterialWarehouse(self, snapshot.materialWarehouseLayout, counts)
+            if materialLayout then warehouseLevel = level; break end
+            layout = nil
+        end
+    end
+    if not warehouseLevel then return false end
     self.balance = math.floor(snapshot.balance)
     self.counts, self.carry, self.carryLayout = counts, carry, carryLayout
     self.equipped, self.warehouseLayout = equipped, layout
     self.materialWarehouseLayout = materialLayout
+    self.warehouseLevel = warehouseLevel
     self.dailySafe = snapshot.dailySafe and SafeConfig.Copy(snapshot.dailySafe) or nil
     self.revision = self.revision + 1
     if grantDefaultSafe then print("[安全箱迁移] 已补发两格基础安全箱，保留已有装备、物资与余额") end
@@ -899,6 +999,21 @@ function Inventory:MergeDailySafe(remote, now)
     return self:Commit(snapshot, "已恢复今日安全箱领取记录")
 end
 
+function Inventory:GetSellPrice(id)
+    local item = self:GetItem(id)
+    if not item then return nil end
+    if item.category == "material" then return item.price end
+    if item.category == "rig" or item.category == "backpack" then
+        return math.floor(item.price * GEAR_SELL_RATE)
+    end
+    return nil
+end
+
+-- 只有物资与可回收装备可出售；安全箱等不参与交易。
+function Inventory:IsSellable(id)
+    return self:GetSellPrice(id) ~= nil
+end
+
 function Inventory:Buy(id, quantity)
     local item = self:GetItem(id)
     if not item or item.category == "material" or item.purchasable == false then return false, "该物品暂未开放购买" end
@@ -915,24 +1030,51 @@ function Inventory:Buy(id, quantity)
         .. (firstEquipment and "，已入库并装备" or "，已入库"))
 end
 
+-- 物资按原价回收；装备按原价的一半回收，售出前若正装备则先卸下、内容物回库。
 function Inventory:Sell(id, quantity)
     local item = self:GetItem(id)
-    if not item or item.category ~= "material" then return false, "仅支持出售物资" end
+    if not item then return false, "未知物品" end
+    local unit = self:GetSellPrice(id)
+    if not unit then return false, "该物品不可出售" end
     if not IsWhole(quantity, 99) or quantity < 1 then return false, "出售数量无效" end
     if self:GetCount(id) < quantity then return false, "可售数量不足" end
-    local total = item.price * quantity
+    local total = unit * quantity
     if self.balance + total > MAX_BALANCE then return false, "余额已达上限" end
+    local material = item.category == "material"
     local snapshot = self:GetSnapshot()
+    -- 出售当前装备：先卸下并清空容器，内容物随持有量一并回库。
+    if not material and snapshot.equipped[item.category] == id then
+        snapshot.equipped[item.category] = ""
+        snapshot.carry[item.category] = {}
+        snapshot.carryLayout[item.category] = {}
+    end
     snapshot.balance = snapshot.balance + total
     snapshot.counts[id] = self:GetCount(id) - quantity
-    -- 优先出售仓库物资；不足时从随身容器扣除，兼容原有“持有总量”出售界面。
-    local remove = math.max(0, quantity - self:GetWarehouseCount(id))
-    for _, category in ipairs({ "backpack", "rig", "pockets", "safe" }) do
-        local amount = math.min(remove, snapshot.carry[category][id] or 0)
-        snapshot.carry[category][id] = (snapshot.carry[category][id] or 0) - amount
-        remove = remove - amount
+    if material then
+        -- 优先出售仓库物资；不足时从随身容器扣除，兼容原有“持有总量”出售界面。
+        local remove = math.max(0, quantity - self:GetWarehouseCount(id))
+        for _, category in ipairs({ "backpack", "rig", "pockets", "safe" }) do
+            local amount = math.min(remove, snapshot.carry[category][id] or 0)
+            snapshot.carry[category][id] = (snapshot.carry[category][id] or 0) - amount
+            remove = remove - amount
+        end
     end
-    return self:Commit(snapshot, "出售 " .. item.name .. " ×" .. quantity .. "，收入 " .. Data.FormatMoney(total) .. " 信用点")
+    local ok, message = self:Commit(snapshot, "出售 " .. item.name .. " ×" .. quantity
+        .. "，收入 " .. Data.FormatMoney(total) .. " 信用点")
+    if not ok and not material then return false, "仓库空间不足，无法卸下并出售该装备" end
+    return ok, message
+end
+
+-- 花费信用点提升仓库等级：整备仓库与交易行物资仓库同时扩容。
+function Inventory:UpgradeWarehouse()
+    if self.warehouseLevel >= MAX_WAREHOUSE_LEVEL then return false, "仓库容量已达最高等级" end
+    local next = WAREHOUSE_TIERS[self.warehouseLevel + 1]
+    if self.balance < next.cost then return false, "信用点不足，无法扩容仓库" end
+    local snapshot = self:GetSnapshot()
+    snapshot.balance = snapshot.balance - next.cost
+    snapshot.warehouseLevel = self.warehouseLevel + 1
+    return self:Commit(snapshot, "仓库已扩容至 " .. next.rows .. " 行，消耗 "
+        .. Data.FormatMoney(next.cost) .. " 信用点")
 end
 
 function Inventory:Equip(id)

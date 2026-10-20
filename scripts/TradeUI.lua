@@ -89,6 +89,11 @@ local onBack_ = function() end
 ---@type TradeTransaction?
 local pending_ = nil
 
+-- 只有出售页的物资分类使用真实占格仓库网格；出售装备与购买页共用卡片网格。
+local function IsWarehouseView()
+    return tab_ == "sell" and category_ == "material"
+end
+
 local function StopScroll(scroll)
     if not scroll then return end
     scroll.state.isDragging = false
@@ -194,7 +199,7 @@ end
 local function GetSelectedItem()
     local item = Inventory:GetItem(selectedId_)
     if not item or item.category ~= category_ or (tab_ == "buy" and item.purchasable == false)
-        or (tab_ == "sell" and Inventory:GetCount(selectedId_) < 1) then
+        or (tab_ == "sell" and (not Inventory:IsSellable(selectedId_) or Inventory:GetCount(selectedId_) < 1)) then
         selectedId_ = ""
         return nil
     end
@@ -535,7 +540,7 @@ end
 
 local function UpdateWarehouseScroll(dt)
     local pointer = warehousePointer_
-    if not list_ or tab_ ~= "sell" or pending_ then return end
+    if not list_ or not IsWarehouseView() or pending_ then return end
     local _, sy = list_:GetScroll()
     local r = list_:GetAbsoluteLayoutForHitTest()
     if warehouseRows_ < warehouseMaxRows_ and sy + r.h >= warehouseRows_ * warehouseCellSize_ - warehouseCellSize_ then
@@ -569,14 +574,17 @@ local function RefreshGrid()
     DestroyChildren(grid_)
     cards_, warehouseCells_, warehouseEntries_ = {}, {}, {}
     warehouseCellSize_ = 0
-    if tab_ == "sell" then RefreshWarehouse(); return end
+    -- 只有物资仓库使用真实占格网格；出售装备与购买页共用卡片网格。
+    if IsWarehouseView() then RefreshWarehouse(); return end
     grid_:SetStyle({ width = "100%", minWidth = 0, flexDirection = "row", flexWrap = "wrap", gap = 12,
         overflow = "visible", height = "auto", backgroundColor = { 0, 0, 0, 0 } })
     local count = 0
     for _, item in ipairs(Inventory.Items) do
-        if item.category == category_ and item.purchasable ~= false then
+        local owned = Inventory:GetCount(item.id)
+        local sellable = tab_ == "sell" and Inventory:IsSellable(item.id) and owned > 0
+        if item.category == category_ and (sellable or tab_ == "buy" and item.purchasable ~= false) then
             count = count + 1
-            local owned = Inventory:GetCount(item.id)
+            local unit = tab_ == "sell" and Inventory:GetSellPrice(item.id) or item.price
             local card = UI.Panel {
                 id = "tradeItem_" .. item.id, height = compact_ and 216 or 240, minWidth = 0,
                 borderWidth = 1, borderColor = C.border, backgroundColor = C.surface,
@@ -590,9 +598,9 @@ local function RefreshGrid()
                         Text(nil, item.rarity, 9, item.color), UI.Spacer(), Text(nil, item.code, 7, C.dim) } },
                     ItemArt(item, compact_ and 94 or 114),
                     Text(nil, item.name, 11, C.white, { width = "100%", maxLines = 1 }),
-                    Text(nil, item.category == "material" and "可售数量  " .. owned or "容量  " .. item.slots .. " 格", 9, C.muted),
+                    Text(nil, (tab_ == "sell" or item.category == "material") and "可售数量  " .. owned or "容量  " .. item.slots .. " 格", 9, C.muted),
                     UI.Panel { flexDirection = "row", height = 23, alignItems = "center", pointerEvents = "none", children = {
-                        Text(nil, Money.FormatMoney(item.price), 12, C.gold, { fontWeight = "bold" }), UI.Spacer(),
+                        Text(nil, Money.FormatMoney(unit), 12, C.gold, { fontWeight = "bold" }), UI.Spacer(),
                         Text("tradeOwned_" .. item.id, owned > 0 and "持有 " .. owned or "未持有", 8, C.dim),
                     } },
                 },
@@ -642,7 +650,15 @@ local function RefreshDetail()
         detail_:AddChild(Text(nil, "物资占格  " .. columns .. " × " .. rows .. "   /   重量  " .. item.weight, 10, C.white))
     end
     detail_:AddChild(Text("tradeDetailOwned", "", 10, C.green))
-    detail_:AddChild(Text("tradeUnitPrice", (tab_ == "sell" and "回收单价  " or "购买单价  ") .. Money.FormatMoney(item.price) .. " 信用点", 10, C.gold))
+    local sellPrice = Inventory:GetSellPrice(item.id)
+    local unitPrice = tab_ == "sell" and sellPrice or item.price
+    detail_:AddChild(Text("tradeUnitPrice", (tab_ == "sell" and "回收单价  " or "购买单价  ") .. Money.FormatMoney(unitPrice) .. " 信用点", 10, C.gold))
+    if tab_ == "sell" and item.category ~= "material" then
+        detail_:AddChild(Text("tradeSellNote", "原价 " .. Money.FormatMoney(item.price) .. " · 按 50% 回收"
+            .. (Inventory:GetEquipped(item.category) and Inventory:GetEquipped(item.category).id == item.id
+                and "；售出后自动卸下，内容物回库" or ""), 9, C.muted,
+            { width = "100%", whiteSpace = "normal", maxLines = 2 }))
+    end
     equip_ = Button("tradeEquip", "装备此物品", function()
         local ok, message = Inventory:Equip(selectedId_)
         TradeUI.Refresh()
@@ -667,14 +683,31 @@ function TradeUI.Refresh()
     if not item and not root_:FindById("tradeDetailEmpty") then RefreshDetail() end
     SetText("tradeDetailOwned", (tab_ == "sell" and "可售数量  " or "仓库持有  ") .. owned .. (isEquipped and "   /   当前装备" or ""))
     SetText("tradeQuantity", tostring(quantity_))
-    SetText("tradeTotal", item and Money.FormatMoney(item.price * quantity_) .. " 信用点" or "")
+    local unit = item and (tab_ == "sell" and Inventory:GetSellPrice(item.id) or item.price) or 0
+    SetText("tradeTotal", item and Money.FormatMoney(unit * quantity_) .. " 信用点" or "")
     SetText("tradeTotalTitle", tab_ == "sell" and "预计收入" or "支付总额")
     SetText("tradeListTitle", category_ == "rig" and "胸挂专区" or category_ == "backpack" and "背包专区" or "仓库物资")
-    SetText("tradeListNote", tab_ == "sell" and "" or "购买后入库，首件自动装备")
+    SetText("tradeListNote", tab_ ~= "sell" and "购买后入库，首件自动装备"
+        or category_ == "material" and "" or "装备按原价 50% 回收")
     local listHeader = root_:FindById("tradeListHeader")
     if listHeader then listHeader:SetVisible(tab_ == "buy") end
     local sort = root_:FindById("tradeWarehouseSort") --[[@as Button?]]
-    if sort then sort:SetVisible(tab_ == "sell"); sort:SetDisabled(pending_ ~= nil) end
+    if sort then sort:SetVisible(IsWarehouseView()); sort:SetDisabled(pending_ ~= nil) end
+    local upgrade = root_:FindById("tradeWarehouseUpgrade") --[[@as Button?]]
+    if upgrade then
+        upgrade:SetVisible(tab_ == "sell")
+        local cost, nextRows = Inventory:GetWarehouseUpgradeCost()
+        upgrade:SetDisabled(pending_ ~= nil or cost == nil)
+        upgrade:SetText(cost == nil and "仓库已满级" or ("扩容仓库  " .. Money.FormatMoney(cost)))
+    end
+    local warehouseInfo = root_:FindById("tradeWarehouseInfo") --[[@as Label?]]
+    if warehouseInfo then
+        local rows = Inventory:GetWarehouseRows()
+        local maxLevel = Inventory:GetWarehouseLevelCount()
+        local level = Inventory:GetWarehouseLevel()
+        warehouseInfo:SetVisible(tab_ == "sell")
+        warehouseInfo:SetText("仓库容量  " .. rows .. " 行   /   等级 " .. level .. " / " .. maxLevel)
+    end
     for _, card in ipairs(cards_) do
         local active = card.props.id == "tradeItem_" .. selectedId_
         local cardItem = Inventory:GetItem(card.props.id:sub(11))
@@ -690,10 +723,11 @@ function TradeUI.Refresh()
         if button then button:SetStyle({ backgroundColor = tab_ == key and { 24, 69, 56, 255 } or C.surface,
             borderColor = tab_ == key and C.green or C.border, textColor = tab_ == key and C.green or C.muted }) end
     end
+    -- 购买页只显示胸挂/背包；出售页显示三种分类（物资 + 可回收装备）。
     for _, key in ipairs({ "rig", "backpack", "material" }) do
         local button = root_:FindById("tradeCategory_" .. key)
         if button then
-            button:SetVisible((tab_ == "sell") == (key == "material"))
+            button:SetVisible(tab_ == "sell" or key ~= "material")
             button:SetStyle({ borderColor = category_ == key and C.green or C.border,
                 textColor = category_ == key and C.green or C.muted })
         end
@@ -711,7 +745,8 @@ function TradeUI.Refresh()
     if action_ then
         local canTrade = item ~= nil and (tab_ == "sell" and owned >= quantity_
             or tab_ == "buy" and item.purchasable ~= false and Inventory:GetBalance() >= item.price * quantity_)
-        action_:SetText(not item and "请选择物资" or not canTrade and (tab_ == "sell" and "暂无可售物资" or "信用点不足") or tab_ == "sell" and "出售物资  →" or "购买装备  →")
+        action_:SetText(not item and "请选择物品" or not canTrade and (tab_ == "sell" and "暂无可售物品" or "信用点不足")
+            or tab_ == "sell" and (item.category == "material" and "出售物资  →" or "出售装备  →") or "购买装备  →")
         action_:SetDisabled(not canTrade)
     end
 end
@@ -719,7 +754,7 @@ end
 function TradeUI.SelectItem(id)
     local item = Inventory:GetItem(id)
     if not item or item.category ~= category_ or pending_ or (tab_ == "buy" and item.purchasable == false)
-        or (tab_ == "sell" and Inventory:GetCount(id) < 1) then return end
+        or (tab_ == "sell" and (not Inventory:IsSellable(id) or Inventory:GetCount(id) < 1)) then return end
     selectedId_, quantity_ = id, 1
     RefreshDetail()
     TradeUI.Refresh()
@@ -727,7 +762,7 @@ function TradeUI.SelectItem(id)
 end
 
 function TradeUI.SelectCategory(category)
-    if pending_ or (tab_ == "sell" and category ~= "material")
+    if pending_ or (tab_ == "sell" and category ~= "material" and category ~= "rig" and category ~= "backpack")
         or (tab_ == "buy" and category ~= "rig" and category ~= "backpack") then return end
     category_ = category
     selectedId_, quantity_ = "", 1
@@ -762,6 +797,18 @@ function TradeUI.SortWarehouse()
     SetText("tradeStatus", message, ok and C.green or C.red)
 end
 
+function TradeUI.UpgradeWarehouse()
+    if not TradeUI.IsVisible() or pending_ then return end
+    ResetWarehousePointer(true)
+    local ok, message = Inventory:UpgradeWarehouse()
+    if ok then
+        RefreshGrid()
+        TradeUI.Refresh()
+        TradeUI.UpdateLayout(true)
+    end
+    SetText("tradeStatus", message, ok and C.green or C.red)
+end
+
 function TradeUI.SetQuantity(quantity)
     if pending_ then return end
     quantity_ = math.max(1, math.min(GetLimit(), math.floor(quantity)))
@@ -786,12 +833,14 @@ function TradeUI.RequestTrade()
     if sort then sort:SetDisabled(true) end
     StopScroll(list_)
     StopScroll(detailScroll_)
-    local total = item.price * quantity_
+    local total = (tab_ == "sell" and Inventory:GetSellPrice(selectedId_) or item.price) * quantity_
     SetText("tradeConfirmTitle", tab_ == "sell" and "确认出售" or "确认购买")
     SetText("tradeConfirmItem", item.name .. " ×" .. quantity_)
     SetText("tradeConfirmTotal", (tab_ == "sell" and "收入  +" or "支付  −") .. Money.FormatMoney(total) .. " 信用点", C.gold)
     SetText("tradeConfirmBalance", "结算后余额  " .. Money.FormatMoney(Inventory:GetBalance() + (tab_ == "sell" and total or -total)))
-    SetText("tradeConfirmNote", tab_ == "sell" and "确认后扣除对应物资，立即结算，无手续费。" or "确认后扣除信用点，装备存入仓库。")
+    SetText("tradeConfirmNote", tab_ == "sell" and (item.category == "material"
+        and "确认后扣除对应物资，立即结算，无手续费。"
+        or "装备按原价 50% 回收；若正装备会先卸下，内容物回库。") or "确认后扣除信用点，装备存入仓库。")
     if confirm_ then confirm_:Show() end
 end
 
@@ -863,12 +912,12 @@ function TradeUI.UpdateLayout(force)
     local title = root_:FindById("tradeTitle") --[[@as Label?]]
     if title then title:SetFontSize(compact_ and 20 or 24) end
     local cellSize = TradeUI.GetInventoryCellSize(w, h)
-    if grid_ then grid_:SetStyle({ width = tab_ == "sell" and cellSize * warehouseColumns_ or "100%",
-        minWidth = tab_ == "sell" and cellSize * warehouseColumns_ or 0 }) end
-    if list_ then UI.Widget.SetStyle(list_, { scrollX = tab_ == "sell" }) end
+    if grid_ then grid_:SetStyle({ width = IsWarehouseView() and cellSize * warehouseColumns_ or "100%",
+        minWidth = IsWarehouseView() and cellSize * warehouseColumns_ or 0 }) end
+    if list_ then UI.Widget.SetStyle(list_, { scrollX = IsWarehouseView() }) end
     UI.Layout()
     local gridWidth = grid_ and grid_:GetAbsoluteLayout().w or 0
-    if tab_ == "sell" then
+    if IsWarehouseView() then
         LayoutWarehouse(cellSize)
     else
         local columns = gridWidth >= 550 and 3 or gridWidth >= 340 and 2 or 1
@@ -976,13 +1025,15 @@ function TradeUI.Build(onBack)
                         UI.Panel { gap = 4, alignItems = "flex-end", children = {
                             Text(nil, "信用点 · 可用余额", 9, C.muted), Text("tradeBalance", "", 19, C.white, { fontWeight = "bold" }) } },
                     } },
-                    UI.Panel { height = 40, flexDirection = "row", gap = 10, children = {
+                    UI.Panel { height = 40, flexDirection = "row", gap = 10, alignItems = "center", children = {
                         Button("tradeTab_buy", "购买装备", function() TradeUI.SelectTab("buy") end, { width = 142 }),
-                        Button("tradeTab_sell", "出售物资", function() TradeUI.SelectTab("sell") end, { width = 142 }),
+                        Button("tradeTab_sell", "出售物品", function() TradeUI.SelectTab("sell") end, { width = 142 }),
+                        Text("tradeWarehouseInfo", "", 9, C.muted, { height = 40, verticalAlign = "middle" }),
                         UI.Spacer(),
                         Button("tradeWarehouseSort", "整理仓库", function() TradeUI.SortWarehouse() end,
                             { width = 96, height = 40, visible = false, textColor = C.green }),
-                        Text(nil, "本地交易 / 无手续费", 9, C.dim, { height = 40, verticalAlign = "middle" }),
+                        Button("tradeWarehouseUpgrade", "扩容仓库", function() TradeUI.UpgradeWarehouse() end,
+                            { width = 140, height = 40, visible = false, textColor = C.gold }),
                     } },
                     UI.Panel { id = "tradeContent", width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0,
                         flexDirection = "row", gap = 18, children = { sidebar_,
