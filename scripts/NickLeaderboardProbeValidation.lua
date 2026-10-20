@@ -47,7 +47,7 @@ end
 
 local function Step2()
     FetchAndCheck("榜单旧名", "改名前", function()
-        V.atFrame(40, Step3)
+        V.atFrame(420, Step3)
     end)
 end
 
