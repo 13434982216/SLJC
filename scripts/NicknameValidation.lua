@@ -6,6 +6,7 @@ local V = _G["V"]
 
 local Check = V.assert
 local originalFile = File
+local originalFileSystem = fileSystem
 
 -- 内存文件替身：只保留最后一次写入的文本，模拟单文件存档。
 local function InstallMemoryFile()
@@ -23,6 +24,8 @@ local function InstallMemoryFile()
             Dispose = function() end,
         }
     end
+    -- 生产代码用 FileExists 规避不存在文件的 ERROR，替身必须同步提供。
+    _G["fileSystem"] = { FileExists = function(_, path) return files[path] ~= nil end }
     return files, function(v) failWrite = v end
 end
 
@@ -94,6 +97,7 @@ V.atFrame(50, function()
     Check(not Service.HasNickname(), "损坏存档应视为未设置")
 
     _G["File"] = originalFile
+    _G["fileSystem"] = originalFileSystem
     print("[昵称验证] 设置、修改、拒绝非法、写盘失败与重载恢复通过")
     V.finish()
 end)

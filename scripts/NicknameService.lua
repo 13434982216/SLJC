@@ -86,6 +86,8 @@ end
 -- ============================================================================
 
 local function ReadSave()
+    -- 文件不存在时直接返回，避免引擎在 File(FILE_READ) 阶段打出打不开文件的 ERROR。
+    if not fileSystem:FileExists(SAVE_PATH) then return nil end
     local file = File(SAVE_PATH, FILE_READ)
     if not file or not file:IsOpen() then
         if file then file:Dispose() end
