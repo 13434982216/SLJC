@@ -37,6 +37,13 @@ Inventory.__index = Inventory
 ---@field width number
 ---@field height number
 
+---@class CarryLossEntry
+---@field id string
+---@field name string
+---@field count number
+---@field unitValue number
+---@field value number
+
 ---@type TradeItem[]
 Inventory.Items = {
     -- 旧型号只兼容已持有装备及存档，不再作为新商品展示。
@@ -1273,6 +1280,48 @@ function Inventory:ReceiveLoot(id, target, position)
     if not snapshot then return false, message end
     local names = { rig = "胸挂", backpack = "背包", pockets = "口袋", safe = "安全箱" }
     return self:Commit(snapshot, "搜刮 " .. self:GetItem(id).name .. " ×1，已放入" .. names[target])
+end
+
+-- 撤离失败结算：清空胸挂、背包与口袋中的物资并从总持有量扣减；安全箱内容原样保留。
+---@return boolean ok
+---@return string message
+---@return CarryLossEntry[] lost
+---@return CarryLossEntry[] kept
+function Inventory:ApplyRaidFailure()
+    local snapshot = self:GetSnapshot()
+    local counts = snapshot.counts --[[@as table<string, number>]]
+    ---@type table<string, number>
+    local aggregates = {}
+    for _, category in ipairs({ "rig", "backpack", "pockets" }) do
+        for id, count in pairs(snapshot.carry[category] or {}) do
+            if count > 0 then aggregates[id] = (aggregates[id] or 0) + count end
+        end
+        snapshot.carry[category] = {}
+        snapshot.carryLayout[category] = {}
+    end
+    ---@type CarryLossEntry[]
+    local lost = {}
+    for id, count in pairs(aggregates) do
+        local item = self:GetItem(id)
+        if item then
+            counts[id] = math.max(0, (counts[id] or 0) - count)
+            lost[#lost + 1] = { id = id, name = item.name, count = count,
+                unitValue = item.price, value = count * item.price }
+        end
+    end
+    table.sort(lost, function(a, b) return a.value == b.value and a.id < b.id or a.value > b.value end)
+    ---@type CarryLossEntry[]
+    local kept = {}
+    for id, count in pairs(snapshot.carry.safe or {}) do
+        local item = self:GetItem(id)
+        if item and count > 0 then
+            kept[#kept + 1] = { id = id, name = item.name, count = count,
+                unitValue = item.price, value = count * item.price }
+        end
+    end
+    table.sort(kept, function(a, b) return a.value == b.value and a.id < b.id or a.value > b.value end)
+    local ok, message = self:Commit(snapshot, "撤离失败：随身物资已丢失，安全箱物资保留")
+    return ok, message, lost, kept
 end
 
 -- 旧整批奖励接口仅保留存档/验证兼容，新搜刮必须改走 ReceiveLoot；撤离不重复发奖。

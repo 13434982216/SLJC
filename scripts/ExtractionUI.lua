@@ -5,7 +5,8 @@ local Inventory = require("TradeInventory")
 local TradeUI = require("TradeUI")
 local Results = {}
 local C = { green = { 47, 239, 160, 255 }, white = { 224, 237, 235, 255 },
-    muted = { 119, 146, 146, 255 }, border = { 54, 81, 83, 255 }, gold = { 239, 197, 107, 255 } }
+    muted = { 119, 146, 146, 255 }, border = { 54, 81, 83, 255 }, gold = { 239, 197, 107, 255 },
+    red = { 255, 104, 100, 255 } }
 ---@type Panel?
 local root_ = nil
 ---@type Panel?
@@ -60,36 +61,94 @@ function Results.Show(report)
     local old = {}
     for i, child in ipairs(content_:GetChildren()) do old[i] = child end
     for _, child in ipairs(old) do child:Destroy() end
+    local failed = report.failed == true
     local seconds = math.floor(report.elapsed)
     content_:AddChild(Text("extractionMeta", report.map .. " / " .. report.mode .. "   ·   第 " .. report.round
         .. " 局   ·   " .. string.format("%02d:%02d", math.floor(seconds / 60), seconds % 60), 11, C.muted,
         { width = "100%", whiteSpace = "normal" }))
-    content_:AddChild(UI.Panel { width = "100%", padding = 16, gap = 5, borderWidth = 1,
-        borderColor = { 47, 239, 160, 100 }, backgroundColor = { 15, 47, 38, 255 }, children = {
-            Text(nil, "本局总收益（现金 + 物资参考价值）", 11, C.muted),
-            Text("extractionTotal", Money.FormatMoney(report.total), 38, C.green, { fontWeight = "bold" }),
-        } })
-    content_:AddChild(UI.Panel { width = "100%", flexDirection = "row", gap = 10, children = {
-        Stat("extractionCash", "本局现金", Money.FormatMoney(report.cash), C.white),
-        Stat("extractionMaterialValue", "物资参考价值", Money.FormatMoney(report.materialValue), C.gold),
-    } })
-    content_:AddChild(Text("extractionOpened", "本局收取保险箱  " .. report.opened .. " 个", 11, C.white))
-    if #report.items == 0 then
-        content_:AddChild(Text("extractionEmpty", "本局未收取物资，已安全撤离。", 12, C.muted,
-            { width = "100%", whiteSpace = "normal" }))
-    else
-        for _, item in ipairs(report.items) do
-            local definition = Inventory:GetItem(item.id)
-            content_:AddChild(UI.Panel { width = "100%", flexDirection = "row", height = 32,
-                alignItems = "center", paddingHorizontal = 8,
-                backgroundGradient = definition and TradeUI.ItemBackground(definition) or nil, children = {
-                    Text("extractionItem_" .. item.id, item.name .. "  ×" .. item.count, 11, C.white), UI.Spacer(),
-                    Text(nil, Money.FormatMoney(item.value), 11, C.gold),
-                } })
-        end
+    local title = root_:FindById("extractionTitle") --[[@as Label?]]
+    if title then
+        title:SetText(failed and "撤离失败" or "撤离成功")
+        title:SetFontColor(failed and C.red or C.green)
     end
-    content_:AddChild(Text("extractionNote", "本局已结束。物资已在搜刮时放入随身容器；此页不重复发奖，参考价值不等于已出售现金。",
-        10, C.muted, { width = "100%", whiteSpace = "normal" }))
+    if card_ then card_:SetStyle({ borderTopColor = failed and C.red or C.green }) end
+    if failed then
+        content_:AddChild(UI.Panel { width = "100%", padding = 16, gap = 6, borderWidth = 1,
+            borderColor = { 255, 104, 100, 110 }, backgroundColor = { 45, 16, 18, 255 }, children = {
+                Text("extractionFailReason", report.reason == "行动超时" and "行动超时 · 未能抵达撤离点"
+                    or (report.reason or "撤离失败"), 15, C.red,
+                    { fontWeight = "bold", width = "100%", whiteSpace = "normal" }),
+                Text(nil, "胸挂 / 背包 / 口袋中的物资已全部丢失；安全箱内物资已保留。", 11, C.muted,
+                    { width = "100%", whiteSpace = "normal" }),
+            } })
+        content_:AddChild(UI.Panel { width = "100%", flexDirection = "row", gap = 10, children = {
+            Stat("extractionLostValue", "丢失物资参考价值", Money.FormatMoney(report.lostValue or 0), C.red),
+            Stat("extractionKeptValue", "安全箱保住价值", Money.FormatMoney(report.keptValue or 0), C.green),
+        } })
+        local lost = report.lostItems or {}
+        if #lost == 0 then
+            content_:AddChild(Text("extractionLostEmpty", "随身容器中没有物资，本次没有损失。", 11, C.muted,
+                { width = "100%", whiteSpace = "normal" }))
+        else
+            content_:AddChild(Text("extractionLostHeader", "已丢失物资", 11, C.red))
+            for _, item in ipairs(lost) do
+                local definition = Inventory:GetItem(item.id)
+                content_:AddChild(UI.Panel { width = "100%", flexDirection = "row", height = 32,
+                    alignItems = "center", paddingHorizontal = 8,
+                    backgroundGradient = definition and TradeUI.ItemBackground(definition) or nil, children = {
+                        Text("extractionLostItem_" .. item.id, item.name .. "  ×" .. item.count, 11, C.white), UI.Spacer(),
+                        Text(nil, "-" .. Money.FormatMoney(item.value), 11, C.red),
+                    } })
+            end
+        end
+        local kept = report.keptItems or {}
+        if #kept == 0 then
+            content_:AddChild(Text("extractionKeptEmpty", "安全箱内没有物资。", 11, C.muted,
+                { width = "100%", whiteSpace = "normal" }))
+        else
+            content_:AddChild(Text("extractionKeptHeader", "安全箱保留物资", 11, C.green))
+            for _, item in ipairs(kept) do
+                local definition = Inventory:GetItem(item.id)
+                content_:AddChild(UI.Panel { width = "100%", flexDirection = "row", height = 32,
+                    alignItems = "center", paddingHorizontal = 8,
+                    backgroundGradient = definition and TradeUI.ItemBackground(definition) or nil, children = {
+                        Text("extractionKeptItem_" .. item.id, item.name .. "  ×" .. item.count, 11, C.white), UI.Spacer(),
+                        Text(nil, Money.FormatMoney(item.value), 11, C.green),
+                    } })
+            end
+        end
+        content_:AddChild(Text("extractionNote", report.saved == false
+            and "撤离失败结算未能写入本地存档，请返回部署后确认随身物资。"
+            or "本局已结束：安全箱物资已保留，其余随身物资已丢失。参考价值不等同于已出售现金。",
+            10, C.muted, { width = "100%", whiteSpace = "normal" }))
+    else
+        content_:AddChild(UI.Panel { width = "100%", padding = 16, gap = 5, borderWidth = 1,
+            borderColor = { 47, 239, 160, 100 }, backgroundColor = { 15, 47, 38, 255 }, children = {
+                Text(nil, "本局总收益（现金 + 物资参考价值）", 11, C.muted),
+                Text("extractionTotal", Money.FormatMoney(report.total), 38, C.green, { fontWeight = "bold" }),
+            } })
+        content_:AddChild(UI.Panel { width = "100%", flexDirection = "row", gap = 10, children = {
+            Stat("extractionCash", "本局现金", Money.FormatMoney(report.cash), C.white),
+            Stat("extractionMaterialValue", "物资参考价值", Money.FormatMoney(report.materialValue), C.gold),
+        } })
+        content_:AddChild(Text("extractionOpened", "本局收取保险箱  " .. report.opened .. " 个", 11, C.white))
+        if #report.items == 0 then
+            content_:AddChild(Text("extractionEmpty", "本局未收取物资，已安全撤离。", 12, C.muted,
+                { width = "100%", whiteSpace = "normal" }))
+        else
+            for _, item in ipairs(report.items) do
+                local definition = Inventory:GetItem(item.id)
+                content_:AddChild(UI.Panel { width = "100%", flexDirection = "row", height = 32,
+                    alignItems = "center", paddingHorizontal = 8,
+                    backgroundGradient = definition and TradeUI.ItemBackground(definition) or nil, children = {
+                        Text("extractionItem_" .. item.id, item.name .. "  ×" .. item.count, 11, C.white), UI.Spacer(),
+                        Text(nil, Money.FormatMoney(item.value), 11, C.gold),
+                    } })
+            end
+        end
+        content_:AddChild(Text("extractionNote", "本局已结束。物资已在搜刮时放入随身容器；此页不重复发奖，参考价值不等于已出售现金。",
+            10, C.muted, { width = "100%", whiteSpace = "normal" }))
+    end
     root_:Show()
     Results.UpdateLayout()
     local scroll = root_:FindById("extractionScroll") --[[@as ScrollView?]]

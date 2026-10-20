@@ -1064,6 +1064,12 @@ function TradeUI.Back()
     onBack_()
 end
 
+-- 外部强制关闭（例如行动超时）：不触发返回回调，由调用方接管后续界面。
+function TradeUI.Hide()
+    TradeUI.CancelConfirm()
+    if root_ then root_:Hide() end
+end
+
 function TradeUI.Show(tab)
     TradeUI.CancelConfirm()
     sellBatch_ = false

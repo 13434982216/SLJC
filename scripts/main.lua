@@ -86,6 +86,12 @@ local lastStage_ = ""
 local chestImage_ = nil
 local chestPulse_ = 0
 local safeCaseOrigin_ = "deployment"
+---@type SafeAreaView?
+local raidHud_ = nil
+---@type Label?
+local raidTimeLabel_ = nil
+local raidHudVisible_ = false
+local raidSecondsShown_ = -1
 
 function OpenDailySafeCases(origin)
     safeCaseOrigin_ = origin or "deployment"
@@ -202,6 +208,48 @@ function Start()
     SubscribeToEvent("Update", "HandleUpdate")
     SubscribeToEvent("KeyDown", "HandleKeyDown")
     print("[保险箱] 界面启动：原保险箱滚轮破解，坝顶联锁行动柜墙同步解锁；F 交互、空格开锁、Esc 退出")
+end
+
+-- 行动倒计时 HUD：独立于地图/搜刮/破解界面，整局持续显示，结算时隐藏。
+local function CreateRaidHud()
+    raidTimeLabel_ = UI.Label { id = "raidTimeValue", text = "03:00", fontSize = 19,
+        fontColor = COLORS.green, fontWeight = "bold", pointerEvents = "none" }
+    return UI.SafeAreaView {
+        id = "raidHud", position = "absolute", top = 0, left = 0, right = 0, bottom = 0,
+        nativeMenuInset = true, pointerEvents = "box-none", visible = false, zIndex = 140,
+        children = {
+            UI.Panel { width = "100%", paddingTop = 10, alignItems = "center",
+                pointerEvents = "box-none", children = {
+                    UI.Panel { id = "raidTimePanel", flexDirection = "row", alignItems = "center", gap = 8,
+                        paddingHorizontal = 14, paddingVertical = 7, borderWidth = 1,
+                        borderColor = { 62, 92, 87, 255 }, backgroundColor = { 10, 22, 25, 225 },
+                        pointerEvents = "none", children = {
+                            UI.Label { text = "撤离剩余", fontSize = 10, fontColor = COLORS.muted,
+                                pointerEvents = "none" },
+                            raidTimeLabel_,
+                        } },
+                } },
+        },
+    }
+end
+
+local function UpdateRaidHud()
+    if not raidHud_ then return end
+    local visible = ActionSession.IsActive() and not ExtractionUI.IsVisible()
+    if visible ~= raidHudVisible_ then
+        raidHudVisible_ = visible
+        raidHud_:SetVisible(visible)
+        if visible then raidSecondsShown_ = -1 end
+    end
+    if not visible then return end
+    local seconds = math.max(0, math.ceil(ActionSession.GetRemainingTime() - 0.0001))
+    if seconds == raidSecondsShown_ then return end
+    raidSecondsShown_ = seconds
+    if raidTimeLabel_ then
+        raidTimeLabel_:SetText(string.format("%02d:%02d", math.floor(seconds / 60), seconds % 60))
+        raidTimeLabel_:SetFontColor(seconds <= 30 and COLORS.red
+            or seconds <= 60 and { 241, 184, 91, 255 } or COLORS.green)
+    end
 end
 
 function CreateUI()
@@ -340,6 +388,8 @@ function CreateUI()
     uiRoot_:AddChild(LeaderboardUI.Build(function()
         DeploymentUI.Show()
     end))
+    raidHud_ = CreateRaidHud()
+    uiRoot_:AddChild(raidHud_)
     -- 换加载页但保留同一个 UI context，复用已预热图片。
     UI.SetRoot(uiRoot_, true)
     -- 未设置昵称的玩家进入游戏前强制设置；已设置则尝试从云端恢复换设备后的昵称。
@@ -509,6 +559,11 @@ end
 function ExtractAction()
     if not ActionMapUI.IsVisible() or LootUI.IsVisible() or ExtractionUI.IsVisible() or ComputerUI.IsVisible()
         or not ActionSession.IsActive() then return false end
+    -- 倒计时归零的同一帧禁止再走成功撤离，统一由超时失败结案。
+    if ActionSession.IsTimeUp() then
+        FailAction()
+        return false
+    end
     local report = ActionSession.Extract()
     if not report then return false end
     CloseSafe()
@@ -519,6 +574,27 @@ function ExtractAction()
     sessions_ = {}
     ExtractionUI.Show(report)
     print("[撤离] 本局结束，显示收益结算；不重复发放奖励")
+    return true
+end
+
+-- 行动超时：强制关闭所有行动界面，结算随身物资丢失（安全箱保留）。
+function FailAction()
+    if not ActionSession.IsActive() then return false end
+    local report = ActionSession.Fail("行动超时")
+    if not report then return false end
+    CloseSafe()
+    ActionMapUI.Hide()
+    if chestViewport_ then chestViewport_:Hide() end
+    DeploymentUI.Hide()
+    TradeUI.Hide()
+    LoadoutUI.Hide()
+    SafeCaseUI.Hide()
+    LeaderboardUI.Hide()
+    ResetChestPointers()
+    session_ = nil
+    sessions_ = {}
+    ExtractionUI.Show(report)
+    print("[撤离] 行动超时，撤离失败：胸挂/背包/口袋物资丢失，安全箱物资保留")
     return true
 end
 
@@ -709,9 +785,12 @@ function HandleUpdate(eventType, eventData)
     TradeUI.Update(dt)
     LoadoutUI.Update()
     ActionMapUI.Update(dt)
-    if not DeploymentUI.IsVisible() and not TradeUI.IsVisible() and not LoadoutUI.IsVisible() and not SafeCaseUI.IsVisible() then
+    -- 行动一旦开始就按真实时间扣减，返回部署/交易也不能暂停；归零立即判撤离失败。
+    if ActionSession.IsActive() then
         ActionSession.Update(dt)
+        if ActionSession.IsTimeUp() then FailAction() end
     end
+    UpdateRaidHud()
     ExtractionUI.UpdateLayout()
     ComputerUI.Update(dt)
     local wasLootVisible = LootUI.IsVisible()

@@ -41,12 +41,21 @@ local Session = {}
 ---@field total number
 ---@field opened number
 ---@field items ActionEarning[]
+---@field failed boolean? 超时未撤离时为 true
+---@field reason string? 失败原因
+---@field lostItems ActionEarning[]? 撤离失败丢失的随身物资
+---@field lostValue number? 丢失物资参考价值
+---@field keptItems ActionEarning[]? 安全箱保住的本局物资
+---@field keptValue number? 安全箱保住价值
+---@field saved boolean? 丢失结算是否已写入存档
 
 local active_ = false
 local round_ = 0
 local seed_ = 1
 local SAFE_COUNT = 4
 local CHEST_COUNT = SAFE_COUNT + #SupplyConfig.PointOrder
+-- 行动总时限：3 分钟内未从撤离点离开即判定撤离失败。
+local RAID_SECONDS = 180
 local elapsed_ = 0
 local cash_ = 0
 local opened_ = 0
@@ -181,6 +190,21 @@ end
 
 function Session.HasEnded()
     return report_ ~= nil and not active_
+end
+
+---@return number 行动总时限（秒）
+function Session.GetRaidDuration()
+    return RAID_SECONDS
+end
+
+---@return number 剩余行动时间（秒）
+function Session.GetRemainingTime()
+    return math.max(0, RAID_SECONDS - elapsed_)
+end
+
+---@return boolean
+function Session.IsTimeUp()
+    return active_ and elapsed_ >= RAID_SECONDS
 end
 
 ---@param map string?
@@ -368,16 +392,54 @@ function Session.Extract()
     return Session.GetReport()
 end
 
-function Session.GetReport()
-    if not report_ then return nil end
+-- 超时未撤离：结束本局并清空胸挂/背包/口袋物资，安全箱内容保留；不返还本局现金。
+---@param reason string?
+---@return ActionReport?
+function Session.Fail(reason)
+    if not active_ then return nil end
+    active_ = false
+    local saved, message, lostItems, keptItems = Inventory:ApplyRaidFailure()
+    lostItems, keptItems = lostItems or {}, keptItems or {}
+    local lostValue, keptValue = 0, 0
+    for _, item in ipairs(lostItems) do lostValue = lostValue + item.value end
+    for _, item in ipairs(keptItems) do keptValue = keptValue + item.value end
+    report_ = { round = round_, map = map_, mode = mode_, elapsed = elapsed_, cash = 0,
+        materialValue = keptValue, total = keptValue, opened = opened_, items = keptItems,
+        failed = true, reason = reason or "行动超时",
+        lostItems = lostItems, lostValue = lostValue,
+        keptItems = keptItems, keptValue = keptValue, saved = saved }
+    print("[行动账本] 撤离失败：" .. tostring(reason or "行动超时") .. "；丢失物资参考价值 " .. lostValue
+        .. "，安全箱保留价值 " .. keptValue .. (saved and "" or ("；存档未写入：" .. tostring(message))))
+    return Session.GetReport()
+end
+
+---@param source ActionEarning[]
+---@return ActionEarning[]
+local function CopyEarnings(source)
     local items = {}
-    for i, item in ipairs(report_.items) do
+    for i, item in ipairs(source) do
         items[i] = { id = item.id, name = item.name, count = item.count,
             unitValue = item.unitValue, value = item.value }
     end
-    return { round = report_.round, map = report_.map, mode = report_.mode, elapsed = report_.elapsed,
+    return items
+end
+
+---@return ActionReport?
+function Session.GetReport()
+    if not report_ then return nil end
+    local copy = { round = report_.round, map = report_.map, mode = report_.mode, elapsed = report_.elapsed,
         cash = report_.cash, materialValue = report_.materialValue, total = report_.total,
-        opened = report_.opened, items = items }
+        opened = report_.opened, items = CopyEarnings(report_.items) }
+    if report_.failed then
+        copy.failed = true
+        copy.reason = report_.reason
+        copy.lostItems = CopyEarnings(report_.lostItems or {})
+        copy.lostValue = report_.lostValue
+        copy.keptItems = CopyEarnings(report_.keptItems or {})
+        copy.keptValue = report_.keptValue
+        copy.saved = report_.saved
+    end
+    return copy
 end
 
 return Session
