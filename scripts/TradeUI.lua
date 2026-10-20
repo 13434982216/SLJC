@@ -95,12 +95,15 @@ local function IsWarehouseView()
     return tab_ == "sell" and category_ == "material"
 end
 
--- 一键卖出：勾选集合按持有总量出售，切换标签或分类时清空，避免误卖。
+-- 一键卖出：点「批量出售」进入批量模式后才显示勾选框，避免日常出售界面被勾选框干扰。
 ---@type table<string, boolean>
 local checked_ = {}
+-- 批量出售模式：为真时物品卡片显示勾选框，可多选后一次性出售。
+local sellBatch_ = false
 
 local function CheckedIds()
     local ids = {}
+    if not sellBatch_ then return ids end
     for _, item in ipairs(Inventory.Items) do
         if checked_[item.id] and Inventory:IsSellable(item.id) and Inventory:GetCount(item.id) > 0 then
             ids[#ids + 1] = item.id
@@ -120,7 +123,7 @@ local function CheckedTotals()
 end
 
 local function ToggleCheck(id)
-    if pending_ then return end
+    if pending_ or not sellBatch_ then return end
     checked_[id] = not checked_[id] or nil
     TradeUI.Refresh()
 end
@@ -430,12 +433,14 @@ local function WarehouseCard(item, quantity, rotated)
     card:AddChild(Text(nil, item.rarity, 8, color, {
         position = "absolute", bottom = 3, left = 8, height = 12, verticalAlign = "middle",
     }))
-    -- 物资卡片右上角勾选框，供一键卖出按持有总量结算。
-    card:AddChild(Button("tradeCheck_" .. item.id, checked_[item.id] and "☑" or "☐", function()
-        ToggleCheck(item.id)
-    end, { position = "absolute", top = 2, right = 2, width = 26, height = 20, fontSize = 11,
-        textColor = checked_[item.id] and C.green or C.muted,
-        borderColor = checked_[item.id] and C.green or C.border, borderWidth = 1 }))
+    -- 物资卡片右上角勾选框，仅在批量出售模式下显示。
+    if sellBatch_ then
+        card:AddChild(Button("tradeCheck_" .. item.id, checked_[item.id] and "☑" or "☐", function()
+            ToggleCheck(item.id)
+        end, { position = "absolute", top = 2, right = 2, width = 26, height = 20, fontSize = 11,
+            textColor = checked_[item.id] and C.green or C.muted,
+            borderColor = checked_[item.id] and C.green or C.border, borderWidth = 1 }))
+    end
     return card
 end
 
@@ -649,8 +654,8 @@ local function RefreshGrid()
                     } },
                 },
             }
-            -- 出售页提供勾选框，支持多选后一键卖出（按持有总量）。
-            if tab_ == "sell" then
+            -- 勾选框仅在批量出售模式下显示，支持多选后一键卖出（按持有总量）。
+            if tab_ == "sell" and sellBatch_ then
                 card:AddChild(Button("tradeCheck_" .. item.id, checked and "☑ 已选" or "☐ 勾选", function()
                     ToggleCheck(item.id)
                 end, { position = "absolute", top = 6, right = 6, width = 62, height = 22, fontSize = 9,
@@ -747,13 +752,19 @@ function TradeUI.Refresh()
     if sort then sort:SetVisible(IsWarehouseView()); sort:SetDisabled(pending_ ~= nil) end
     local sellChecked = root_:FindById("tradeSellChecked") --[[@as Button?]]
     if sellChecked then
-        local entries, total = CheckedTotals()
-        local count = 0
-        for _, entry in ipairs(entries) do count = count + entry.quantity end
         sellChecked:SetVisible(tab_ == "sell")
-        sellChecked:SetDisabled(pending_ ~= nil or #entries == 0)
-        sellChecked:SetText(#entries == 0 and "一键卖出"
-            or ("一键卖出 (" .. count .. ")  " .. Money.FormatMoney(total)))
+        if not sellBatch_ then
+            sellChecked:SetDisabled(pending_ ~= nil)
+            sellChecked:SetText("批量出售")
+        else
+            local entries, total = CheckedTotals()
+            local count = 0
+            for _, entry in ipairs(entries) do count = count + entry.quantity end
+            -- 未勾选时按钮保持可点，点击即退出批量模式。
+            sellChecked:SetDisabled(pending_ ~= nil)
+            sellChecked:SetText(#entries == 0 and "退出批量"
+                or ("确认出售 (" .. count .. ")  " .. Money.FormatMoney(total)))
+        end
     end
     local upgrade = root_:FindById("tradeWarehouseUpgrade") --[[@as Button?]]
     if upgrade then
@@ -842,7 +853,7 @@ end
 
 function TradeUI.SelectTab(tab)
     if pending_ or (tab ~= "buy" and tab ~= "sell") then return end
-    if tab ~= tab_ then ClearChecked() end
+    if tab ~= tab_ then sellBatch_, checked_ = false, {} end
     tab_ = tab
     TradeUI.SelectCategory(tab == "sell" and "material" or "rig")
 end
@@ -914,6 +925,8 @@ function TradeUI.ConfirmTrade()
     local ok, message
     if transaction.batch then
         ok, message = Inventory:SellMany(transaction.batch)
+        -- 批量出售结算后退出批量模式，回到普通出售界面。
+        if ok then sellBatch_ = false end
         ClearChecked()
     elseif transaction.tab == "buy" then ok, message = Inventory:Buy(transaction.id, transaction.quantity)
     else ok, message = Inventory:Sell(transaction.id, transaction.quantity) end
@@ -924,9 +937,37 @@ function TradeUI.ConfirmTrade()
     SetText("tradeStatus", message, ok and C.green or C.red)
 end
 
+-- 批量出售入口：未进入批量模式时先进入并显示勾选框；已进入且已勾选时执行批量出售。
+function TradeUI.ToggleSellBatch()
+    if not TradeUI.IsVisible() or pending_ or tab_ ~= "sell" then return end
+    if not sellBatch_ then
+        sellBatch_ = true
+        checked_ = {}
+        ResetWarehousePointer(true)
+        RefreshGrid()
+        TradeUI.Refresh()
+        TradeUI.UpdateLayout(true)
+        SetText("tradeStatus", "批量出售：勾选要出售的物品，再点「确认出售」", C.gold)
+        return
+    end
+    TradeUI.RequestSellChecked()
+end
+
+-- 退出批量出售模式，清除勾选。
+function TradeUI.ExitSellBatch()
+    if not sellBatch_ then return false end
+    sellBatch_ = false
+    checked_ = {}
+    ResetWarehousePointer(true)
+    RefreshGrid()
+    TradeUI.Refresh()
+    TradeUI.UpdateLayout(true)
+    return true
+end
+
 -- 一键卖出：确认框展示勾选数量与预计总收入，确认后一次性结算。
 function TradeUI.RequestSellChecked()
-    if not TradeUI.IsVisible() or pending_ or tab_ ~= "sell" then return end
+    if not TradeUI.IsVisible() or pending_ or tab_ ~= "sell" or not sellBatch_ then return end
     local entries, total = CheckedTotals()
     if #entries == 0 then
         SetText("tradeStatus", "请先勾选要出售的物品", C.red)
@@ -956,6 +997,7 @@ end
 
 function TradeUI.Show(tab)
     TradeUI.CancelConfirm()
+    sellBatch_ = false
     ClearChecked()
     -- 从整备进入购买页时先切状态，统一在下方构建一次，不再 SelectTab + Show 双重刷新。
     if tab == "buy" or tab == "sell" then
@@ -1045,7 +1087,9 @@ function TradeUI.HandleKey(key)
     if not TradeUI.IsVisible() then return false end
     if key == KEY_ESCAPE then
         if warehousePointer_ then ResetWarehousePointer(true)
-        elseif pending_ then TradeUI.CancelConfirm() else TradeUI.Back() end
+        elseif pending_ then TradeUI.CancelConfirm()
+        elseif TradeUI.ExitSellBatch() then -- 批量模式下先退出，再按一次才返回。
+        else TradeUI.Back() end
     elseif key == KEY_RETURN then
         if pending_ then TradeUI.ConfirmTrade() else TradeUI.RequestTrade() end
     elseif not pending_ then
@@ -1121,7 +1165,7 @@ function TradeUI.Build(onBack)
                         Button("tradeTab_sell", "出售物品", function() TradeUI.SelectTab("sell") end, { width = 142 }),
                         Text("tradeWarehouseInfo", "", 9, C.muted, { height = 40, verticalAlign = "middle" }),
                         UI.Spacer(),
-                        Button("tradeSellChecked", "一键卖出", function() TradeUI.RequestSellChecked() end,
+                        Button("tradeSellChecked", "批量出售", function() TradeUI.ToggleSellBatch() end,
                             { width = 120, height = 40, visible = false, textColor = C.gold }),
                         Button("tradeWarehouseSort", "整理仓库", function() TradeUI.SortWarehouse() end,
                             { width = 96, height = 40, visible = false, textColor = C.green }),
