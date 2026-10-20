@@ -339,6 +339,20 @@ function CreateUI()
     end))
     -- 换加载页但保留同一个 UI context，复用已预热图片。
     UI.SetRoot(uiRoot_, true)
+    -- TEMP-SHOT-HOOK
+    local shotPage = os.getenv("SHOT_PAGE")
+    if shotPage then
+        -- 演示账户仅用于截图展示；Restore 不写盘，不污染玩家存档。
+        local demo = Inventory:GetSnapshot()
+        demo.balance = 1500000
+        demo.counts.rig_gir, demo.counts.rig_drc, demo.counts.pack_map = 2, 1, 2
+        demo.counts.gold, demo.counts.documents = 3, 2
+        demo.equipped.rig, demo.equipped.backpack = "rig_gir", "pack_map"
+        Inventory:Restore(demo)
+        if shotPage == "trade_sell_rig" then TradeUI.Show("sell"); TradeUI.SelectCategory("rig")
+        elseif shotPage == "trade_sell_material" then TradeUI.Show("sell")
+        elseif shotPage == "loadout" then LoadoutUI.Show() end
+    end
 end
 
 function CreateDecoderOverlay()
