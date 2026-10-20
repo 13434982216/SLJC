@@ -114,7 +114,11 @@ V.atFrame(300, function()
     Check(ok, "提交合法昵称失败")
     Check(not NicknameUI.IsVisible(), "提交成功后弹窗未关闭（遮罩残留会导致画面点不了）")
     Check(not NicknameUI.IsForced(), "提交成功后仍处于强制模式")
-    Check(UI.GetTopOverlay() == nil, "提交成功后遮罩未清除")
+    local stack = UI.GetOverlayStack()
+    for i, w in ipairs(stack) do
+        print("[昵称验证] 遮罩栈[" .. i .. "] = " .. tostring(w.id or w._className or w))
+    end
+    Check(UI.GetTopOverlay() == nil, "提交成功后遮罩未清除，栈内 " .. #stack .. " 项")
     print("[昵称验证] 强制弹窗提交后正确关闭、遮罩清除通过")
     V.finish()
 end)
