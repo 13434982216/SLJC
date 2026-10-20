@@ -339,6 +339,20 @@ function CreateUI()
     end))
     -- 换加载页但保留同一个 UI context，复用已预热图片。
     UI.SetRoot(uiRoot_, true)
+    -- TEMP-SHOT-HOOK
+    if os.getenv("SHOT_PAGE") == "loadout" then
+        local demo = Inventory:GetSnapshot()
+        demo.balance = 1500000
+        demo.counts.rig_gir, demo.counts.pack_map = 1, 1
+        demo.counts.gold, demo.counts.documents = 3, 2
+        demo.equipped.rig, demo.equipped.backpack = "rig_gir", "pack_map"
+        Inventory:Restore(demo)
+        -- 把物资放进背包，模拟"身上有物资"的状态。
+        Inventory:MoveMaterial("gold", "warehouse", "backpack")
+        Inventory:MoveMaterial("gold", "warehouse", "backpack")
+        Inventory:MoveMaterial("documents", "warehouse", "backpack")
+        LoadoutUI.Show()
+    end
 end
 
 function CreateDecoderOverlay()
