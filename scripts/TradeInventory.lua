@@ -1042,14 +1042,15 @@ function Inventory:Sell(id, quantity)
     if self.balance + total > MAX_BALANCE then return false, "余额已达上限" end
     local material = item.category == "material"
     local snapshot = self:GetSnapshot()
-    -- 出售当前装备：先卸下并清空容器，内容物随持有量一并回库。
-    if not material and snapshot.equipped[item.category] == id then
+    local remaining = self:GetCount(id) - quantity
+    -- 出售后不再持有该装备时，先卸下并清空容器，内容物随持有量一并回库。
+    if not material and remaining < 1 and snapshot.equipped[item.category] == id then
         snapshot.equipped[item.category] = ""
         snapshot.carry[item.category] = {}
         snapshot.carryLayout[item.category] = {}
     end
     snapshot.balance = snapshot.balance + total
-    snapshot.counts[id] = self:GetCount(id) - quantity
+    snapshot.counts[id] = remaining
     if material then
         -- 优先出售仓库物资；不足时从随身容器扣除，兼容原有“持有总量”出售界面。
         local remove = math.max(0, quantity - self:GetWarehouseCount(id))
