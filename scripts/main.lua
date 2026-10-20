@@ -771,6 +771,10 @@ end
 ---@param eventData UpdateEventData
 function HandleUpdate(eventType, eventData)
     local dt = eventData:GetFloat("TimeStep")
+    if _G["RAID_DEBUG_TICK"] then
+        print("[HandleUpdate调试] dt=" .. tostring(dt) .. " active=" .. tostring(ActionSession.IsActive())
+            .. " ready=" .. tostring(ResourcePreloader.IsReady()))
+    end
     SafeCaseService.Update(dt)
     LeaderboardService.Update(dt)
     NicknameService.Update()
