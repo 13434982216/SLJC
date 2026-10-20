@@ -453,7 +453,7 @@ local function WarehouseCard(item, quantity, rotated)
     })
     card:AddChild(UI.Panel { position = "absolute", left = 0, top = 0, bottom = 0, width = 3,
         backgroundColor = color, pointerEvents = "none" })
-    card:AddChild(Text(nil, item.name, 9, C.white, {
+    card:AddChild(Text("tradeItemName_" .. item.id, item.name, 9, C.white, {
         position = "absolute", top = 3, left = 8, right = sellBatch_ and 24 or 8, height = 14, maxLines = 1,
     }))
     card:AddChild(Text("tradeOwned_" .. item.id, "×" .. quantity, 8, C.white, {
@@ -536,6 +536,9 @@ local function LayoutWarehouse(cellSize)
             badge:SetStyle({ width = size, height = size, top = 3, right = 3,
                 borderRadius = math.max(2, math.floor(size * 0.22)) })
         end
+        -- 批量模式下一列宽的小卡放不下名字和勾选框，隐藏名字只保留图标、品质与数量。
+        local name = entry.card:FindById("tradeItemName_" .. entry.item.id)
+        if name then name:SetVisible(not sellBatch_ or entry.columns > 1) end
     end
     -- 延迟 require：CarryInteraction 引用 TradeUI，不能在本模块顶部加载。
     local interaction = require("CarryInteraction")
