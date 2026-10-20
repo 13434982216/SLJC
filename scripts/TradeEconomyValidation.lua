@@ -107,6 +107,24 @@ V.atFrame(45, function()
     Check(not carry:MoveMaterialsToWarehouse("backpack"), "空容器批量回库未拒绝")
     Check(not carry:MoveMaterialsToWarehouse("unknown"), "未知容器批量回库未拒绝")
 
+    -- 一键回库：遍历背包/胸挂/口袋/安全箱，把所有物资一次性放回仓库（UI 按钮行为）。
+    local all = Inventory.New(2000000)
+    Check(all:Buy("pack_map", 1) and all:Buy("rig_gir", 1), "一键回库准备容器失败")
+    local multi = all:GetSnapshot()
+    multi.counts.gold, multi.counts.documents = 2, 1
+    Check(all:Restore(multi), "一键回库准备物资失败")
+    Check(all:MoveMaterial("gold", "warehouse", "backpack") and all:MoveMaterial("documents", "warehouse", "backpack")
+        and all:MoveMaterial("gold", "warehouse", "rig"), "把物资分散到多个容器失败")
+    local moved = false
+    for _, from in ipairs({ "backpack", "rig", "pockets", "safe" }) do
+        if all:MoveMaterialsToWarehouse(from) then moved = true end
+    end
+    Check(moved, "一键回库未处理任何容器")
+    Check((all.carry.backpack.gold or 0) == 0 and (all.carry.rig.gold or 0) == 0
+        and (all.carry.backpack.documents or 0) == 0, "一键回库未清空随身容器")
+    Check(all:GetWarehouseCount("gold") == 2 and all:GetWarehouseCount("documents") == 1,
+        "一键回库后仓库持有量错误")
+
     print("[经济验证] 批量出售原子结算与随身物资批量回库通过")
 end)
 
