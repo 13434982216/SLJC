@@ -125,6 +125,7 @@ function Page.Open(force, onDone)
             id = "nicknameModal", title = "设置昵称", size = "sm",
             closeOnOverlay = false, closeOnEscape = false, showCloseButton = false,
             onClose = function()
+                print("[昵称] modal onClose 触发，forced_=" .. tostring(forced_))
                 -- 强制模式下不允许通过任何途径关闭。
                 if forced_ then modal_:Open() end
             end,
