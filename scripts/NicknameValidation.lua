@@ -99,5 +99,22 @@ V.atFrame(50, function()
     _G["File"] = originalFile
     _G["fileSystem"] = originalFileSystem
     print("[昵称验证] 设置、修改、拒绝非法、写盘失败与重载恢复通过")
+end)
+
+-- UI 层回归：强制弹窗提交成功后必须真正关闭，遮罩不得残留（否则整个画面点不了）。
+-- 帧号取预加载完成之后（见 memory: trade-validation-headless-timing）。
+V.atFrame(300, function()
+    local UI = require("urhox-libs/UI")
+    local NicknameUI = require("NicknameUI")
+    Check(UI.GetRoot() ~= nil, "UI 根控件未就绪")
+    NicknameUI.Open(true, function() end)
+    Check(NicknameUI.IsVisible() and NicknameUI.IsForced(), "强制弹窗未打开")
+    Check(UI.GetTopOverlay() ~= nil, "强制弹窗未注册为遮罩")
+    local ok = NicknameUI.SubmitValue("回归昵称")
+    Check(ok, "提交合法昵称失败")
+    Check(not NicknameUI.IsVisible(), "提交成功后弹窗未关闭（遮罩残留会导致画面点不了）")
+    Check(not NicknameUI.IsForced(), "提交成功后仍处于强制模式")
+    Check(UI.GetTopOverlay() == nil, "提交成功后遮罩未清除")
+    print("[昵称验证] 强制弹窗提交后正确关闭、遮罩清除通过")
     V.finish()
 end)

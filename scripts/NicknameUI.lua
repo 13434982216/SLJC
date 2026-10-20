@@ -82,6 +82,19 @@ function Page.IsForced()
     return forced_
 end
 
+-- 以文本提交当前弹窗（供脚本化设置与自动化测试；等价于点确认按钮）。
+---@param text string
+---@return boolean ok
+---@return string? message
+function Page.SubmitValue(text)
+    if field_ then field_:SetValue(text or "") end
+    local ok, message = Service.Set(text or "")
+    if not ok then SetError(message); return false, message end
+    Page.Hide()
+    onDone_(true, message)
+    return true, message
+end
+
 -- 打开弹窗；force 为真时强制设置（隐藏取消与关闭）。
 ---@param force boolean?
 ---@param onDone fun(ok: boolean, message: string)?
@@ -137,6 +150,9 @@ function Page.Open(force, onDone)
 end
 
 function Page.Hide()
+    -- 关闭前清掉强制标记：Modal:Close 会回调 onClose，若此时仍为强制态会把弹窗重新打开，
+    -- 导致遮罩残留、整个画面点不了。
+    forced_ = false
     if modal_ and modal_:IsOpen() then modal_:Close() end
 end
 
