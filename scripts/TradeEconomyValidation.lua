@@ -95,8 +95,8 @@ V.atFrame(45, function()
     local loaded = carry:GetSnapshot()
     loaded.counts.gold, loaded.counts.documents = 2, 1
     Check(carry:Restore(loaded), "批量回库准备物资失败")
-    Check(carry:MoveMaterial("gold", "warehouse", "backpack") and carry:MoveMaterial("documents", "warehouse", "backpack"),
-        "把物资放入背包失败")
+    Check(carry:MoveMaterial("gold", "warehouse", "backpack") and carry:MoveMaterial("gold", "warehouse", "backpack")
+        and carry:MoveMaterial("documents", "warehouse", "backpack"), "把物资放入背包失败")
     Check((carry.carry.backpack.gold or 0) == 2 and (carry.carry.backpack.documents or 0) == 1,
         "背包内容物数量错误")
     Check(carry:MoveMaterialsToWarehouse("backpack"), "批量回库失败")
