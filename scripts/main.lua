@@ -773,7 +773,9 @@ function HandleUpdate(eventType, eventData)
     local dt = eventData:GetFloat("TimeStep")
     if _G["RAID_DEBUG_TICK"] then
         print("[HandleUpdate调试] dt=" .. tostring(dt) .. " active=" .. tostring(ActionSession.IsActive())
-            .. " ready=" .. tostring(ResourcePreloader.IsReady()))
+            .. " ready=" .. tostring(ResourcePreloader.IsReady())
+            .. " same=" .. tostring(ActionSession == _G["RAID_SESSION_REF"])
+            .. " main=" .. tostring(ActionSession) .. " ref=" .. tostring(_G["RAID_SESSION_REF"]))
     end
     SafeCaseService.Update(dt)
     LeaderboardService.Update(dt)

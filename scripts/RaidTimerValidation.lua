@@ -79,6 +79,7 @@ V.atFrame(400, function()
     Check(hud ~= nil, "缺少行动倒计时 HUD")
     Check(not hud:IsVisible(), "未开局就显示倒计时 HUD")
     _G["RAID_DEBUG_TICK"] = true
+    _G["RAID_SESSION_REF"] = Session
     Check(Session.Begin("鹰嘴坝区", "普通", 515151), "无法开始界面回归行动")
 end)
 
