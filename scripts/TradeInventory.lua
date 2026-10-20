@@ -1030,19 +1030,22 @@ function Inventory:Buy(id, quantity)
         .. (firstEquipment and "，已入库并装备" or "，已入库"))
 end
 
--- 物资按原价回收；装备按原价的一半回收，售出前若正装备则先卸下、内容物回库。
-function Inventory:Sell(id, quantity)
-    local item = self:GetItem(id)
-    if not item then return false, "未知物品" end
-    local unit = self:GetSellPrice(id)
-    if not unit then return false, "该物品不可出售" end
-    if not IsWhole(quantity, 99) or quantity < 1 then return false, "出售数量无效" end
-    if self:GetCount(id) < quantity then return false, "可售数量不足" end
+-- 在快照上按持有总量出售一件物资或装备；不提交，供单件与批量共用。
+-- 返回本次收入；失败返回 nil 与原因。
+local function ApplySale(inventory, snapshot, id, quantity)
+    local item = inventory:GetItem(id)
+    if not item then return nil, "未知物品" end
+    local unit = inventory:GetSellPrice(id)
+    if not unit then return nil, "该物品不可出售" end
+    if not IsWhole(quantity, 99) or quantity < 1 then return nil, "出售数量无效" end
+    local held = snapshot.counts[id] or 0
+    if held < quantity then return nil, "可售数量不足" end
     local total = unit * quantity
-    if self.balance + total > MAX_BALANCE then return false, "余额已达上限" end
+    if snapshot.balance + total > MAX_BALANCE then return nil, "余额已达上限" end
     local material = item.category == "material"
-    local snapshot = self:GetSnapshot()
-    local remaining = self:GetCount(id) - quantity
+    -- 仓库持有量必须在扣减前按当前快照计算，批量时逐件累加仍准确。
+    local stored = material and WarehouseCount(id, snapshot.counts, snapshot.carry, snapshot.equipped, item) or 0
+    local remaining = held - quantity
     -- 出售后不再持有该装备时，先卸下并清空容器，内容物随持有量一并回库。
     if not material and remaining < 1 and snapshot.equipped[item.category] == id then
         snapshot.equipped[item.category] = ""
@@ -1053,16 +1056,90 @@ function Inventory:Sell(id, quantity)
     snapshot.counts[id] = remaining
     if material then
         -- 优先出售仓库物资；不足时从随身容器扣除，兼容原有“持有总量”出售界面。
-        local remove = math.max(0, quantity - self:GetWarehouseCount(id))
+        local remove = math.max(0, quantity - stored)
         for _, category in ipairs({ "backpack", "rig", "pockets", "safe" }) do
             local amount = math.min(remove, snapshot.carry[category][id] or 0)
             snapshot.carry[category][id] = (snapshot.carry[category][id] or 0) - amount
             remove = remove - amount
         end
     end
-    local ok, message = self:Commit(snapshot, "出售 " .. item.name .. " ×" .. quantity
+    return total
+end
+
+-- 物资按原价回收；装备按原价的一半回收，售出前若正装备则先卸下、内容物回库。
+function Inventory:Sell(id, quantity)
+    local snapshot = self:GetSnapshot()
+    local total, message = ApplySale(self, snapshot, id, quantity)
+    if not total then return false, message end
+    local item = self:GetItem(id)
+    local ok, committed = self:Commit(snapshot, "出售 " .. item.name .. " ×" .. quantity
         .. "，收入 " .. Data.FormatMoney(total) .. " 信用点")
-    if not ok and not material then return false, "仓库空间不足，无法卸下并出售该装备" end
+    if not ok and item.category ~= "material" then return false, "仓库空间不足，无法卸下并出售该装备" end
+    return ok, committed
+end
+
+-- 批量出售：先校验全部条目，再一次性提交，避免逐件写盘与部分成交。
+---@param entries {id: string, quantity: number}[]
+function Inventory:SellMany(entries)
+    if type(entries) ~= "table" then return false, "没有可出售的物品" end
+    local snapshot = self:GetSnapshot()
+    local total, count, names = 0, 0, {}
+    for _, entry in ipairs(entries) do
+        if type(entry) ~= "table" then return false, "出售条目无效" end
+        local income, message = ApplySale(self, snapshot, entry.id, entry.quantity)
+        if not income then
+            local item = self:GetItem(entry.id)
+            return false, (item and item.name or "未知物品") .. "：" .. message
+        end
+        total = total + income
+        count = count + entry.quantity
+        names[#names + 1] = self:GetItem(entry.id).name
+    end
+    if count == 0 then return false, "没有选中任何物品" end
+    return self:Commit(snapshot, "出售 " .. #names .. " 类物品共 ×" .. count
+        .. "，收入 " .. Data.FormatMoney(total) .. " 信用点")
+end
+
+-- 把随身容器中的物资批量放回仓库；ids 为空表示该容器全部物资。
+---@param from string
+---@param ids string[]|nil 指定要回库的物资 id；nil 表示全部
+function Inventory:MoveMaterialsToWarehouse(from, ids)
+    if not self.carry[from] then return false, "未知容器" end
+    ---@type table<string, boolean>|nil
+    local wanted = nil
+    ---@type string[]
+    local list = ids or {}
+    if ids then
+        wanted = {}
+        for _, id in ipairs(list) do wanted[id] = true end
+    end
+    local snapshot = self:GetSnapshot()
+    local moved, kinds = 0, 0
+    ---@type table<string, number>
+    local contents = snapshot.carry[from] or {}
+    for id, count in pairs(contents) do
+        local item = self:GetItem(id)
+        if count > 0 and item and item.category == "material" and (not wanted or wanted[id]) then
+            contents[id] = 0
+            moved = moved + count
+            kinds = kinds + 1
+        end
+    end
+    if moved == 0 then return false, "没有可回库的物资" end
+    -- 源容器布局中移除已回库实例，其余实例保持原位。
+    local layout = snapshot.carryLayout[from]
+    if type(layout) == "table" then
+        local kept = {}
+        for _, p in ipairs(layout) do
+            local item = self:GetItem(p.id)
+            if not (item and item.category == "material" and (not wanted or wanted[p.id])) then
+                kept[#kept + 1] = p
+            end
+        end
+        snapshot.carryLayout[from] = kept
+    end
+    local ok, message = self:Commit(snapshot, "已将 " .. kinds .. " 类物资共 ×" .. moved .. " 放回仓库")
+    if not ok then return false, "仓库空间不足，请先扩容或整理后再回库" end
     return ok, message
 end
 

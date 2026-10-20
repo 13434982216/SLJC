@@ -86,12 +86,47 @@ local onBack_ = function() end
 ---@field id string
 ---@field quantity number
 ---@field tab string
+---@field batch {id: string, quantity: number}[]? 一键卖出的多条目；有值时忽略 id/quantity
 ---@type TradeTransaction?
 local pending_ = nil
 
 -- 只有出售页的物资分类使用真实占格仓库网格；出售装备与购买页共用卡片网格。
 local function IsWarehouseView()
     return tab_ == "sell" and category_ == "material"
+end
+
+-- 一键卖出：勾选集合按持有总量出售，切换标签或分类时清空，避免误卖。
+---@type table<string, boolean>
+local checked_ = {}
+
+local function CheckedIds()
+    local ids = {}
+    for _, item in ipairs(Inventory.Items) do
+        if checked_[item.id] and Inventory:IsSellable(item.id) and Inventory:GetCount(item.id) > 0 then
+            ids[#ids + 1] = item.id
+        end
+    end
+    return ids
+end
+
+local function CheckedTotals()
+    local entries, total = {}, 0
+    for _, id in ipairs(CheckedIds()) do
+        local quantity = Inventory:GetCount(id)
+        entries[#entries + 1] = { id = id, quantity = quantity }
+        total = total + Inventory:GetSellPrice(id) * quantity
+    end
+    return entries, total
+end
+
+local function ToggleCheck(id)
+    if pending_ then return end
+    checked_[id] = not checked_[id] or nil
+    TradeUI.Refresh()
+end
+
+local function ClearChecked()
+    checked_ = {}
 end
 
 local function StopScroll(scroll)
@@ -393,6 +428,12 @@ local function WarehouseCard(item, quantity, rotated)
     card:AddChild(Text(nil, item.rarity, 8, color, {
         position = "absolute", bottom = 3, left = 8, height = 12, verticalAlign = "middle",
     }))
+    -- 物资卡片右上角勾选框，供一键卖出按持有总量结算。
+    card:AddChild(Button("tradeCheck_" .. item.id, checked_[item.id] and "☑" or "☐", function()
+        ToggleCheck(item.id)
+    end, { position = "absolute", top = 2, right = 2, width = 26, height = 20, fontSize = 11,
+        textColor = checked_[item.id] and C.green or C.muted,
+        borderColor = checked_[item.id] and C.green or C.border, borderWidth = 1 }))
     return card
 end
 
@@ -585,10 +626,11 @@ local function RefreshGrid()
         if item.category == category_ and (sellable or tab_ == "buy" and item.purchasable ~= false) then
             count = count + 1
             local unit = tab_ == "sell" and Inventory:GetSellPrice(item.id) or item.price
+            local checked = tab_ == "sell" and checked_[item.id] == true
             local card = UI.Panel {
                 id = "tradeItem_" .. item.id, height = compact_ and 216 or 240, minWidth = 0,
-                borderWidth = 1, borderColor = C.border, backgroundColor = C.surface,
-                padding = 10, gap = 7, overflow = "hidden",
+                borderWidth = checked and 2 or 1, borderColor = checked and C.green or C.border,
+                backgroundColor = C.surface, padding = 10, gap = 7, overflow = "hidden",
                 onClick = function(_, event)
                     if event and not event:IsPrimaryAction() then return end
                     TradeUI.SelectItem(item.id)
@@ -605,6 +647,14 @@ local function RefreshGrid()
                     } },
                 },
             }
+            -- 出售页提供勾选框，支持多选后一键卖出（按持有总量）。
+            if tab_ == "sell" then
+                card:AddChild(Button("tradeCheck_" .. item.id, checked and "☑ 已选" or "☐ 勾选", function()
+                    ToggleCheck(item.id)
+                end, { position = "absolute", top = 6, right = 6, width = 62, height = 22, fontSize = 9,
+                    textColor = checked and C.green or C.muted,
+                    borderColor = checked and C.green or C.border }))
+            end
             cards_[count] = card
             grid_:AddChild(card)
         end
@@ -693,6 +743,16 @@ function TradeUI.Refresh()
     if listHeader then listHeader:SetVisible(tab_ == "buy") end
     local sort = root_:FindById("tradeWarehouseSort") --[[@as Button?]]
     if sort then sort:SetVisible(IsWarehouseView()); sort:SetDisabled(pending_ ~= nil) end
+    local sellChecked = root_:FindById("tradeSellChecked") --[[@as Button?]]
+    if sellChecked then
+        local entries, total = CheckedTotals()
+        local count = 0
+        for _, entry in ipairs(entries) do count = count + entry.quantity end
+        sellChecked:SetVisible(tab_ == "sell")
+        sellChecked:SetDisabled(pending_ ~= nil or #entries == 0)
+        sellChecked:SetText(#entries == 0 and "一键卖出"
+            or ("一键卖出 (" .. count .. ")  " .. Money.FormatMoney(total)))
+    end
     local upgrade = root_:FindById("tradeWarehouseUpgrade") --[[@as Button?]]
     if upgrade then
         upgrade:SetVisible(tab_ == "sell")
@@ -780,6 +840,7 @@ end
 
 function TradeUI.SelectTab(tab)
     if pending_ or (tab ~= "buy" and tab ~= "sell") then return end
+    if tab ~= tab_ then ClearChecked() end
     tab_ = tab
     TradeUI.SelectCategory(tab == "sell" and "material" or "rig")
 end
@@ -849,13 +910,40 @@ function TradeUI.ConfirmTrade()
     local transaction = pending_
     TradeUI.CancelConfirm()
     local ok, message
-    if transaction.tab == "buy" then ok, message = Inventory:Buy(transaction.id, transaction.quantity)
+    if transaction.batch then
+        ok, message = Inventory:SellMany(transaction.batch)
+        ClearChecked()
+    elseif transaction.tab == "buy" then ok, message = Inventory:Buy(transaction.id, transaction.quantity)
     else ok, message = Inventory:Sell(transaction.id, transaction.quantity) end
     RefreshGrid()
     RefreshDetail()
     TradeUI.Refresh()
     TradeUI.UpdateLayout(true)
     SetText("tradeStatus", message, ok and C.green or C.red)
+end
+
+-- 一键卖出：确认框展示勾选数量与预计总收入，确认后一次性结算。
+function TradeUI.RequestSellChecked()
+    if not TradeUI.IsVisible() or pending_ or tab_ ~= "sell" then return end
+    local entries, total = CheckedTotals()
+    if #entries == 0 then
+        SetText("tradeStatus", "请先勾选要出售的物品", C.red)
+        return
+    end
+    ResetWarehousePointer(true)
+    local count = 0
+    for _, entry in ipairs(entries) do count = count + entry.quantity end
+    pending_ = { id = "", quantity = count, tab = "sell", batch = entries } --[[@as TradeTransaction]]
+    local sort = root_ and root_:FindById("tradeWarehouseSort") --[[@as Button?]]
+    if sort then sort:SetDisabled(true) end
+    StopScroll(list_)
+    StopScroll(detailScroll_)
+    SetText("tradeConfirmTitle", "确认批量出售")
+    SetText("tradeConfirmItem", #entries .. " 类物品，共 ×" .. count)
+    SetText("tradeConfirmTotal", "收入  +" .. Money.FormatMoney(total) .. " 信用点", C.gold)
+    SetText("tradeConfirmBalance", "结算后余额  " .. Money.FormatMoney(Inventory:GetBalance() + total))
+    SetText("tradeConfirmNote", "物资按原价回收，装备按原价 50% 回收；正装备的装备会先卸下，内容物回库。")
+    if confirm_ then confirm_:Show() end
 end
 
 function TradeUI.Back()
@@ -866,6 +954,7 @@ end
 
 function TradeUI.Show(tab)
     TradeUI.CancelConfirm()
+    ClearChecked()
     -- 从整备进入购买页时先切状态，统一在下方构建一次，不再 SelectTab + Show 双重刷新。
     if tab == "buy" or tab == "sell" then
         tab_ = tab
@@ -1030,6 +1119,8 @@ function TradeUI.Build(onBack)
                         Button("tradeTab_sell", "出售物品", function() TradeUI.SelectTab("sell") end, { width = 142 }),
                         Text("tradeWarehouseInfo", "", 9, C.muted, { height = 40, verticalAlign = "middle" }),
                         UI.Spacer(),
+                        Button("tradeSellChecked", "一键卖出", function() TradeUI.RequestSellChecked() end,
+                            { width = 120, height = 40, visible = false, textColor = C.gold }),
                         Button("tradeWarehouseSort", "整理仓库", function() TradeUI.SortWarehouse() end,
                             { width = 96, height = 40, visible = false, textColor = C.green }),
                         Button("tradeWarehouseUpgrade", "扩容仓库", function() TradeUI.UpgradeWarehouse() end,

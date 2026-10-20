@@ -51,6 +51,10 @@ local selectedId_, selectedFrom_ = "", "warehouse"
 local selectedIndex_ = nil
 ---@type boolean?
 local selectedRotated_ = nil
+-- 批量回库模式：开启后点击随身物资即勾选，底部按钮一次性放回仓库。
+local batchMode_ = false
+---@type table<string, boolean>
+local checked_ = {}
 ---@class LoadoutPointer
 ---@field id string
 ---@field from string
@@ -237,6 +241,13 @@ local function MakeDraggable(panel, id, from, sourceIndex, cellSize)
     panel.props.onClick = function(_, event)
         if event and not event:IsPrimaryAction() then return end
         if event then event:StopPropagation() end
+        -- 批量回库模式下点击物资即勾选，不进入选中/拖拽。
+        if batchMode_ and from ~= "warehouse" and sourceIndex then
+            local key = from .. ":" .. id
+            checked_[key] = not checked_[key] or nil
+            LoadoutUI.Refresh()
+            return
+        end
         LoadoutUI.SelectItem(id, from, sourceIndex)
     end
     -- 拖拽由全局指针监听器收尾，越过滚动容器或源卡片被刷新也不会丢失松开事件。
@@ -370,12 +381,18 @@ local function Grid(category, columns, rows, size, availableWidth)
         local item = Inventory:GetItem(placement.id)
         local pocket = pockets[placement.compartment]
         if item and pocket then
+            local checked = batchMode_ and checked_[category .. ":" .. item.id] == true
             local card = UI.Panel { id = "loadoutCarry_" .. category .. "_" .. index,
                 position = "absolute", left = (placement.column - pocket.column) * cellSize + 1,
                 top = (placement.row - pocket.row) * cellSize + 1,
                 width = placement.width * cellSize - 2, height = placement.height * cellSize - 2,
-                borderWidth = 1, borderColor = item.color, backgroundGradient = TradeUI.ItemBackground(item),
+                borderWidth = checked and 2 or 1, borderColor = checked and C.green or item.color,
+                backgroundGradient = TradeUI.ItemBackground(item),
                 children = { TradeUI.ItemArt(item, "100%", true, placement.width ~= item.gridWidth) } }
+            if checked then
+                card:AddChild(Text(nil, "✓", 12, C.green, { position = "absolute", top = 1, right = 3,
+                    backgroundColor = { 8, 24, 22, 220 }, paddingHorizontal = 3 }))
+            end
             MakeDraggable(card, item.id, category, index, cellSize)
             pocketPanels[placement.compartment]:AddChild(card)
         end
@@ -630,6 +647,45 @@ function LoadoutUI.MoveSelected(target, position)
     Status(message, ok)
 end
 
+-- 批量回库：按勾选把随身容器里的物资一次性放回仓库。容器 -> 物资 id 列表。
+local function CheckedByContainer()
+    local byContainer = {}
+    for key in pairs(checked_) do
+        local from, id = key:match("^([^:]+):(.+)$")
+        if from and id and Inventory.carry[from] and (Inventory.carry[from][id] or 0) > 0 then
+            byContainer[from] = byContainer[from] or {}
+            table.insert(byContainer[from], id)
+        end
+    end
+    return byContainer
+end
+
+function LoadoutUI.ToggleBatch()
+    if not LoadoutUI.IsVisible() then return end
+    batchMode_ = not batchMode_
+    if not batchMode_ then checked_ = {} end
+    CancelInteraction()
+    LoadoutUI.Refresh()
+    Status(batchMode_ and "批量回库：点击随身物资勾选，再点「放回仓库」" or "已退出批量回库")
+end
+
+function LoadoutUI.BatchToWarehouse()
+    if not LoadoutUI.IsVisible() then return end
+    local byContainer = CheckedByContainer()
+    local total, message = 0, "没有勾选任何物资"
+    for _, from in ipairs({ "backpack", "rig", "pockets", "safe" }) do
+        local ids = byContainer[from]
+        if ids and #ids > 0 then
+            local ok, result = Inventory:MoveMaterialsToWarehouse(from, ids)
+            if ok then total = total + #ids else message = result end
+        end
+    end
+    if total == 0 then Status(message, false); return end
+    checked_ = {}
+    LoadoutUI.Refresh()
+    Status("已勾选物资放回仓库")
+end
+
 local function UpdateFilterTabs()
     if root_ then
         for _, key in ipairs({ "all", "rig", "backpack", "safe", "material" }) do
@@ -674,6 +730,18 @@ function LoadoutUI.Refresh()
         upgradeButton:SetDisabled(cost == nil or Inventory:GetBalance() < cost)
         upgradeButton:SetText(cost == nil and "已满级" or ("扩容 " .. Money.FormatMoney(cost)))
     end
+    local batchButton = root_:FindById("loadoutBatch") --[[@as Button?]]
+    if batchButton then
+        batchButton:SetText(batchMode_ and "退出批量" or "批量回库")
+        batchButton:SetStyle({ textColor = batchMode_ and C.green or C.amber,
+            borderColor = batchMode_ and C.green or C.border })
+    end
+    local batchMove = root_:FindById("loadoutBatchMove") --[[@as Button?]]
+    if batchMove then
+        local count = 0
+        for _ in pairs(CheckedByContainer()) do count = count + 1 end
+        batchMove:SetDisabled(not batchMode_ or count == 0)
+    end
     local ready = Inventory:IsReady()
     -- 装备不再是进入行动的前提：缺装备只提示，按钮始终可点。
     local missing = not Inventory:GetEquipped("rig") and not Inventory:GetEquipped("backpack") and "胸挂和背包"
@@ -690,6 +758,7 @@ end
 function LoadoutUI.Show()
     if root_ then root_:Show() end
     tradeRequested_, selectedId_, filter_ = false, "", "all"
+    batchMode_, checked_ = false, {}
     -- 强制布局内部已经刷新携行区与仓库；这里只同步筛选标签，避免重复重建。
     UpdateFilterTabs()
     LoadoutUI.UpdateLayout(true)
@@ -779,6 +848,7 @@ function LoadoutUI.HandleKey(key)
     if not LoadoutUI.IsVisible() then return false end
     if key == KEY_ESCAPE then
         if drag_ and drag_:IsDragging() then ResetPointer(); drag_:CancelDrag()
+        elseif batchMode_ then LoadoutUI.ToggleBatch()
         else LoadoutUI.Back() end
     elseif key == KEY_RETURN then LoadoutUI.Continue() end
     return true
@@ -832,6 +902,10 @@ function LoadoutUI.Build(onBack, onContinue, onTrade, onSafeCases)
             { width = "100%", height = 40, fontSize = 9 })
     end
     tabs[#tabs + 1] = UI.Spacer()
+    tabs[#tabs + 1] = Button("loadoutBatch", "批量回库", function() LoadoutUI.ToggleBatch() end,
+        { width = "100%", height = 40, fontSize = 9, textColor = C.amber })
+    tabs[#tabs + 1] = Button("loadoutBatchMove", "放回仓库", function() LoadoutUI.BatchToWarehouse() end,
+        { width = "100%", height = 40, fontSize = 9, textColor = C.green })
     tabs[#tabs + 1] = Button("loadoutSort", "整理", function()
         CancelInteraction()
         local ok, message = Inventory:SortWarehouse()
