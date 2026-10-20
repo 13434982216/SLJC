@@ -787,6 +787,7 @@ function HandleUpdate(eventType, eventData)
     ActionMapUI.Update(dt)
     -- 行动一旦开始就按真实时间扣减，返回部署/交易也不能暂停；归零立即判撤离失败。
     if ActionSession.IsActive() then
+        print("[行动计时调试] dt=" .. tostring(dt) .. " remaining=" .. tostring(ActionSession.GetRemainingTime()))
         ActionSession.Update(dt)
         if ActionSession.IsTimeUp() then FailAction() end
     end
