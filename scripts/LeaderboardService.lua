@@ -5,6 +5,8 @@ local Inventory = require("TradeInventory")
 local Service = {}
 
 local RANK_KEY = "credit_balance_v1"
+-- 玩家自定义昵称的云变量 key（由 NicknameService 写入），作为排行榜附加字段取回。
+local NICK_KEY = "player_nickname_v1"
 local PUSH_DELAY = 1.5
 local FETCH_COUNT = 30
 
@@ -130,10 +132,15 @@ function Service.Fetch(onSuccess, onError)
             for _, item in ipairs(list or {}) do
                 local balance = 0
                 if type(item.iscore) == "table" then balance = item.iscore[RANK_KEY] or 0 end
+                -- 自定义昵称优先（Set 写入的字符串），其次平台昵称，最后兜底占位。
+                local custom = nil
+                if type(item.score) == "table" and type(item.score[NICK_KEY]) == "string" then
+                    custom = item.score[NICK_KEY]
+                end
                 entries[#entries + 1] = {
                     userId = item.userId,
                     balance = balance,
-                    nickname = nickMap[tostring(item.userId)] or ("玩家" .. tostring(item.userId)),
+                    nickname = custom or nickMap[tostring(item.userId)] or ("玩家" .. tostring(item.userId)),
                     isMe = item.userId == myId,
                 }
             end
@@ -156,11 +163,12 @@ function Service.Fetch(onSuccess, onError)
     end
 
     local ok1 = pcall(function()
+        -- 附加字段 player_nickname_v1：同时取回各玩家用 Set() 写入的自定义昵称。
         clientCloud:GetRankList(RANK_KEY, 0, FETCH_COUNT, {
             ok = function(rankList) list = rankList or {}; Step() end,
             error = function(_, reason) Fail(reason) end,
             timeout = function() Fail("读取超时") end,
-        })
+        }, NICK_KEY)
     end)
     if not ok1 then Fail("读取失败") end
 

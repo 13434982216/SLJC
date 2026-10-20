@@ -4,6 +4,8 @@ local UI = require("urhox-libs/UI")
 local Inventory = require("TradeInventory")
 local Money = require("DeploymentConfig")
 local Service = require("LeaderboardService")
+local NicknameService = require("NicknameService")
+local NicknameUI = require("NicknameUI")
 
 local Page = {}
 
@@ -261,6 +263,22 @@ function Page.Build(onBack)
                 { fontWeight = "bold", letterSpacing = 4, height = 36, lineHeight = 1.1, verticalAlign = "middle" }),
             Text(nil, "CREDIT LEADERBOARD / 全服信用点排行", 8, C.faint, { letterSpacing = 2, height = 14 }),
         } },
+        UI.Button { id = "leaderboardNickname", text = "修改昵称", variant = "secondary",
+            width = 96, height = 34, fontSize = 10, borderRadius = 0, boxShadow = false,
+            borderWidth = 1, borderColor = C.line, backgroundColor = C.surface,
+            hoverBackgroundColor = C.surfaceHi, pressedBackgroundColor = { 14, 20, 21, 255 },
+            textColor = C.text, flexShrink = 0,
+            onClick = function(_, event)
+                if event and not event:IsPrimaryAction() then return end
+                NicknameUI.Open(false, function(ok, message)
+                    if ok then
+                        UI.Toast.Show(message or "昵称已更新", { variant = "success" })
+                        -- 昵称变化后刷新榜单，让自己那一行立即显示新昵称。
+                        loaded_ = false
+                        Load()
+                    end
+                end)
+            end },
         UI.Button { id = "leaderboardRefresh", text = "刷新", variant = "secondary",
             width = 74, height = 34, fontSize = 10, borderRadius = 0, boxShadow = false,
             borderWidth = 1, borderColor = C.accentDim, backgroundColor = { 18, 30, 28, 255 },

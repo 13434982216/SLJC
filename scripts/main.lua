@@ -19,6 +19,8 @@ local SafeCaseService = require("SafeCaseService")
 local SafeCaseConfig = require("SafeCaseConfig")
 local LeaderboardUI = require("LeaderboardUI")
 local LeaderboardService = require("LeaderboardService")
+local NicknameService = require("NicknameService")
+local NicknameUI = require("NicknameUI")
 local GameAudio = require("GameAudio")
 
 local CONFIG = {
@@ -193,6 +195,7 @@ function Start()
     GameAudio.Start()
     SafeCaseService.Start()
     LeaderboardService.Start()
+    NicknameService.Start()
     ResourcePreloader.Start(CONFIG.Title, {
         DeploymentConfig.Maps, { CONFIG.ChestImage }, DamSafeUI.Images, ActionMapUI.Images, LoadoutUI.Images, Inventory.Items, SafeCaseConfig.Images,
     }, function() CreateUI() end)
@@ -339,6 +342,14 @@ function CreateUI()
     end))
     -- 换加载页但保留同一个 UI context，复用已预热图片。
     UI.SetRoot(uiRoot_, true)
+    -- 未设置昵称的玩家进入游戏前强制设置；已设置则尝试从云端恢复换设备后的昵称。
+    if not NicknameService.HasNickname() then
+        NicknameUI.Open(true, function(ok, message)
+            if ok then UI.Toast.Show(message or "昵称已设置", { variant = "success" }) end
+        end)
+    else
+        NicknameService.PullCloud()
+    end
 end
 
 function CreateDecoderOverlay()
@@ -686,6 +697,7 @@ function HandleUpdate(eventType, eventData)
     local dt = eventData:GetFloat("TimeStep")
     SafeCaseService.Update(dt)
     LeaderboardService.Update(dt)
+    NicknameService.Update()
     if not ResourcePreloader.IsReady() then
         ResourcePreloader.Update(dt)
         return
@@ -735,6 +747,8 @@ end
 ---@param eventType string
 ---@param eventData KeyDownEventData
 function HandleKeyDown(eventType, eventData)
+    -- 昵称弹窗优先级最高：强制设置时吞掉所有按键，避免穿透到下层界面。
+    if NicknameUI.HandleKey(eventData:GetInt("Key")) then return end
     if not ResourcePreloader.IsReady() then return end
     if eventData:GetBool("Repeat") then return end
     local key = eventData:GetInt("Key")
@@ -766,6 +780,7 @@ end
 function Stop()
     SafeCaseService.Stop()
     LeaderboardService.Stop()
+    NicknameService.Stop()
     ResourcePreloader.Stop()
     GameAudio.Stop()
     UI.Shutdown()

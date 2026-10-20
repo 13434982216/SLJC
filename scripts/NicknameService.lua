@@ -1,0 +1,215 @@
+-- 玩家昵称服务：本地存档 + 云变量同步，供全服排行榜展示自定义昵称。
+-- 未设置时返回 nil，由界面强制引导设置；修改后立即落盘并尽力同步云端。
+local Service = {}
+
+local SAVE_PATH = "player_nickname.json"
+local CLOUD_KEY = "player_nickname_v1"
+
+local MIN_LEN = 1
+local MAX_LEN = 12
+
+local running_ = false
+local nickname_ = nil
+local generation_ = 0
+local writing_ = false
+local dirty_ = false
+local cloudAvailable_ = false
+
+-- 去掉首尾空白，昵称内部保留；空白包含 ASCII 空白与全角空格（U+3000）。
+local function Trim(text)
+    -- 全角空格 UTF-8 为 E3 80 80，Lua 的 %s 不覆盖，需单独剥离。
+    local trimmed = text:gsub("^\u{3000}+", ""):gsub("\u{3000}+$", "")
+    return (trimmed:gsub("^[%s]+", ""):gsub("[%s]+$", ""))
+end
+
+-- 按 UTF-8 字符数计长，中文与 emoji 都算一个字符（与 TextField 的计数一致）。
+local function CharCount(text)
+    local len, i = 0, 1
+    local size = #text
+    while i <= size do
+        local byte = string.byte(text, i)
+        if byte < 128 then i = i + 1
+        elseif byte < 224 then i = i + 2
+        elseif byte < 240 then i = i + 3
+        else i = i + 4 end
+        len = len + 1
+    end
+    return len
+end
+
+-- 校验并规范化昵称：返回规范化文本，或 nil 与错误原因。
+---@param text any
+---@return string? nickname
+---@return string? message
+function Service.Validate(text)
+    if type(text) ~= "string" then return nil, "昵称格式无效" end
+    local trimmed = Trim(text)
+    if trimmed == "" then return nil, "昵称不能为空" end
+    local count = CharCount(trimmed)
+    if count < MIN_LEN then return nil, "昵称不能为空" end
+    if count > MAX_LEN then return nil, "昵称最多 " .. MAX_LEN .. " 个字符" end
+    -- 拒绝控制字符（换行、制表等），避免破坏排行榜排版。
+    if trimmed:find("[%c]") then return nil, "昵称不能包含控制字符" end
+    return trimmed
+end
+
+function Service.MinLength()
+    return MIN_LEN
+end
+
+function Service.MaxLength()
+    return MAX_LEN
+end
+
+---@return string?
+function Service.Get()
+    return nickname_
+end
+
+function Service.HasNickname()
+    return nickname_ ~= nil and nickname_ ~= ""
+end
+
+local function CloudReady()
+    return clientCloud ~= nil
+        and tostring(clientCloud.userId or "0") ~= "0"
+        and tostring(clientCloud.userId or "") ~= ""
+end
+
+function Service.IsCloudAvailable()
+    cloudAvailable_ = CloudReady()
+    return cloudAvailable_
+end
+
+-- ============================================================================
+-- 本地存档：单文件写入，读取失败视为未设置
+-- ============================================================================
+
+local function ReadSave()
+    local file = File(SAVE_PATH, FILE_READ)
+    if not file or not file:IsOpen() then
+        if file then file:Dispose() end
+        return nil
+    end
+    local text = file:ReadString()
+    file:Dispose()
+    local ok, data = pcall(cjson.decode, text)
+    if not ok or type(data) ~= "table" then return nil end
+    local valid = Service.Validate(data.nickname)
+    return valid
+end
+
+local function WriteSave(nickname)
+    local ok, text = pcall(cjson.encode, { version = 1, nickname = nickname })
+    if not ok then return false end
+    local file = File(SAVE_PATH, FILE_WRITE)
+    if not file or not file:IsOpen() then
+        if file then file:Dispose() end
+        return false
+    end
+    local written = file:WriteString(text)
+    file:Dispose()
+    if not written then return false end
+    -- 回读校验，避免损坏存档被当成有效昵称。
+    return ReadSave() == nickname
+end
+
+-- ============================================================================
+-- 云变量：尽力同步，失败不影响本地已保存的昵称
+-- ============================================================================
+
+local function PushCloud(nickname)
+    if not CloudReady() then return end
+    local token = generation_
+    writing_ = true
+    local completed = false
+    local function Done(ok)
+        if completed or token ~= generation_ then return end
+        completed = true
+        writing_ = false
+        if ok then
+            dirty_ = false
+        else
+            print("[昵称] 云端同步失败，稍后重试")
+        end
+    end
+    local called = pcall(function()
+        clientCloud:Set(CLOUD_KEY, nickname, {
+            ok = function() Done(true) end,
+            error = function() Done(false) end,
+            timeout = function() Done(false) end,
+        })
+    end)
+    if not called then Done(false) end
+end
+
+-- ============================================================================
+-- 生命周期
+-- ============================================================================
+
+function Service.Start()
+    running_ = true
+    generation_ = generation_ + 1
+    writing_, dirty_ = false, false
+    cloudAvailable_ = CloudReady()
+    nickname_ = ReadSave()
+    print("[昵称] " .. (nickname_ and ("已载入本地昵称：" .. nickname_) or "尚未设置昵称，进入后需设置"))
+end
+
+function Service.Stop()
+    running_ = false
+    generation_ = generation_ + 1
+end
+
+-- 提交新昵称：校验通过后先落盘，再尽力同步云端。失败不修改当前昵称。
+---@param text string
+---@return boolean ok
+---@return string message
+function Service.Set(text)
+    local nickname, message = Service.Validate(text)
+    if not nickname then return false, message or "昵称无效" end
+    if nickname == nickname_ then return true, "昵称未变化" end
+    if not WriteSave(nickname) then return false, "本地存档写入失败，昵称未保存" end
+    nickname_ = nickname
+    dirty_ = true
+    if CloudReady() then
+        PushCloud(nickname)
+        return true, "昵称已更新：" .. nickname
+    end
+    return true, "昵称已保存：" .. nickname .. "（离线，未同步云端）"
+end
+
+-- 首次进入时从云端拉取昵称（换设备/清缓存后恢复），本地已有则不覆盖。
+function Service.PullCloud()
+    if not CloudReady() then return end
+    local token = generation_
+    local called = pcall(function()
+        clientCloud:Get(CLOUD_KEY, {
+            ok = function(values)
+                if token ~= generation_ then return end
+                local remote = values and values[CLOUD_KEY]
+                if type(remote) ~= "string" then return end
+                local nickname = Service.Validate(remote)
+                if not nickname or nickname == nickname_ then return end
+                -- 本地未设置时才采用云端昵称；已有本地昵称以本地为准。
+                if not Service.HasNickname() then
+                    nickname_ = nickname
+                    WriteSave(nickname)
+                    print("[昵称] 已从云端恢复昵称：" .. nickname)
+                end
+            end,
+            error = function() end,
+            timeout = function() end,
+        })
+    end)
+    if not called then return end
+end
+
+function Service.Update()
+    -- 同步失败重试：仅在脏且未在写时补传一次。
+    if not running_ or writing_ or not dirty_ then return end
+    if not nickname_ or not CloudReady() then return end
+    PushCloud(nickname_)
+end
+
+return Service
