@@ -198,7 +198,22 @@ function Start()
     NicknameService.Start()
     ResourcePreloader.Start(CONFIG.Title, {
         DeploymentConfig.Maps, { CONFIG.ChestImage }, DamSafeUI.Images, ActionMapUI.Images, LoadoutUI.Images, Inventory.Items, SafeCaseConfig.Images,
-    }, function() CreateUI() end)
+    }, function()
+        CreateUI()
+        -- 临时截图钩子：SHOT_PAGE=trade_batch 时打开批量出售并勾选“机密文件”，验收后移除。
+        if os.getenv and os.getenv("SHOT_PAGE") == "trade_batch" then
+            -- 用内存快照补两件物资，不写存档，避免污染玩家进度。
+            local snapshot = Inventory:GetSnapshot()
+            snapshot.counts.documents = (snapshot.counts.documents or 0) + 1
+            snapshot.counts.gold = (snapshot.counts.gold or 0) + 1
+            Inventory:Restore(snapshot)
+            TradeUI.Show("sell")
+            TradeUI.ToggleSellBatch()
+            TradeUI.ToggleCheck("documents")
+            UI.Layout()
+            print("[截图] 批量出售页面已打开")
+        end
+    end)
     SubscribeToEvent("Update", "HandleUpdate")
     SubscribeToEvent("KeyDown", "HandleKeyDown")
     print("[保险箱] 界面启动：原保险箱滚轮破解，坝顶联锁行动柜墙同步解锁；F 交互、空格开锁、Esc 退出")
