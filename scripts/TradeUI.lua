@@ -125,6 +125,8 @@ local function ToggleCheck(id)
     TradeUI.Refresh()
 end
 
+TradeUI.ToggleCheck = ToggleCheck
+
 local function ClearChecked()
     checked_ = {}
 end
