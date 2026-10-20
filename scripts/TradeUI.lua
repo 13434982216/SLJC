@@ -414,7 +414,11 @@ local function WarehouseCard(item, quantity, rotated)
         end,
         onPointerEnter = function(_, widget)
             if pending_ then return end
-            widget:SetStyle({ borderColor = sellBatch_ and BatchHoverBorder(item) or C.green })
+            if sellBatch_ then
+                widget:SetStyle({ borderColor = checked_[item.id] and C.green or BatchHoverBorder(item) })
+            else
+                widget:SetStyle({ borderColor = C.green })
+            end
         end,
         onPointerLeave = function(_, widget)
             if sellBatch_ then
