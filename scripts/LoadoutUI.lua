@@ -405,8 +405,8 @@ local function EquipmentSection(category, name)
     local tile = UI.Panel { id = "loadoutSlot_" .. category, width = tileSize, height = tileSize,
         backgroundColor = { 16, 26, 33, 160 }, borderWidth = 1, borderColor = C.border,
         children = current and { TradeUI.ItemArt(current, "100%", true) } or {
-            UI.Panel { width = "100%", height = "100%", backgroundImage = LoadoutUI.Images[category],
-                backgroundFit = "contain", pointerEvents = "none" },
+            -- 未装备时留空槽，不显示任何装备外观，避免误以为已经穿上。
+            Text(nil, "空", 12, C.dim, { width = "100%", height = "100%", textAlign = "center", verticalAlign = "middle" }),
         } }
     if current then MakeDraggable(tile, current.id, category)
     else tile.props.onClick = function()
