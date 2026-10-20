@@ -46,6 +46,8 @@ local rows_ = {}
 local onBack_ = function() end
 local loading_ = false
 local loaded_ = false
+local pendingReload_ = false
+local selfIndex_ = nil
 local layoutKey_ = ""
 local scroll_ = nil
 
@@ -71,9 +73,12 @@ end
 -- 渲染
 -- ============================================================================
 
+local Load
+
 local function ApplyResult(result)
     loaded_ = true
     loading_ = false
+    selfIndex_ = nil
     if total_ then total_:SetText(tostring(result.total or 0)) end
     -- 余额以本地权威值展示，未同步时也不会落后于实际账户。
     if myBalance_ then myBalance_:SetText(Money.FormatMoney(Inventory:GetBalance())) end
@@ -99,6 +104,7 @@ local function ApplyResult(result)
         local entry = result.entries[index]
         if entry then
             row.wrap:SetVisible(true)
+            if entry.isMe then selfIndex_ = index end
             local color = MEDALS[index] or (entry.isMe and C.accent or C.dim)
             row.rank:SetText(tostring(index))
             row.rank:SetFontColor(color)
@@ -114,10 +120,15 @@ local function ApplyResult(result)
             row.wrap:SetVisible(false)
         end
     end
+    -- 渲染期间又请求了刷新（例如刚改完昵称），补发一次，避免被 loading 状态吞掉。
+    if pendingReload_ then
+        pendingReload_ = false
+        Load()
+    end
 end
 
-local function Load()
-    if loading_ then return end
+function Load()
+    if loading_ then pendingReload_ = true; return end
     loading_ = true
     if feedback_ then
         feedback_:SetText("正在读取榜单…")
@@ -131,6 +142,10 @@ local function Load()
         end
         if not loaded_ then
             for _, row in ipairs(rows_) do row.row:SetVisible(false) end
+        end
+        if pendingReload_ then
+            pendingReload_ = false
+            Load()
         end
     end)
 end
@@ -236,7 +251,7 @@ end
 
 function Page.Build(onBack)
     onBack_ = onBack
-    rows_, loading_, loaded_, layoutKey_ = {}, false, false, ""
+    rows_, loading_, loaded_, pendingReload_, selfIndex_, layoutKey_ = {}, false, false, false, nil, ""
 
     feedback_ = Text("leaderboardFeedback", "", 10, C.dim,
         { width = "100%", whiteSpace = "normal", maxLines = 2, height = 26, flexShrink = 0 })
@@ -273,7 +288,12 @@ function Page.Build(onBack)
                 NicknameUI.Open(false, function(ok, message)
                     if ok then
                         UI.Toast.Show(message or "昵称已更新", { variant = "success" })
-                        -- 昵称变化后刷新榜单，让自己那一行立即显示新昵称。
+                        -- 先就地更新自己那行，不等云端往返；再刷新榜单同步其他玩家。
+                        local nickname = NicknameService.Get()
+                        local row = selfIndex_ and rows_[selfIndex_]
+                        if nickname and nickname ~= "" and row then
+                            row.name:SetText(nickname .. "  (我)")
+                        end
                         loaded_ = false
                         Load()
                     end

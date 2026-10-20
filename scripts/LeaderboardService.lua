@@ -1,6 +1,7 @@
 -- 财富榜事务层：把本地信用点余额同步到云变量，并提供榜单读取。
 -- 与界面解耦：页面只负责渲染；回调可能来自上一次请求，用 generation 丢弃过期结果。
 local Inventory = require("TradeInventory")
+local NicknameService = require("NicknameService")
 
 local Service = {}
 
@@ -129,6 +130,10 @@ function Service.Fetch(onSuccess, onError)
             nickMap = nickMap or {}
             if token ~= generation_ then return end
             local entries = {}
+            -- 本机昵称是即时生效的权威值：云写入是异步的，榜单读取可能先于写入完成，
+            -- 直接用本地昵称覆盖自己的行，避免改完昵称仍显示旧名字。
+            local selfNickname = NicknameService.Get()
+            local customHits = 0
             for _, item in ipairs(list or {}) do
                 local balance = 0
                 if type(item.iscore) == "table" then balance = item.iscore[RANK_KEY] or 0 end
@@ -137,13 +142,22 @@ function Service.Fetch(onSuccess, onError)
                 if type(item.score) == "table" and type(item.score[NICK_KEY]) == "string" then
                     custom = item.score[NICK_KEY]
                 end
+                if custom then customHits = customHits + 1 end
+                local isMe = item.userId == myId
+                local nickname
+                if isMe and selfNickname and selfNickname ~= "" then
+                    nickname = selfNickname
+                else
+                    nickname = custom or nickMap[tostring(item.userId)] or ("玩家" .. tostring(item.userId))
+                end
                 entries[#entries + 1] = {
                     userId = item.userId,
                     balance = balance,
-                    nickname = custom or nickMap[tostring(item.userId)] or ("玩家" .. tostring(item.userId)),
-                    isMe = item.userId == myId,
+                    nickname = nickname,
+                    isMe = isMe,
                 }
             end
+            print(string.format("[财富榜] 读取 %d 条，自定义昵称命中 %d 条", #entries, customHits))
             onSuccess({ entries = entries, myRank = myRank, myBalance = myScore or 0,
                 total = total or #entries })
         end
