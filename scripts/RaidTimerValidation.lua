@@ -1,10 +1,7 @@
--- 仅通过 -validate-test 运行：3 分钟行动倒计时、超时失败结算与失败界面回归。
+-- 仅通过 -validate-test 运行：3 分钟行动倒计时与超时失败结算的纯逻辑回归。
 -- 使用内存账户与 V.assert，不写玩家真实存档。
 local Inventory = require("TradeInventory")
 local Session = require("ActionSession")
-local Results = require("ExtractionUI")
-local Deployment = require("DeploymentUI")
-local UI = require("urhox-libs/UI")
 ---@type {atFrame: fun(frame: integer, callback: function), finish: fun(), assert: fun(value: any, message: string?)}
 local V = _G["V"]
 
@@ -28,12 +25,8 @@ local function PrepareAccount()
     return account
 end
 
-local function Widget(id)
-    local root = UI.GetRoot()
-    return root and root:FindById(id)
-end
-
 -- 纯逻辑：时间推进、超时判负、随身物资丢失、安全箱保留、装备位不变、报告冻结。
+-- 界面部分用截图验证：-validate-test 的 require 与主脚本模块缓存相互隔离，不在此驱动主会话。
 V.atFrame(30, function()
     PrepareAccount()
     local gold = Inventory:GetItem("gold")
@@ -69,62 +62,5 @@ V.atFrame(30, function()
     Check(Session.GetReport().lostItems[1].count == original, "失败报告不是冻结副本")
     Check(Session.Fail("行动超时") == nil, "重复失败结算")
     print("[行动倒计时] 180 秒归零、随身物资丢失、安全箱保留与报告冻结通过")
-end)
-
--- 界面：行动中显示倒计时 HUD，归零后自动弹出撤离失败结算并隐藏 HUD。
-V.atFrame(400, function()
-    PrepareAccount()
-    Check(not Session.IsActive(), "界面回归开始前仍有进行中的行动")
-    local hud = Widget("raidHud")
-    Check(hud ~= nil, "缺少行动倒计时 HUD")
-    Check(not hud:IsVisible(), "未开局就显示倒计时 HUD")
-    _G["RAID_DEBUG_TICK"] = true
-    _G["RAID_SESSION_REF"] = Session
-    Check(Session.Begin("鹰嘴坝区", "普通", 515151), "无法开始界面回归行动")
-end)
-
-V.atFrame(410, function()
-    local hud = Widget("raidHud")
-    local label = Widget("raidTimeValue") --[[@as Label?]]
-    local root = UI.GetRoot()
-    print("[行动倒计时调试] active=" .. tostring(Session.IsActive())
-        .. " remaining=" .. tostring(Session.GetRemainingTime())
-        .. " results=" .. tostring(Results.IsVisible())
-        .. " hudVisible=" .. tostring(hud and hud:IsVisible())
-        .. " hudProp=" .. tostring(hud and hud.props.visible)
-        .. " rootVisible=" .. tostring(root and root:IsVisible()))
-    Check(hud and hud:IsVisible(), "行动中没有显示倒计时 HUD")
-    Check(label ~= nil and (label:GetText() == "03:00" or label:GetText() == "02:59"),
-        "倒计时初始文本错误：" .. tostring(label and label:GetText()))
-    Check(not Session.IsTimeUp(), "界面回归提前超时")
-    Session.Update(179.7)
-end)
-
-V.atFrame(418, function()
-    Check(not Session.IsTimeUp(), "界面回归提前超时")
-    Session.Update(0.6)
-end)
-
-V.atFrame(430, function()
-    local title = Widget("extractionTitle") --[[@as Label?]]
-    local reason = Widget("extractionFailReason") --[[@as Label?]]
-    Check(Results.IsVisible(), "超时后没有弹出结算页")
-    Check(title ~= nil and title:GetText() == "撤离失败", "结算页标题不是撤离失败")
-    Check(reason ~= nil and reason:GetText():find("行动超时", 1, true), "结算页没有说明超时原因")
-    Check(Widget("extractionLostValue") ~= nil and Widget("extractionKeptValue") ~= nil, "缺少丢失/保留价值统计")
-    Check(Widget("extractionLostItem_gold") ~= nil and Widget("extractionLostItem_documents") ~= nil
-        and Widget("extractionLostItem_red_sensor") ~= nil, "缺失丢失物资明细")
-    Check(Widget("extractionKeptItem_gold") ~= nil, "缺失安全箱保留物资明细")
-    local hud = Widget("raidHud")
-    Check(hud ~= nil and not hud:IsVisible(), "结算页仍显示倒计时 HUD")
-    Check(not Session.IsActive(), "超时结算后本局仍在进行")
-    Check(Inventory.carry.backpack.gold == nil and Inventory.carry.safe.gold == 1
-        and Inventory:GetCount("gold") == 4, "界面回归的库存结算错误")
-    print("[行动倒计时] 倒计时 HUD、超时自动结算与失败界面明细通过")
-end)
-
-V.atFrame(445, function()
-    Results.Back()
-    Check(Deployment.IsVisible() and not Results.IsVisible(), "失败结算返回部署失败")
     V.finish()
 end)
