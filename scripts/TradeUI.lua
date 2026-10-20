@@ -101,6 +101,31 @@ local checked_ = {}
 -- 批量出售模式：为真时物品卡片显示勾选框，可多选后一次性出售。
 local sellBatch_ = false
 
+-- 批量勾选选中态：亮绿描边 + 柔光 + 轻染色；未选中只保留品质色描边。
+local CHECK_TINT = { 72, 225, 172, 30 }
+local CHECK_GLOW = { { x = 0, y = 0, blur = 10, spread = 1, color = { 72, 225, 172, 110 } } }
+
+-- 矢量勾选框：字体缺少 ☐/☑ 字形时会显示成方框乱码，改用控件库绘制。
+local function BatchCheckbox(id, checked, size, top, right)
+    return UI.Checkbox {
+        id = id, checked = checked == true, size = size,
+        position = "absolute", top = top or 4, right = right or 4, width = size, height = size,
+        pointerEvents = "none", borderWidth = 1.5,
+        borderRadius = math.max(2, math.floor(size * 0.22)),
+        checkedBgColor = C.green, checkedBorderColor = C.green, checkmarkColor = { 6, 26, 21, 255 },
+        uncheckedBgColor = { 7, 15, 17, 215 }, uncheckedBorderColor = { 108, 134, 132, 255 },
+        uncheckedHoverBgColor = { 7, 15, 17, 215 }, uncheckedHoverBorderColor = { 108, 134, 132, 255 },
+        checkedHoverBgColor = C.green, checkedHoverBorderColor = C.green,
+    }
+end
+
+-- 未选中时悬停只提亮品质色，避免和选中态的亮绿混淆。
+local function BatchHoverBorder(item)
+    local color = item.category == "material" and item.color or C.border
+    return { math.min(255, math.floor(color[1] * 1.5)), math.min(255, math.floor(color[2] * 1.5)),
+        math.min(255, math.floor(color[3] * 1.5)), 255 }
+end
+
 local function CheckedIds()
     local ids = {}
     if not sellBatch_ then return ids end
@@ -374,20 +399,29 @@ end
 
 local function WarehouseCard(item, quantity, rotated)
     local color = item.color
+    local isChecked = sellBatch_ and checked_[item.id] == true
     local card = UI.Panel {
         id = "tradeItem_" .. item.id, position = "absolute", width = 120, height = 120,
-        borderWidth = 1, borderColor = color, zIndex = 2, overflow = "hidden",
+        borderWidth = isChecked and 2 or 1, borderColor = isChecked and C.green or color,
+        boxShadow = isChecked and CHECK_GLOW or false,
+        zIndex = 2, overflow = "hidden",
         backgroundGradient = TradeUI.ItemBackground(item),
         onClick = function(_, event)
             if event and not event:IsPrimaryAction() then return end
             if warehouseSuppressClick_ or warehousePointer_ and warehousePointer_.dragging then return end
-            TradeUI.SelectItem(item.id)
+            -- 批量模式整卡点击即勾选/取消，不再依赖角落的小按钮。
+            if sellBatch_ then ToggleCheck(item.id) else TradeUI.SelectItem(item.id) end
         end,
         onPointerEnter = function(_, widget)
-            if not pending_ then widget:SetStyle({ borderColor = C.green }) end
+            if pending_ then return end
+            widget:SetStyle({ borderColor = sellBatch_ and BatchHoverBorder(item) or C.green })
         end,
         onPointerLeave = function(_, widget)
-            widget:SetStyle({ borderColor = selectedId_ == item.id and C.green or color })
+            if sellBatch_ then
+                widget:SetStyle({ borderColor = checked_[item.id] and C.green or color })
+            else
+                widget:SetStyle({ borderColor = selectedId_ == item.id and C.green or color })
+            end
         end,
     }
     card.props.onPointerDown = function(event)
@@ -420,26 +454,21 @@ local function WarehouseCard(item, quantity, rotated)
     card:AddChild(UI.Panel { position = "absolute", left = 0, top = 0, bottom = 0, width = 3,
         backgroundColor = color, pointerEvents = "none" })
     card:AddChild(Text(nil, item.name, 9, C.white, {
-        position = "absolute", top = 3, left = 8, right = 32, height = 14, maxLines = 1,
+        position = "absolute", top = 3, left = 8, right = sellBatch_ and 24 or 8, height = 14, maxLines = 1,
     }))
     card:AddChild(Text("tradeOwned_" .. item.id, "×" .. quantity, 8, C.white, {
         position = "absolute", right = 4, bottom = 3, height = 12, paddingHorizontal = 4,
         backgroundColor = { 7, 15, 17, 230 }, fontWeight = "bold", verticalAlign = "middle",
     }))
-    card:AddChild(Text("tradeWarehouseCheck_" .. item.id, "已选", 8, C.green, {
-        position = "absolute", top = 3, right = 4, height = 14, visible = false,
-        backgroundColor = { 8, 24, 22, 225 }, paddingHorizontal = 3,
-    }))
     card:AddChild(Text(nil, item.rarity, 8, color, {
         position = "absolute", bottom = 3, left = 8, height = 12, verticalAlign = "middle",
     }))
-    -- 物资卡片右上角勾选框，仅在批量出售模式下显示。
+    -- 批量出售：选中时整卡加一层呼吸感绿光与轻染色，右上角矢量勾选框标示状态。
     if sellBatch_ then
-        card:AddChild(Button("tradeCheck_" .. item.id, checked_[item.id] and "☑" or "☐", function()
-            ToggleCheck(item.id)
-        end, { position = "absolute", top = 2, right = 2, width = 26, height = 20, fontSize = 11,
-            textColor = checked_[item.id] and C.green or C.muted,
-            borderColor = checked_[item.id] and C.green or C.border, borderWidth = 1 }))
+        card:AddChild(UI.Panel { id = "tradeCheckTint_" .. item.id, position = "absolute",
+            left = 0, top = 0, right = 0, bottom = 0, backgroundColor = CHECK_TINT,
+            pointerEvents = "none", visible = isChecked })
+        card:AddChild(BatchCheckbox("tradeCheck_" .. item.id, isChecked, 16))
     end
     return card
 end
@@ -496,8 +525,17 @@ local function LayoutWarehouse(cellSize)
     -- [1..12] 固定逻辑列；64 行为持久化上限，不因视口宽度重新装箱。
     -- 真实矩形由 Inventory 校验：擦边不算重叠，旋转交换宽高，预览与提交共享同一落点。
     for _, entry in ipairs(warehouseEntries_) do
+        local cardWidth, cardHeight = entry.columns * cellSize - 4, entry.rows * cellSize - 4
         entry.card:SetStyle({ left = (entry.column - 1) * cellSize + 2, top = (entry.row - 1) * cellSize + 2,
-            width = entry.columns * cellSize - 4, height = entry.rows * cellSize - 4 })
+            width = cardWidth, height = cardHeight })
+        -- 勾选框随卡片尺寸缩放，避免 1×1 小格上盖住物资图标。
+        local badge = entry.card:FindById("tradeCheck_" .. entry.item.id) --[[@as Checkbox?]]
+        if badge then
+            local size = math.max(12, math.min(20, math.floor(math.min(cardWidth, cardHeight) * 0.34)))
+            badge.props.size = size
+            badge:SetStyle({ width = size, height = size, top = 3, right = 3,
+                borderRadius = math.max(2, math.floor(size * 0.22)) })
+        end
     end
     -- 延迟 require：CarryInteraction 引用 TradeUI，不能在本模块顶部加载。
     local interaction = require("CarryInteraction")
@@ -627,23 +665,26 @@ local function RefreshGrid()
     grid_:SetStyle({ width = "100%", minWidth = 0, flexDirection = "row", flexWrap = "wrap", gap = 12,
         overflow = "visible", height = "auto", backgroundColor = { 0, 0, 0, 0 } })
     local count = 0
+    local batchMode = tab_ == "sell" and sellBatch_
     for _, item in ipairs(Inventory.Items) do
         local owned = Inventory:GetCount(item.id)
         local sellable = tab_ == "sell" and Inventory:IsSellable(item.id) and owned > 0
         if item.category == category_ and (sellable or tab_ == "buy" and item.purchasable ~= false) then
             count = count + 1
             local unit = tab_ == "sell" and Inventory:GetSellPrice(item.id) or item.price
-            local checked = tab_ == "sell" and checked_[item.id] == true
+            local checked = batchMode and checked_[item.id] == true
             local card = UI.Panel {
                 id = "tradeItem_" .. item.id, height = compact_ and 216 or 240, minWidth = 0,
                 borderWidth = checked and 2 or 1, borderColor = checked and C.green or C.border,
+                boxShadow = checked and CHECK_GLOW or false,
                 backgroundColor = C.surface, padding = 10, gap = 7, overflow = "hidden",
                 onClick = function(_, event)
                     if event and not event:IsPrimaryAction() then return end
-                    TradeUI.SelectItem(item.id)
+                    -- 批量模式整卡点击即勾选/取消，不再依赖角落的小按钮。
+                    if batchMode then ToggleCheck(item.id) else TradeUI.SelectItem(item.id) end
                 end,
                 children = {
-                    UI.Panel { height = 19, flexDirection = "row", pointerEvents = "none", children = {
+                    UI.Panel { height = 19, paddingRight = batchMode and 24 or 0, flexDirection = "row", pointerEvents = "none", children = {
                         Text(nil, item.rarity, 9, item.color), UI.Spacer(), Text(nil, item.code, 7, C.dim) } },
                     ItemArt(item, compact_ and 94 or 114),
                     Text(nil, item.name, 11, C.white, { width = "100%", maxLines = 1 }),
@@ -654,13 +695,12 @@ local function RefreshGrid()
                     } },
                 },
             }
-            -- 勾选框仅在批量出售模式下显示，支持多选后一键卖出（按持有总量）。
-            if tab_ == "sell" and sellBatch_ then
-                card:AddChild(Button("tradeCheck_" .. item.id, checked and "☑ 已选" or "☐ 勾选", function()
-                    ToggleCheck(item.id)
-                end, { position = "absolute", top = 6, right = 6, width = 62, height = 22, fontSize = 9,
-                    textColor = checked and C.green or C.muted,
-                    borderColor = checked and C.green or C.border }))
+            -- 批量出售：选中时整卡绿光染色，右上角矢量勾选框标示状态。
+            if batchMode then
+                card:AddChild(UI.Panel { id = "tradeCheckTint_" .. item.id, position = "absolute",
+                    left = 0, top = 0, right = 0, bottom = 0, backgroundColor = CHECK_TINT,
+                    pointerEvents = "none", visible = checked })
+                card:AddChild(BatchCheckbox("tradeCheck_" .. item.id, checked, 18, 8, 8))
             end
             cards_[count] = card
             grid_:AddChild(card)
@@ -682,7 +722,7 @@ local function RefreshDetail()
             justifyContent = "center", alignItems = "center", gap = 10, paddingHorizontal = 8,
             pointerEvents = "none", children = {
                 Text("tradeDetailEmptyTitle", "请选择物资", 14, C.muted, { width = "100%", textAlign = "center" }),
-                Text(nil, "点击仓库中的物资查看详情", 10, C.dim, {
+                Text(nil, sellBatch_ and "点击物品卡片即可勾选或取消" or "点击仓库中的物资查看详情", 10, C.dim, {
                     width = "100%", textAlign = "center", whiteSpace = "normal" }),
             } })
         print("[交易UI] 未选中物资，显示详情空状态")
@@ -784,11 +824,22 @@ function TradeUI.Refresh()
     for _, card in ipairs(cards_) do
         local active = card.props.id == "tradeItem_" .. selectedId_
         local cardItem = Inventory:GetItem(card.props.id:sub(11))
-        local border = tab_ == "sell" and cardItem and cardItem.color or C.border
-        card:SetStyle({ borderColor = active and C.green or border, borderWidth = active and 2 or 1 })
-        if tab_ == "sell" and cardItem then
-            local check = card:FindById("tradeWarehouseCheck_" .. cardItem.id)
-            if check then check:SetVisible(active) end
+        if cardItem then
+            if tab_ == "sell" and sellBatch_ then
+                -- 批量模式：勾选态优先于普通详情选中态，亮绿描边 + 柔光 + 轻染色。
+                local on = checked_[cardItem.id] == true
+                local idle = cardItem.category == "material" and cardItem.color or C.border
+                card:SetStyle({ borderColor = on and C.green or idle, borderWidth = on and 2 or 1,
+                    boxShadow = on and CHECK_GLOW or false })
+                local badge = card:FindById("tradeCheck_" .. cardItem.id) --[[@as Checkbox?]]
+                if badge then badge.props.checked = on end
+                local tint = card:FindById("tradeCheckTint_" .. cardItem.id)
+                if tint then tint:SetVisible(on) end
+            else
+                local border = tab_ == "sell" and cardItem.color or C.border
+                card:SetStyle({ borderColor = active and C.green or border, borderWidth = active and 2 or 1,
+                    boxShadow = false })
+            end
         end
     end
     for _, key in ipairs({ "buy", "sell" }) do
@@ -945,9 +996,10 @@ function TradeUI.ToggleSellBatch()
         checked_ = {}
         ResetWarehousePointer(true)
         RefreshGrid()
+        RefreshDetail()
         TradeUI.Refresh()
         TradeUI.UpdateLayout(true)
-        SetText("tradeStatus", "批量出售：勾选要出售的物品，再点「确认出售」", C.gold)
+        SetText("tradeStatus", "批量出售：点击物品卡片勾选，再点「确认出售」", C.gold)
         return
     end
     TradeUI.RequestSellChecked()
@@ -960,6 +1012,7 @@ function TradeUI.ExitSellBatch()
     checked_ = {}
     ResetWarehousePointer(true)
     RefreshGrid()
+    RefreshDetail()
     TradeUI.Refresh()
     TradeUI.UpdateLayout(true)
     return true
