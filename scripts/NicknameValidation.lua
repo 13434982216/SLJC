@@ -111,6 +111,9 @@ V.atFrame(300, function()
     Check(NicknameUI.IsVisible() and NicknameUI.IsForced(), "强制弹窗未打开")
     Check(UI.GetTopOverlay() ~= nil, "强制弹窗未注册为遮罩")
     print("[昵称验证] Open 后栈大小=" .. #UI.GetOverlayStack())
+    for i, w in ipairs(UI.GetOverlayStack()) do
+        print("[昵称验证] Open 栈[" .. i .. "]=" .. tostring(w.id or w._className or w))
+    end
     local ok = NicknameUI.SubmitValue("回归昵称")
     print("[昵称验证] Submit 后栈大小=" .. #UI.GetOverlayStack())
     Check(ok, "提交合法昵称失败")
