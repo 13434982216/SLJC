@@ -205,7 +205,6 @@ function Start()
 end
 
 function CreateUI()
-    print("[调试] CreateUI 被调用，overlay 栈大小=" .. #UI.GetOverlayStack())
     local chest = UI.Panel {
         id = "chestSlide1",
         position = "absolute", top = "6%", left = "14%",
@@ -344,8 +343,10 @@ function CreateUI()
     -- 换加载页但保留同一个 UI context，复用已预热图片。
     UI.SetRoot(uiRoot_, true)
     -- 未设置昵称的玩家进入游戏前强制设置；已设置则尝试从云端恢复换设备后的昵称。
-    if not NicknameService.HasNickname() then
-        print("[调试] main 强制弹窗 Open，栈大小=" .. #UI.GetOverlayStack())
+    if os.getenv("SHOT_NICK") == "after_submit" then
+        NicknameUI.Open(true, function() end)
+        NicknameUI.SubmitValue("阿布")
+    elseif not NicknameService.HasNickname() then
         NicknameUI.Open(true, function(ok, message)
             if ok then UI.Toast.Show(message or "昵称已设置", { variant = "success" }) end
         end)
