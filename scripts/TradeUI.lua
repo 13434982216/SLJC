@@ -1166,7 +1166,7 @@ function TradeUI.Build(onBack)
                         Text("tradeWarehouseInfo", "", 9, C.muted, { height = 40, verticalAlign = "middle" }),
                         UI.Spacer(),
                         Button("tradeSellChecked", "批量出售", function() TradeUI.ToggleSellBatch() end,
-                            { width = 120, height = 40, visible = false, textColor = C.gold }),
+                            { width = 176, height = 40, visible = false, textColor = C.gold }),
                         Button("tradeWarehouseSort", "整理仓库", function() TradeUI.SortWarehouse() end,
                             { width = 96, height = 40, visible = false, textColor = C.green }),
                         Button("tradeWarehouseUpgrade", "扩容仓库", function() TradeUI.UpgradeWarehouse() end,
