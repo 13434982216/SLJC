@@ -339,6 +339,8 @@ function CreateUI()
     end))
     -- 换加载页但保留同一个 UI context，复用已预热图片。
     UI.SetRoot(uiRoot_, true)
+    -- TEMP-SHOT-HOOK
+    if os.getenv("SHOT_PAGE") == "loadout" then LoadoutUI.Show() end
 end
 
 function CreateDecoderOverlay()
