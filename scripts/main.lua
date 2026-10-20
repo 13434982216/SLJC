@@ -201,12 +201,13 @@ function Start()
     }, function()
         CreateUI()
         -- 临时截图钩子：SHOT_PAGE=trade_batch 时打开批量出售并勾选“机密文件”，验收后移除。
-        if os.getenv and os.getenv("SHOT_PAGE") == "trade_batch" then
+        if os and os.getenv and os.getenv("SHOT_PAGE") == "trade_batch" then
             -- 用内存快照补两件物资，不写存档，避免污染玩家进度。
             local snapshot = Inventory:GetSnapshot()
             snapshot.counts.documents = (snapshot.counts.documents or 0) + 1
             snapshot.counts.gold = (snapshot.counts.gold or 0) + 1
             Inventory:Restore(snapshot)
+            NicknameUI.Hide()
             TradeUI.Show("sell")
             TradeUI.ToggleSellBatch()
             TradeUI.ToggleCheck("documents")

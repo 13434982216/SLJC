@@ -770,7 +770,16 @@ function TradeUI.Refresh()
     revision_ = Inventory:GetRevision()
     quantity_ = math.min(quantity_, GetLimit())
     SetText("tradeBalance", Money.FormatMoney(Inventory:GetBalance()))
-    SetText("tradeStatus", Inventory:GetLastTrade(), C.muted)
+    if sellBatch_ then
+        local entries, total = CheckedTotals()
+        local count = 0
+        for _, entry in ipairs(entries) do count = count + entry.quantity end
+        SetText("tradeStatus", #entries == 0 and "批量出售：点击物品卡片勾选，再点「确认出售」"
+            or ("已勾选 " .. #entries .. " 类 / 共 " .. count .. " 件，预计收入 " .. Money.FormatMoney(total) .. " 信用点"),
+            #entries == 0 and C.gold or C.green)
+    else
+        SetText("tradeStatus", Inventory:GetLastTrade(), C.muted)
+    end
     local item = GetSelectedItem()
     local owned = item and Inventory:GetCount(selectedId_) or 0
     local equipped = item and Inventory:GetEquipped(item.category)
