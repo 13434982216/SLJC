@@ -198,37 +198,7 @@ function Start()
     NicknameService.Start()
     ResourcePreloader.Start(CONFIG.Title, {
         DeploymentConfig.Maps, { CONFIG.ChestImage }, DamSafeUI.Images, ActionMapUI.Images, LoadoutUI.Images, Inventory.Items, SafeCaseConfig.Images,
-    }, function()
-        CreateUI()
-        -- 临时截图钩子：SHOT_PAGE=trade_batch / trade_batch_rig 时打开批量出售，验收后移除。
-        local shotPage = os and os.getenv and os.getenv("SHOT_PAGE")
-        if shotPage == "trade_batch" then
-            -- 用内存快照补物资，不写存档，避免污染玩家进度。
-            local snapshot = Inventory:GetSnapshot()
-            snapshot.counts.documents = (snapshot.counts.documents or 0) + 1
-            snapshot.counts.gold = (snapshot.counts.gold or 0) + 1
-            for _, id in ipairs({ "blue_relay", "green_mouse", "purple_ssd" }) do
-                snapshot.counts[id] = (snapshot.counts[id] or 0) + 1
-            end
-            Inventory:Restore(snapshot)
-            NicknameUI.Hide()
-            TradeUI.Show("sell")
-            TradeUI.ToggleSellBatch()
-            TradeUI.ToggleCheck("documents")
-            TradeUI.ToggleCheck("blue_relay")
-            TradeUI.ToggleCheck("green_mouse")
-            UI.Layout()
-            print("[截图] 批量出售页面已打开")
-        elseif shotPage == "trade_batch_rig" then
-            NicknameUI.Hide()
-            TradeUI.Show("sell")
-            TradeUI.SelectCategory("rig")
-            TradeUI.ToggleSellBatch()
-            TradeUI.ToggleCheck("rig_gir")
-            UI.Layout()
-            print("[截图] 批量出售胸挂页面已打开")
-        end
-    end)
+    }, function() CreateUI() end)
     SubscribeToEvent("Update", "HandleUpdate")
     SubscribeToEvent("KeyDown", "HandleKeyDown")
     print("[保险箱] 界面启动：原保险箱滚轮破解，坝顶联锁行动柜墙同步解锁；F 交互、空格开锁、Esc 退出")
