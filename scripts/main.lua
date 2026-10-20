@@ -400,38 +400,6 @@ function CreateUI()
     else
         NicknameService.PullCloud()
     end
-    -- 临时截图钩子：验收倒计时 HUD 与超时结算，截图后移除。
-    local osLib = rawget(_G, "os")
-    local shotPage = osLib and osLib.getenv and osLib.getenv("RAID_SHOT_PAGE")
-    if shotPage == "raid" or shotPage == "fail" then
-        NicknameUI.Hide()
-        if shotPage == "fail" then
-            local snapshot = Inventory:GetSnapshot()
-            snapshot.counts.rig_gir = math.max(1, snapshot.counts.rig_gir or 0)
-            snapshot.counts.pack_gt5 = math.max(1, snapshot.counts.pack_gt5 or 0)
-            snapshot.counts.safe_basic = math.max(1, snapshot.counts.safe_basic or 0)
-            snapshot.equipped.rig, snapshot.equipped.backpack, snapshot.equipped.safe = "rig_gir", "pack_gt5", "safe_basic"
-            snapshot.counts.gold = (snapshot.counts.gold or 0) + 3
-            snapshot.counts.documents = (snapshot.counts.documents or 0) + 1
-            snapshot.counts.red_sensor = (snapshot.counts.red_sensor or 0) + 1
-            snapshot.carry.backpack.gold = (snapshot.carry.backpack.gold or 0) + 2
-            snapshot.carry.rig.documents = (snapshot.carry.rig.documents or 0) + 1
-            snapshot.carry.pockets.red_sensor = (snapshot.carry.pockets.red_sensor or 0) + 1
-            snapshot.carry.safe.gold = (snapshot.carry.safe.gold or 0) + 1
-            snapshot.carryLayout.rig, snapshot.carryLayout.backpack = {}, {}
-            snapshot.carryLayout.pockets, snapshot.carryLayout.safe = {}, {}
-            Inventory:Restore(snapshot)
-        end
-        ActionSession.Begin("鹰嘴坝区", "普通", 20261020)
-        DeploymentUI.Hide()
-        if shotPage == "raid" then
-            ActionSession.Update(42)
-            ActionMapUI.Show()
-        else
-            ActionSession.Update(181)
-            FailAction()
-        end
-    end
 end
 
 function CreateDecoderOverlay()
