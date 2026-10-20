@@ -63,6 +63,53 @@ V.atFrame(30, function()
     print("[经济验证] 装备回收价、售罄卸下、内容物回库与非法出售拒绝通过")
 end)
 
+V.atFrame(45, function()
+    -- 批量出售：多条目一次性结算，收入为各条回收价之和。
+    local batch = Inventory.New(2000000)
+    Check(batch:Buy("rig_gir", 2) and batch:Buy("pack_map", 2), "批量出售准备装备失败")
+    local snapshot = batch:GetSnapshot()
+    snapshot.counts.gold, snapshot.counts.documents = 3, 2
+    Check(batch:Restore(snapshot), "批量出售准备物资失败")
+    local before = batch:GetBalance()
+    local expected = batch:GetSellPrice("rig_gir") * 2 + batch:GetSellPrice("pack_map") * 2
+        + batch:GetSellPrice("gold") * 3 + batch:GetSellPrice("documents") * 2
+    Check(batch:SellMany({ { id = "rig_gir", quantity = 2 }, { id = "pack_map", quantity = 2 },
+        { id = "gold", quantity = 3 }, { id = "documents", quantity = 2 } }), "批量出售失败")
+    Check(batch:GetBalance() == before + expected, "批量出售收入不等于各条之和")
+    Check(batch:GetCount("rig_gir") == 0 and batch:GetCount("gold") == 0 and batch:GetCount("documents") == 0,
+        "批量出售未清空持有量")
+    Check(not batch:GetEquipped("rig") and not batch:GetEquipped("backpack"), "批量售罄装备后应卸下")
+
+    -- 批量出售：任一条目非法则整体拒绝，账户不变。
+    local guard = Inventory.New(1000000)
+    Check(guard:Buy("rig_gir", 1), "批量原子性准备失败")
+    local guardBefore = guard:GetSnapshot()
+    Check(not guard:SellMany({ { id = "rig_gir", quantity = 1 }, { id = "gold", quantity = 1 } }),
+        "含非法条目的批量出售未拒绝")
+    Check(SnapshotEqual(guardBefore, guard:GetSnapshot()), "被拒绝的批量出售改变了账户")
+    Check(not guard:SellMany({}), "空批量出售未拒绝")
+
+    -- 批量回库：把随身容器里的物资一次性放回仓库。
+    local carry = Inventory.New(2000000)
+    Check(carry:Buy("pack_map", 1), "批量回库准备背包失败")
+    local loaded = carry:GetSnapshot()
+    loaded.counts.gold, loaded.counts.documents = 2, 1
+    Check(carry:Restore(loaded), "批量回库准备物资失败")
+    Check(carry:MoveMaterial("gold", "warehouse", "backpack") and carry:MoveMaterial("documents", "warehouse", "backpack"),
+        "把物资放入背包失败")
+    Check((carry.carry.backpack.gold or 0) == 2 and (carry.carry.backpack.documents or 0) == 1,
+        "背包内容物数量错误")
+    Check(carry:MoveMaterialsToWarehouse("backpack"), "批量回库失败")
+    Check((carry.carry.backpack.gold or 0) == 0 and (carry.carry.backpack.documents or 0) == 0,
+        "批量回库未清空背包")
+    Check(carry:GetWarehouseCount("gold") == 2 and carry:GetWarehouseCount("documents") == 1,
+        "批量回库后仓库持有量错误")
+    Check(not carry:MoveMaterialsToWarehouse("backpack"), "空容器批量回库未拒绝")
+    Check(not carry:MoveMaterialsToWarehouse("unknown"), "未知容器批量回库未拒绝")
+
+    print("[经济验证] 批量出售原子结算与随身物资批量回库通过")
+end)
+
 V.atFrame(50, function()
     -- 仓库扩容：等级 1 起步，花费提升行数，两仓库同步，满级拒绝。
     local vault = Inventory.New(1000000)
