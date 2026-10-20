@@ -99,6 +99,7 @@ end
 ---@param force boolean?
 ---@param onDone fun(ok: boolean, message: string)?
 function Page.Open(force, onDone)
+    print("[调试] NicknameUI.Open 调用，modal_=" .. tostring(modal_ ~= nil) .. " isOpen=" .. tostring(modal_ and modal_:IsOpen()))
     forced_ = force == true
     onDone_ = onDone or function() end
     if not modal_ then
