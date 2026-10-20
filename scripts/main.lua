@@ -206,11 +206,16 @@ function Start()
             local snapshot = Inventory:GetSnapshot()
             snapshot.counts.documents = (snapshot.counts.documents or 0) + 1
             snapshot.counts.gold = (snapshot.counts.gold or 0) + 1
+            for _, id in ipairs({ "blue_relay", "green_mouse", "purple_ssd" }) do
+                snapshot.counts[id] = (snapshot.counts[id] or 0) + 1
+            end
             Inventory:Restore(snapshot)
             NicknameUI.Hide()
             TradeUI.Show("sell")
             TradeUI.ToggleSellBatch()
             TradeUI.ToggleCheck("documents")
+            TradeUI.ToggleCheck("blue_relay")
+            TradeUI.ToggleCheck("green_mouse")
             UI.Layout()
             print("[截图] 批量出售页面已打开")
         end
