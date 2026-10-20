@@ -6,10 +6,6 @@ local Money = require("DeploymentConfig")
 local CarryInteraction = require("CarryInteraction")
 local LoadoutUI = {}
 LoadoutUI.Images = {
-    rig = "image/loadout/rig.png",
-    backpack = "image/loadout/backpack.png",
-    armor = "image/loadout/armor.png",
-    pistol = "image/loadout/pistol.png",
     warehouse = "image/loadout/warehouse-background.png",
 }
 local C = {
@@ -809,8 +805,9 @@ function LoadoutUI.Build(onBack, onContinue, onTrade, onSafeCases)
         equipmentSlots:AddChild(UI.Panel { id = "loadoutEquipment_" .. info[1], width = "100%", height = 94,
             borderWidth = 1, borderColor = C.border, backgroundColor = { 23, 36, 43, 155 },
             onClick = function() Status(info[2] .. "位置暂未开放，当前支持胸挂与背包装配") end,
-            children = { UI.Panel { width = "100%", height = "100%", backgroundImage = LoadoutUI.Images[info[1]],
-                backgroundFit = "contain", pointerEvents = "none" },
+            children = {
+                -- 未开放位置也保持空槽，不展示装备外观。
+                Text(nil, "空", 12, C.dim, { width = "100%", height = "100%", textAlign = "center", verticalAlign = "middle" }),
                 Text(nil, info[2], 8, C.muted, { position = "absolute", left = 5, top = 4 }) } })
     end
     left_ = UI.Panel { id = "loadoutEquipment", width = 130, height = "100%", gap = 10,
