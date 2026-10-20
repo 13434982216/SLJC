@@ -343,10 +343,7 @@ function CreateUI()
     -- 换加载页但保留同一个 UI context，复用已预热图片。
     UI.SetRoot(uiRoot_, true)
     -- 未设置昵称的玩家进入游戏前强制设置；已设置则尝试从云端恢复换设备后的昵称。
-    if os.getenv("SHOT_NICK") == "after_submit" then
-        NicknameUI.Open(true, function() end)
-        NicknameUI.SubmitValue("阿布")
-    elseif not NicknameService.HasNickname() then
+    if not NicknameService.HasNickname() then
         NicknameUI.Open(true, function(ok, message)
             if ok then UI.Toast.Show(message or "昵称已设置", { variant = "success" }) end
         end)
