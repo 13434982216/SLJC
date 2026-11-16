@@ -1,0 +1,371 @@
+-- 财富榜页面：按信用点余额排序，展示全服玩家与自己的排名。
+-- 只做渲染与交互，余额同步与榜单读取交给 LeaderboardService。
+local UI = require("urhox-libs/UI")
+local Inventory = require("TradeInventory")
+local Money = require("DeploymentConfig")
+local Service = require("LeaderboardService")
+local NicknameService = require("NicknameService")
+local NicknameUI = require("NicknameUI")
+
+local Page = {}
+
+local C = {
+    text = { 236, 242, 240, 255 },
+    dim = { 130, 148, 146, 255 },
+    faint = { 88, 104, 102, 255 },
+    line = { 42, 58, 58, 255 },
+    surface = { 20, 28, 30, 255 },
+    surfaceHi = { 28, 40, 42, 255 },
+    accent = { 86, 226, 178, 255 },
+    accentDim = { 46, 120, 96, 255 },
+    gold = { 232, 196, 120, 255 },
+    warn = { 240, 130, 120, 255 },
+}
+
+local MEDALS = {
+    { 232, 196, 120, 255 },
+    { 200, 210, 214, 255 },
+    { 206, 152, 106, 255 },
+}
+
+---@type Panel?
+local root_ = nil
+---@type Panel?
+local list_ = nil
+---@type Label?
+local feedback_ = nil
+---@type Label?
+local myRank_ = nil
+---@type Label?
+local myBalance_ = nil
+---@type Label?
+local total_ = nil
+
+---@type LeaderboardRow[]
+local rows_ = {}
+local onBack_ = function() end
+local loading_ = false
+local loaded_ = false
+local pendingReload_ = false
+local selfIndex_ = nil
+local layoutKey_ = ""
+local scroll_ = nil
+
+---@class LeaderboardRow
+---@field rank Label
+---@field name Label
+---@field money Label
+---@field bar Panel
+---@field row Panel
+---@field wrap Panel
+
+local function Text(id, text, size, color, props)
+    local p = props or {}
+    p.id, p.text, p.fontSize, p.fontColor = id, text, size, color or C.text
+    return UI.Label(p)
+end
+
+function Page.IsVisible()
+    return root_ ~= nil and root_:IsVisible()
+end
+
+-- ============================================================================
+-- 渲染
+-- ============================================================================
+
+local Load
+
+local function ApplyResult(result)
+    loaded_ = true
+    loading_ = false
+    selfIndex_ = nil
+    if total_ then total_:SetText(tostring(result.total or 0)) end
+    -- 余额以本地权威值展示，未同步时也不会落后于实际账户。
+    if myBalance_ then myBalance_:SetText(Money.FormatMoney(Inventory:GetBalance())) end
+    if myRank_ then
+        if result.myRank then
+            myRank_:SetText("#" .. tostring(result.myRank))
+            myRank_:SetFontColor(C.gold)
+        else
+            myRank_:SetText("未上榜")
+            myRank_:SetFontColor(C.faint)
+        end
+    end
+    if feedback_ then
+        feedback_:SetText(#result.entries > 0 and "榜单按信用点余额排序，每局结束自动更新"
+            or "榜单暂无数据，完成一局行动后即可上榜")
+        feedback_:SetFontColor(#result.entries > 0 and C.dim or C.faint)
+    end
+    local maxBalance = 1
+    for _, item in ipairs(result.entries) do
+        if item.balance > maxBalance then maxBalance = item.balance end
+    end
+    for index, row in ipairs(rows_) do
+        local entry = result.entries[index]
+        if entry then
+            row.wrap:SetVisible(true)
+            if entry.isMe then selfIndex_ = index end
+            local color = MEDALS[index] or (entry.isMe and C.accent or C.dim)
+            row.rank:SetText(tostring(index))
+            row.rank:SetFontColor(color)
+            row.name:SetText(entry.nickname .. (entry.isMe and "  (我)" or ""))
+            row.name:SetFontColor(entry.isMe and C.accent or C.text)
+            row.money:SetText(Money.FormatMoney(entry.balance))
+            row.money:SetFontColor(index <= 3 and C.gold or C.text)
+            row.bar:SetStyle({ width = string.format("%.0f%%", math.max(3, entry.balance / maxBalance * 100)),
+                backgroundColor = entry.isMe and C.accent or (MEDALS[index] or C.accentDim) })
+            row.row:SetStyle({ borderColor = entry.isMe and C.accent or { 0, 0, 0, 0 },
+                backgroundColor = entry.isMe and C.surfaceHi or C.surface })
+        else
+            row.wrap:SetVisible(false)
+        end
+    end
+    -- 渲染期间又请求了刷新（例如刚改完昵称），补发一次，避免被 loading 状态吞掉。
+    if pendingReload_ then
+        pendingReload_ = false
+        Load()
+    end
+end
+
+function Load()
+    if loading_ then pendingReload_ = true; return end
+    loading_ = true
+    if feedback_ then
+        feedback_:SetText("正在读取榜单…")
+        feedback_:SetFontColor(C.dim)
+    end
+    Service.Fetch(ApplyResult, function(reason)
+        loading_ = false
+        if feedback_ then
+            feedback_:SetText("榜单读取失败：" .. tostring(reason))
+            feedback_:SetFontColor(C.warn)
+        end
+        if not loaded_ then
+            for _, row in ipairs(rows_) do row.row:SetVisible(false) end
+        end
+        if pendingReload_ then
+            pendingReload_ = false
+            Load()
+        end
+    end)
+end
+
+function Page.Refresh()
+    if not root_ then return end
+    if Service.IsAvailable() then
+        -- 未加载过时主动拉一次；已加载则不重复请求。
+        if not loaded_ and not loading_ then Load() end
+        return
+    end
+    -- 离线环境：隐藏空行，只留提示，避免出现一排没有内容的行号。
+    if feedback_ then
+        feedback_:SetText("云变量不可用，无法读取全服榜单")
+        feedback_:SetFontColor(C.warn)
+    end
+    for _, row in ipairs(rows_) do row.wrap:SetVisible(false) end
+end
+
+-- ============================================================================
+-- 布局
+-- ============================================================================
+
+function Page.UpdateLayout(force)
+    if not root_ then return end
+    local w, h = UI.GetViewportSize()
+    local insets = UI.GetSafeAreaInsets()
+    local key = table.concat({ w, h, insets.left, insets.right, insets.top, insets.bottom }, ":")
+    if not force and key == layoutKey_ then return end
+    layoutKey_ = key
+    local compact = h - insets.top - insets.bottom < 640
+    local pad = compact and 12 or 20
+    local area = root_:FindById("leaderboardContent")
+    if area then
+        area:SetStyle({ paddingLeft = insets.left + pad, paddingRight = insets.right + pad,
+            paddingTop = insets.top + pad, paddingBottom = insets.bottom + pad })
+    end
+    for _, row in ipairs(rows_) do row.row:SetHeight(compact and 46 or 54) end
+end
+
+-- ============================================================================
+-- 生命周期
+-- ============================================================================
+
+function Page.Show()
+    if not root_ then return end
+    root_:Show()
+    if myBalance_ then myBalance_:SetText(Money.FormatMoney(Inventory:GetBalance())) end
+    Page.UpdateLayout(true)
+    -- 每次打开都拉一次，避免看到上一次会话的旧排名。
+    loaded_ = false
+    Page.Refresh()
+end
+
+function Page.Hide()
+    if root_ then root_:Hide() end
+end
+
+function Page.Back()
+    Page.Hide()
+    onBack_()
+end
+
+function Page.HandleKey(key)
+    if not Page.IsVisible() then return false end
+    if UI.GetTopOverlay() then return true end
+    if key == KEY_ESCAPE then Page.Back()
+    elseif key == KEY_R then Load() end
+    return true
+end
+
+function Page.Update()
+    if not Page.IsVisible() then return end
+    Page.UpdateLayout(false)
+end
+
+-- ============================================================================
+-- 构建
+-- ============================================================================
+
+---@param index number
+---@return Panel
+local function Row(index)
+    local rank = Text("leaderboardRank" .. index, tostring(index), 14, C.dim,
+        { width = 30, flexShrink = 0, fontWeight = "bold", textAlign = "center" })
+    local name = Text("leaderboardName" .. index, "", 13, C.text,
+        { flexGrow = 1, flexBasis = 0, minWidth = 0, maxLines = 1 })
+    local money = Text("leaderboardMoney" .. index, "", 14, C.text,
+        { flexShrink = 0, fontWeight = "bold", textAlign = "right", minWidth = 96 })
+    local bar = UI.Panel { width = "3%", height = 3, backgroundColor = C.accentDim, borderRadius = 0 }
+    local row = UI.Panel { id = "leaderboardRow" .. index, width = "100%", height = 54, paddingHorizontal = 12,
+        flexShrink = 0, flexDirection = "row", alignItems = "center", gap = 12,
+        backgroundColor = C.surface, borderWidth = 1, borderColor = { 0, 0, 0, 0 }, children = {
+            rank, name, money,
+        } }
+    -- 进度条贴在行底部，直观反映与榜首的差距。
+    local wrap = UI.Panel { id = "leaderboardWrap" .. index, width = "100%", flexShrink = 0,
+        children = { row, bar } }
+    bar:SetStyle({ position = "absolute", left = 0, bottom = 0 })
+    rows_[index] = { row = row, wrap = wrap, rank = rank, name = name, money = money, bar = bar }
+    return wrap
+end
+
+function Page.Build(onBack)
+    onBack_ = onBack
+    rows_, loading_, loaded_, pendingReload_, selfIndex_, layoutKey_ = {}, false, false, false, nil, ""
+
+    feedback_ = Text("leaderboardFeedback", "", 10, C.dim,
+        { width = "100%", whiteSpace = "normal", maxLines = 2, height = 26, flexShrink = 0 })
+
+    myRank_ = Text("leaderboardMyRank", "--", 24, C.gold,
+        { fontWeight = "bold", height = 30, lineHeight = 1.1, verticalAlign = "middle" })
+    myBalance_ = Text("leaderboardMyBalance", "0", 18, C.text,
+        { fontWeight = "bold", height = 24, verticalAlign = "middle" })
+    total_ = Text("leaderboardTotal", "0", 16, C.dim, { fontWeight = "bold" })
+
+    local header = UI.Panel { id = "leaderboardHeader", width = "100%", height = 60, flexShrink = 0,
+        flexDirection = "row", alignItems = "center", gap = 14, children = {
+        UI.Button { id = "leaderboardBack", text = "‹", variant = "secondary",
+            width = 36, height = 36, fontSize = 18, borderRadius = 0, boxShadow = false,
+            borderWidth = 1, borderColor = C.line, backgroundColor = C.surface,
+            hoverBackgroundColor = C.surfaceHi, pressedBackgroundColor = { 14, 20, 21, 255 },
+            textColor = C.dim, flexShrink = 0,
+            onClick = function(_, event)
+                if event and not event:IsPrimaryAction() then return end
+                Page.Back()
+            end },
+        UI.Panel { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2, children = {
+            Text("leaderboardTitle", "财富榜", 22, C.text,
+                { fontWeight = "bold", letterSpacing = 4, height = 36, lineHeight = 1.1, verticalAlign = "middle" }),
+            Text(nil, "CREDIT LEADERBOARD / 全服信用点排行", 8, C.faint, { letterSpacing = 2, height = 14 }),
+        } },
+        UI.Button { id = "leaderboardNickname", text = "修改昵称", variant = "secondary",
+            width = 96, height = 34, fontSize = 10, borderRadius = 0, boxShadow = false,
+            borderWidth = 1, borderColor = C.line, backgroundColor = C.surface,
+            hoverBackgroundColor = C.surfaceHi, pressedBackgroundColor = { 14, 20, 21, 255 },
+            textColor = C.text, flexShrink = 0,
+            onClick = function(_, event)
+                if event and not event:IsPrimaryAction() then return end
+                NicknameUI.Open(false, function(ok, message)
+                    if ok then
+                        UI.Toast.Show(message or "昵称已更新", { variant = "success" })
+                        -- 先就地更新自己那行，不等云端往返；再刷新榜单同步其他玩家。
+                        local nickname = NicknameService.Get()
+                        local row = selfIndex_ and rows_[selfIndex_]
+                        if nickname and nickname ~= "" and row then
+                            row.name:SetText(nickname .. "  (我)")
+                        end
+                        loaded_ = false
+                        Load()
+                    end
+                end)
+            end },
+        UI.Button { id = "leaderboardRefresh", text = "刷新", variant = "secondary",
+            width = 74, height = 34, fontSize = 10, borderRadius = 0, boxShadow = false,
+            borderWidth = 1, borderColor = C.accentDim, backgroundColor = { 18, 30, 28, 255 },
+            hoverBackgroundColor = { 30, 52, 48, 255 }, pressedBackgroundColor = { 14, 24, 22, 255 },
+            textColor = C.accent, flexShrink = 0,
+            onClick = function(_, event)
+                if event and not event:IsPrimaryAction() then return end
+                Load()
+            end },
+    } }
+
+    local summary = UI.Panel { id = "leaderboardSummary", width = "100%", flexShrink = 0,
+        flexDirection = "row", gap = 12, children = {
+        UI.Panel { flexGrow = 1, flexBasis = 0, padding = 14, gap = 2, borderWidth = 1, borderColor = C.line,
+            backgroundColor = C.surface, children = {
+            Text(nil, "我的排名", 9, C.faint),
+            myRank_,
+        } },
+        UI.Panel { flexGrow = 1, flexBasis = 0, padding = 14, gap = 2, borderWidth = 1, borderColor = C.line,
+            backgroundColor = C.surface, children = {
+            Text(nil, "当前余额", 9, C.faint),
+            myBalance_,
+            Text(nil, "信用点", 8, C.dim),
+        } },
+        UI.Panel { flexGrow = 1, flexBasis = 0, padding = 14, gap = 2, borderWidth = 1, borderColor = C.line,
+            backgroundColor = C.surface, children = {
+            Text(nil, "上榜人数", 9, C.faint),
+            total_,
+        } },
+    } }
+
+    local items = {}
+    for i = 1, 30 do
+        items[i] = Row(i)
+        rows_[i].wrap:Hide()
+    end
+    list_ = UI.Panel { id = "leaderboardList", width = "100%", gap = 6, flexShrink = 0, children = items }
+
+    scroll_ = UI.ScrollView { id = "leaderboardScroll", width = "100%", flexGrow = 1, flexBasis = 0,
+        flexShrink = 1, minHeight = 0, scrollY = true, scrollX = false, bounces = false,
+        showScrollbar = true, children = { UI.Panel { id = "leaderboardScrollContent",
+            width = "100%", minHeight = "100%", paddingRight = 8, gap = 6, flexShrink = 0,
+            children = { list_ } } } }
+
+    root_ = UI.Panel { id = "leaderboardScreen", position = "absolute", left = 0, top = 0, right = 0, bottom = 0,
+        visible = false, zIndex = 115, pointerEvents = "auto", backgroundColor = { 11, 16, 17, 255 },
+        children = {
+            UI.SafeAreaView { id = "leaderboardSafeArea", edges = "none", width = "100%", height = "100%",
+                children = {
+                UI.Panel { id = "leaderboardContent", width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0,
+                    padding = 20, gap = 14, children = {
+                    header,
+                    summary,
+                    UI.Panel { width = "100%", flexDirection = "row", paddingHorizontal = 12, gap = 12,
+                        flexShrink = 0, children = {
+                        Text(nil, "#", 9, C.faint, { width = 30, textAlign = "center" }),
+                        Text(nil, "玩家", 9, C.faint, { flexGrow = 1, flexBasis = 0 }),
+                        Text(nil, "信用点余额", 9, C.faint, { minWidth = 96, textAlign = "right" }),
+                    } },
+                    scroll_,
+                    feedback_,
+                } },
+            } },
+        } }
+
+    print("[财富榜] 页面已创建")
+    return root_
+end
+
+return Page

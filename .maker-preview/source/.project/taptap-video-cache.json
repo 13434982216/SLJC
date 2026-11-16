@@ -1,0 +1,23 @@
+{
+  "version": "1.0",
+  "entries": [
+    {
+      "source": "https://tapcode-sce.spark.xd.com/videos/m_7pgf/1792302535850-rec_f7654d85-5f94-4fa8-a85d-ef9c3a717018.mp4",
+      "source_type": "remote",
+      "video_id": 5982900,
+      "sha256": "a2e12dc3194f5bd6f7b0439343a5e83699ef2069fa0ac24ef531ed5974e84f24",
+      "etag": "\"210C1877F47F1606CDDB67AF851BA5B4\"",
+      "last_modified": "Sun, 18 Oct 2026 05:49:32 GMT",
+      "content_length": 14640063
+    },
+    {
+      "source": "https://tapcode-sce.spark.xd.com/videos/m_7pgf/1792313851449-rec_ce014ec1-9fe8-4ea6-8117-3b30ca4d2e48.mp4",
+      "source_type": "remote",
+      "video_id": 5983748,
+      "sha256": "803e220170c39902cd20f04968f846a64c9007b79963358ab1d4e6b195f4215b",
+      "etag": "\"C3E3AE8EBBC07DEA69592897CD542C92\"",
+      "last_modified": "Sun, 18 Oct 2026 08:57:51 GMT",
+      "content_length": 9649195
+    }
+  ]
+}
