@@ -580,6 +580,96 @@ local function Run()
         end
     end
 
+    -- 被叼走的大件留下的 ✕ 标记不得让下一件奖品落进它的格子，标记本身也必须按时清掉。
+    -- 回归：标记曾靠一个全局定时器清理，连续被叼走时后一批会覆盖前一批，先前的 ✕ 永久
+    -- 残留；且标记被当作空格参与落位，奖品会被排进标记下面，点击/拖拽都取不出来。
+    do
+        local function CardList()
+            UI.Layout()
+            local grid = Widget("wishPoolGrid")
+            local g = grid:GetAbsoluteLayoutForHitTest()
+            local unit = g.w / 4
+            local list = {}
+            for _, child in ipairs(grid:GetRenderChildren()) do
+                local id = child.props and child.props.id
+                if id and id:find("^wishPoolItem") then
+                    local r = child:GetAbsoluteLayoutForHitTest()
+                    local mark = false
+                    for _, grandchild in ipairs(child:GetChildren()) do
+                        if grandchild.GetText and grandchild:GetText() == "被叼走" then mark = true end
+                    end
+                    list[#list + 1] = {
+                        id = id, mark = mark, z = child.props.zIndex or 0,
+                        column = math.floor((r.x - g.x) / unit + 0.5) + 1,
+                        row = math.floor((r.y - g.y) / unit + 0.5) + 1,
+                        width = math.floor((r.w + 1) / unit + 0.5),
+                        height = math.floor((r.h + 1) / unit + 0.5),
+                    }
+                end
+            end
+            return list
+        end
+        local function Overlap(a, b)
+            return a.column < b.column + b.width and b.column < a.column + a.width
+                and a.row < b.row + b.height and b.row < a.row + a.height
+        end
+        -- 大件被叼走后立刻再投一件，奖品不得与仍显示的 ✕ 标记重叠。
+        assert(Inventory:Restore(BaseSnapshot()))
+        Service.ClearPending()
+        ForceOutcome("steal")
+        Page.Offer("red_radar", 1, 1)  -- 3×3
+        for _ = 1, math.ceil(Config.RollSeconds / 0.1) + 2 do Page.Update(0.1) end
+        ForceOutcome("higher")
+        Page.Offer("gold_ssd", 1, 1)
+        for _ = 1, math.ceil(Config.RollSeconds / 0.1) + 2 do Page.Update(0.1) end
+        local marks, prizes = 0, 0
+        for _, card in ipairs(CardList()) do
+            if card.mark then marks = marks + 1 else prizes = prizes + 1 end
+        end
+        assert(marks >= 1 and prizes >= 1, "夹具没有形成「✕ 标记 + 奖品」并存：" .. marks .. "/" .. prizes)
+        local list = CardList()
+        for _, prize in ipairs(list) do
+            if not prize.mark then
+                for _, mark in ipairs(list) do
+                    if mark.mark then
+                        assert(not Overlap(prize, mark),
+                            string.format("奖品 %s 落进了 ✕ 标记 %s 里", prize.id, mark.id))
+                    end
+                end
+                assert(prize.z > 1, "奖品卡层级没有高于 ✕ 标记：" .. prize.z)
+            end
+        end
+
+        -- 标记到期后必须全部清掉，奖品留在网格里并能被点中。
+        for _ = 1, math.ceil(Config.StolenDisplaySeconds / 0.1) + 5 do Page.Update(0.1) end
+        local after = CardList()
+        local leftMarks, prize = 0, nil
+        for _, card in ipairs(after) do
+            if card.mark then leftMarks = leftMarks + 1 else prize = card end
+        end
+        assert(leftMarks == 0, "✕ 标记到点后仍有残留：" .. leftMarks)
+        assert(prize, "标记清空后奖品卡不见了")
+        local card = Widget("wishPoolGrid"):FindById(prize.id)
+        local rect = card:GetAbsoluteLayoutForHitTest()
+        local hit = UI.FindWidgetAt(rect.x + rect.w / 2, rect.y + rect.h / 2)
+        assert(hit and hit.props.id == prize.id,
+            "奖品卡被遮挡，点不到：" .. tostring(hit and hit.props.id))
+
+        -- 连续两次被叼走：两个标记各自计时，不能有任何一个永久残留。
+        assert(Inventory:Restore(BaseSnapshot()))
+        Service.ClearPending()
+        ForceOutcome("steal")
+        Page.Offer("red_sensor", 1, 1)
+        for _ = 1, math.ceil(Config.RollSeconds / 0.1) + 2 do Page.Update(0.1) end
+        Page.Offer("red_radar", 1, 1)
+        for _ = 1, math.ceil(Config.RollSeconds / 0.1) + 2 do Page.Update(0.1) end
+        for _ = 1, math.ceil(Config.StolenDisplaySeconds / 0.1) + 5 do Page.Update(0.1) end
+        local lingering = 0
+        for _, card in ipairs(CardList()) do if card.mark then lingering = lingering + 1 end end
+        assert(lingering == 0, "连续被叼走后 ✕ 标记残留：" .. lingering)
+        print("[许愿池验证] 被叼走标记不占用奖品落点、到点清理通过")
+    end
+
     -- 盈亏表：每投一件记一条单次盈亏，本局总盈亏 = 各条之和；每次进入页面开新局。
     do
         local Ledger = require("WishPoolLedger")
