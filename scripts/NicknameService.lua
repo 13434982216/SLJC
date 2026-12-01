@@ -218,6 +218,7 @@ function Service.Submit(text, callback)
     if not nickname then callback(false, message or "昵称无效", "INVALID_TEXT"); return end
     -- 没有审核能力的离线/验证环境退回本地校验，否则玩家将无法设置昵称。
     if type(CheckText) ~= "function" then
+        print("[昵称] 当前环境无 CheckText，跳过文本审核")
         local ok, msg = Service.Set(nickname)
         callback(ok, msg or "", nil)
         return
@@ -228,6 +229,7 @@ function Service.Submit(text, callback)
             local ok, msg = Service.Set(nickname)
             callback(ok, msg or "", nil)
         else
+            print("[昵称] 文本审核未通过：" .. tostring(reason))
             callback(false, ModerationMessage(reason), reason)
         end
     end)
