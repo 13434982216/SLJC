@@ -30,6 +30,10 @@ local close_ = nil
 -- 强制模式下不显示关闭/取消，必须成功设置昵称才能继续。
 local forced_ = false
 local onDone_ = function() end
+-- 审核请求进行中时禁用确认，避免重复提交（每个 VM 同时只允许一个审核请求）。
+local submitting_ = false
+-- 当前环境不支持文本审核时，提交入口保持禁用，重试无效。
+local moderationBlocked_ = false
 
 local function Text(id, text, size, color, props)
     local p = props or {}
@@ -65,13 +69,42 @@ local function SetError(message)
     end
 end
 
--- 校验并提交；成功则关闭弹窗，失败在弹窗内提示，不关闭。
+local function RefreshHint()
+    if not hint_ then return end
+    if moderationBlocked_ then
+        hint_:SetText("当前环境不支持文本审核，暂时无法设置昵称。")
+    elseif forced_ then
+        hint_:SetText("首次进入需要先设置昵称，设置后才能开始游戏。昵称可随时在财富榜修改。")
+    else
+        hint_:SetText("昵称最多 " .. Service.MaxLength() .. " 个字符，保存后同步到全服排行榜。")
+    end
+end
+
+-- 审核进行中或环境不支持审核时禁用确认按钮。
+local function RefreshSubmitButton()
+    if confirm_ then confirm_:SetProp("disabled", submitting_ or moderationBlocked_) end
+end
+
+-- 先经 CheckText 审核再提交；审核期间禁用按钮，成功后关闭弹窗，失败原地提示。
 local function Submit()
+    if submitting_ or moderationBlocked_ then return end
     local value = field_ and field_:GetValue() or ""
-    local ok, message = Service.Set(value)
-    if not ok then SetError(message); return end
-    Page.Hide()
-    onDone_(true, message)
+    SetError(nil)
+    submitting_ = true
+    RefreshSubmitButton()
+    if hint_ then hint_:SetText("正在审核昵称，请稍候…") end
+    Service.Submit(value, function(ok, message, reason)
+        if reason == "UNSUPPORTED_ENVIRONMENT" then moderationBlocked_ = true end
+        submitting_ = false
+        RefreshSubmitButton()
+        if ok then
+            Page.Hide()
+            onDone_(true, message)
+            return
+        end
+        SetError(message)
+        RefreshHint()
+    end)
 end
 
 function Page.IsVisible()
@@ -82,7 +115,7 @@ function Page.IsForced()
     return forced_
 end
 
--- 以文本提交当前弹窗（供脚本化设置与自动化测试；等价于点确认按钮）。
+-- 以文本提交当前弹窗（供脚本化设置与自动化测试；跳过 CheckText 审核，等价于本地直接保存）。
 ---@param text string
 ---@return boolean ok
 ---@return string? message
@@ -101,6 +134,7 @@ end
 function Page.Open(force, onDone)
     forced_ = force == true
     onDone_ = onDone or function() end
+    submitting_ = false
     if not modal_ then
         SetError(nil)
         field_ = UI.TextField {
@@ -138,10 +172,8 @@ function Page.Open(force, onDone)
     local current = Service.Get()
     if current and not forced_ then field_:SetValue(current) else field_:Clear() end
     SetError(nil)
-    if hint_ then
-        hint_:SetText(forced_ and "首次进入需要先设置昵称，设置后才能开始游戏。昵称可随时在财富榜修改。"
-            or "昵称最多 " .. Service.MaxLength() .. " 个字符，保存后同步到全服排行榜。")
-    end
+    RefreshHint()
+    RefreshSubmitButton()
     if close_ then close_:SetVisible(not forced_) end
     modal_:SetTitle(forced_ and "设置昵称" or "修改昵称")
     modal_:Open()

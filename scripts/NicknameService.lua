@@ -181,6 +181,58 @@ function Service.Set(text)
     return true, "昵称已保存：" .. nickname .. "（离线，未同步云端）"
 end
 
+-- ============================================================================
+-- 文本审核：昵称会同步到全服排行榜，提交前必须经 CheckText 做敏感词检测。
+-- CheckText 只在客户端运行时存在，且会挂起协程，因此用 coroutine.start 包裹。
+-- ============================================================================
+
+local function ModerationMessage(reason)
+    if reason == "reject" or reason == "review" then
+        return "昵称包含敏感词，请修改后再试"
+    elseif reason == "BUSY" then
+        return "正在审核上一个昵称，请稍候"
+    elseif reason == "RATE_LIMITED" then
+        return "操作过于频繁，请稍后再试"
+    elseif reason == "EMPTY_TEXT" or reason == "INVALID_TEXT" then
+        return "昵称格式无效，请修改后再试"
+    elseif reason == "TEXT_TOO_LARGE" then
+        return "昵称过长，请缩短后再试"
+    elseif reason == "NOT_LOGGED_IN" or reason == "NO_PROJECT_ID" or reason == "UNAUTHORIZED" then
+        return "登录状态异常，请重新登录后再试"
+    elseif reason == "UNSUPPORTED_ENVIRONMENT" then
+        return "当前环境不支持文本审核，暂时无法设置昵称"
+    elseif reason == "UNAVAILABLE" or reason == "TIMEOUT"
+        or reason == "NETWORK_ERROR" or reason == "INVALID_RESPONSE" then
+        return "审核服务暂时不可用，请稍后重试"
+    end
+    return "昵称审核失败，请稍后重试"
+end
+
+-- 提交昵称：先本地校验，再经 CheckText 审核，通过后落盘并同步云端。
+-- 审核异步返回，结果通过 callback(ok, message, reason) 通知一次；reason 为原始审核码。
+---@param text string
+---@param callback fun(ok: boolean, message: string, reason: string?)
+function Service.Submit(text, callback)
+    callback = callback or function() end
+    local nickname, message = Service.Validate(text)
+    if not nickname then callback(false, message or "昵称无效", "INVALID_TEXT"); return end
+    -- 没有审核能力的离线/验证环境退回本地校验，否则玩家将无法设置昵称。
+    if type(CheckText) ~= "function" then
+        local ok, msg = Service.Set(nickname)
+        callback(ok, msg or "", nil)
+        return
+    end
+    coroutine.start(function()
+        local allowed, reason = CheckText(nickname)
+        if allowed then
+            local ok, msg = Service.Set(nickname)
+            callback(ok, msg or "", nil)
+        else
+            callback(false, ModerationMessage(reason), reason)
+        end
+    end)
+end
+
 -- 首次进入时从云端拉取昵称（换设备/清缓存后恢复），本地已有则不覆盖。
 function Service.PullCloud()
     if not CloudReady() then return end
