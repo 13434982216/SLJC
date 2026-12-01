@@ -2,6 +2,10 @@
 local UI = require("urhox-libs/UI")
 local Money = require("DeploymentConfig")
 local Inventory = require("TradeInventory")
+local ItemTip = require("ItemTip")
+local TreasureVault = require("TreasureVault")
+local Ad = require("SafeCaseAd")
+local GameAudio = require("GameAudio")
 local TradeUI = {}
 local C = {
     bg = { 9, 17, 20, 255 }, surface = { 17, 29, 32, 255 },
@@ -82,6 +86,23 @@ local width_, height_ = -1, -1
 local revision_ = -1
 local compact_ = false
 local onBack_ = function() end
+-- 图鉴入口：由 main 注入，避免交易行与图鉴模块互相 require 造成循环依赖。
+local onCodex_ = function() end
+-- 藏宝阁入口：仓库物资的拖拽落点，点击进入藏宝阁页面。
+local onVault_ = function() end
+---@type TreasureVault
+local vault = Inventory.vault
+---@type Panel?
+local vaultDrop_ = nil
+local vaultZoneHot_ = false
+
+-- 藏宝阁落点：拖拽悬停时高亮；未激活时仍可点击进入激活页。
+local function SetVaultZoneHot(hot)
+    if not vaultDrop_ then return end
+    vaultZoneHot_ = hot == true
+    vaultDrop_:SetStyle({ borderColor = vaultZoneHot_ and C.gold or C.border,
+        backgroundColor = vaultZoneHot_ and { 46, 38, 16, 255 } or { 16, 26, 29, 255 } })
+end
 ---@class TradeTransaction
 ---@field id string
 ---@field quantity number
@@ -100,6 +121,12 @@ end
 local checked_ = {}
 -- 批量出售模式：为真时物品卡片显示勾选框，可多选后一次性出售。
 local sellBatch_ = false
+
+-- 广告解锁：一次只允许一个请求在飞，超时由 Update 驱动收口。
+---@type SafeCaseAdRequest?
+local adRequest_ = nil
+---@type string?
+local adPendingId_ = nil
 
 -- 批量勾选选中态：亮绿描边 + 柔光 + 轻染色；未选中只保留品质色描边。
 local CHECK_TINT = { 72, 225, 172, 30 }
@@ -147,6 +174,17 @@ local function CheckedTotals()
     return entries, total
 end
 
+-- 当前分类下所有可出售且持有的物品，供「全选」使用；已勾选的其他分类不受影响。
+local function SellableIds()
+    local ids = {}
+    for _, item in ipairs(Inventory.Items) do
+        if item.category == category_ and Inventory:IsSellable(item.id) and Inventory:GetCount(item.id) > 0 then
+            ids[#ids + 1] = item.id
+        end
+    end
+    return ids
+end
+
 local function ToggleCheck(id)
     if pending_ or not sellBatch_ then return end
     checked_[id] = not checked_[id] or nil
@@ -154,6 +192,29 @@ local function ToggleCheck(id)
 end
 
 TradeUI.ToggleCheck = ToggleCheck
+
+-- 全选/取消全选：只作用于当前分类下可出售的物品，避免误把别的分类一并勾上。
+function TradeUI.ToggleSelectAll()
+    if pending_ or not sellBatch_ then return end
+    local ids = SellableIds()
+    if #ids == 0 then return end
+    local allChecked = true
+    for _, id in ipairs(ids) do
+        if not checked_[id] then allChecked = false; break end
+    end
+    for _, id in ipairs(ids) do checked_[id] = (not allChecked) or nil end
+    TradeUI.Refresh()
+end
+
+---@return boolean
+local function IsAllChecked()
+    local ids = SellableIds()
+    if #ids == 0 then return false end
+    for _, id in ipairs(ids) do
+        if not checked_[id] then return false end
+    end
+    return true
+end
 
 local function ClearChecked()
     checked_ = {}
@@ -169,6 +230,7 @@ end
 local function ResetWarehousePointer(cancelPress)
     local pointer = warehousePointer_
     warehousePointer_ = nil
+    SetVaultZoneHot(false)
     if pointer then
         pointer.panel.state.isDragging = false
         pointer.panel:SetStyle({ opacity = 1 })
@@ -246,6 +308,17 @@ local function Button(id, text, callback, props)
     return UI.Button(p)
 end
 
+-- 剩余有效期压缩成「23 小时 40 分」这种短文案，避免详情行被撑爆。
+---@param seconds number
+---@return string
+local function FormatRemaining(seconds)
+    local total = math.max(0, math.floor(seconds))
+    if total >= 3600 then
+        return math.floor(total / 3600) .. " 小时 " .. math.floor(total % 3600 / 60) .. " 分"
+    end
+    return math.max(1, math.floor(total / 60)) .. " 分钟"
+end
+
 local function SetText(id, text, color)
     if not root_ then return end
     local label = root_:FindById(id) --[[@as Label?]]
@@ -253,6 +326,17 @@ local function SetText(id, text, color)
         label:SetText(text)
         if color then label:SetFontColor(color) end
     end
+end
+
+local function RefreshVaultStrip()
+    if not vaultDrop_ then return end
+    local visible = IsWarehouseView()
+    vaultDrop_:SetVisible(visible)
+    if not visible then return end
+    local activated = vault:IsActivated()
+    SetText("tradeVaultHint", activated and "拖拽仓库物资到这里即可存入；点击打开藏宝阁"
+        or "未激活 · 点击查看激活方式（1,000 万信用点）", activated and C.dim or C.gold)
+    SetText("tradeVaultCount", activated and ("已收藏 " .. vault:GetTotal() .. " 件") or "")
 end
 
 local function DestroyChildren(widget)
@@ -263,12 +347,25 @@ end
 
 local function GetSelectedItem()
     local item = Inventory:GetItem(selectedId_)
-    if not item or item.category ~= category_ or (tab_ == "buy" and item.purchasable == false)
+    -- 广告解锁装备 purchasable=false，但要能一直显示详情直到解锁。
+    local buyable = item ~= nil and (item.purchasable ~= false or item.adUnlock == true)
+    if not item or item.category ~= category_ or (tab_ == "buy" and not buyable)
         or (tab_ == "sell" and (not Inventory:IsSellable(selectedId_) or Inventory:GetCount(selectedId_) < 1)) then
         selectedId_ = ""
         return nil
     end
     return item
+end
+
+-- 皮肤变体与原版共用容量和分袋，只是外观不同；按原版 ID 找到全部皮肤。
+---@param baseId string
+---@return TradeItem[]
+local function SkinVariantsOf(baseId)
+    local variants = {}
+    for _, entry in ipairs(Inventory.Items) do
+        if entry.baseId == baseId then variants[#variants + 1] = entry end
+    end
+    return variants
 end
 
 -- 品质色贯穿整张物资卡片；暗化同一色相保留图片与文字对比，选中状态只改变边框。
@@ -406,11 +503,13 @@ local function WarehouseCard(item, quantity, rotated)
         boxShadow = isChecked and CHECK_GLOW or false,
         zIndex = 2, overflow = "hidden",
         backgroundGradient = TradeUI.ItemBackground(item),
-        onClick = function(_, event)
+        onClick = function(widget, event)
             if event and not event:IsPrimaryAction() then return end
             if warehouseSuppressClick_ or warehousePointer_ and warehousePointer_.dragging then return end
             -- 批量模式整卡点击即勾选/取消，不再依赖角落的小按钮。
             if sellBatch_ then ToggleCheck(item.id) else TradeUI.SelectItem(item.id) end
+            -- 手游单击即弹详情；右侧常驻面板同时更新，两者内容一致。
+            if not sellBatch_ then ItemTip.ShowNear(item, widget) end
         end,
         onPointerEnter = function(_, widget)
             if pending_ then return end
@@ -555,6 +654,10 @@ local function Contains(widget, x, y)
     return x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h
 end
 
+local function VaultHover(x, y)
+    return vaultDrop_ ~= nil and vaultDrop_:IsVisible() and Contains(vaultDrop_, x, y)
+end
+
 local function WarehouseDrop(pointer, x, y)
     if not grid_ or not list_ or not Contains(list_, x, y) or not Contains(grid_, x, y) then return nil end
     local interaction = require("CarryInteraction")
@@ -569,7 +672,10 @@ local function UpdateWarehouseDrag(pointer)
     local interaction = require("CarryInteraction")
     local preview = grid_:FindById("tradeWarehouseCarryPreview")
     if preview then preview:Hide() end
-    local position, width, height, valid = WarehouseDrop(pointer, x, y)
+    local overVault = VaultHover(x, y)
+    if vaultZoneHot_ ~= overVault then SetVaultZoneHot(overVault) end
+    local position, width, height, valid = nil, nil, nil, false
+    if not overVault then position, width, height, valid = WarehouseDrop(pointer, x, y) end
     if position then
         pointer.previewRotated = position.rotated
         interaction.Preview(grid_, position, width, height, valid, "tradeWarehouse")
@@ -591,7 +697,7 @@ local function UpdateWarehouseDrag(pointer)
     -- 浮影保持真实占格宽高，不使用 CarryInteraction 的 160px 缩略限制；整个子树不可命中。
     warehouseGhost_:SetStyle({ left = x - r.x - ghostWidth * pointer.grabFractionX,
         top = y - r.y - ghostHeight * pointer.grabFractionY, width = ghostWidth, height = ghostHeight,
-        borderColor = position and valid and C.green or C.red })
+        borderColor = overVault and C.gold or (position and valid and C.green or C.red) })
     warehouseGhost_:Show()
 end
 
@@ -619,11 +725,16 @@ local function WarehousePointerUp(event)
     if not pointer.dragging then ResetWarehousePointer(false); return end
     local x, y = event.x / UI.GetScale(), event.y / UI.GetScale()
     UI.Layout()
-    local position, _, _, valid = WarehouseDrop(pointer, x, y)
+    local id = pointer.id
+    local overVault = VaultHover(x, y)
+    local position, _, _, valid = nil, nil, nil, false
+    if not overVault then position, _, _, valid = WarehouseDrop(pointer, x, y) end
     ResetWarehousePointer(true)
     local ok, message = false, "已取消拖拽，物资保留原位"
-    if position and valid then
-        ok, message = Inventory:MoveMaterialWarehouseItem(pointer.id, position.column, position.row, position.rotated)
+    if overVault then
+        ok, message = vault:Deposit(id)
+    elseif position and valid then
+        ok, message = Inventory:MoveMaterialWarehouseItem(id, position.column, position.row, position.rotated)
     elseif position then message = "物资重叠或超出仓库边界，保留原位" end
     if ok then warehouseLayoutDirty_ = true end
     SetText("tradeStatus", message, ok and C.green or C.red)
@@ -658,6 +769,8 @@ end
 local function GetLimit()
     if tab_ == "sell" then return math.max(1, math.min(99, Inventory:GetCount(selectedId_))) end
     local item = Inventory:GetItem(selectedId_)
+    -- 广告解锁装备不走信用点，数量固定 1 件，避免出现买多件的入口。
+    if item and item.adUnlock then return 1 end
     return item and math.max(1, math.min(99, math.floor(Inventory:GetBalance() / item.price))) or 1
 end
 
@@ -676,9 +789,13 @@ local function RefreshGrid()
     for _, item in ipairs(Inventory.Items) do
         local owned = Inventory:GetCount(item.id)
         local sellable = tab_ == "sell" and Inventory:IsSellable(item.id) and owned > 0
-        if item.category == category_ and (sellable or tab_ == "buy" and item.purchasable ~= false) then
+        -- 购买页的皮肤通过详情里的选择器购买，不单独占卡片；出售页已持有的皮肤照常显示。
+        -- 广告解锁的装备（红级背包本体与皮肤）purchasable=false，但要能出现在购买页里解锁。
+        if (not item.skinKey or tab_ == "sell") and item.category == category_
+            and (sellable or tab_ == "buy" and (item.purchasable ~= false or item.adUnlock == true)) then
             count = count + 1
             local unit = tab_ == "sell" and Inventory:GetSellPrice(item.id) or item.price
+            local adLocked = tab_ == "buy" and item.adUnlock == true and owned < 1
             local checked = batchMode and checked_[item.id] == true
             local card = UI.Panel {
                 id = "tradeItem_" .. item.id, height = compact_ and 216 or 240, minWidth = 0,
@@ -697,7 +814,9 @@ local function RefreshGrid()
                     Text(nil, item.name, 11, C.white, { width = "100%", maxLines = 1 }),
                     Text(nil, (tab_ == "sell" or item.category == "material") and "可售数量  " .. owned or "容量  " .. item.slots .. " 格", 9, C.muted),
                     UI.Panel { flexDirection = "row", height = 23, alignItems = "center", pointerEvents = "none", children = {
-                        Text(nil, Money.FormatMoney(unit), 12, C.gold, { fontWeight = "bold" }), UI.Spacer(),
+                        -- 广告解锁装备不标信用点价格，改成获取方式，避免玩家以为要花钱买。
+                        Text(nil, adLocked and "看广告解锁" or Money.FormatMoney(unit), 12, C.gold,
+                            { fontWeight = "bold" }), UI.Spacer(),
                         Text("tradeOwned_" .. item.id, owned > 0 and "持有 " .. owned or "未持有", 8, C.dim),
                     } },
                 },
@@ -724,6 +843,63 @@ local function RefreshDetail()
     detail_:AddChild(UI.Panel { flexDirection = "row", height = 22, children = {
         Text("tradeDetailTitle", "物品详情", 10, C.white), UI.Spacer(), Text(nil, item and item.code or "", 8, C.dim),
     } })
+    -- 皮肤切换占用「数量」那一行：不挤占详情高度，背包大图始终完整可见。
+    -- 红级背包有多套皮肤，容器允许换行，避免横向溢出。
+    local skinRow = root_ and root_:FindById("tradeSkinRow")
+    local quantityRow = root_ and root_:FindById("tradeQuantityRow")
+    ---@type TradeItem[]
+    local variants = {}
+    ---@type TradeItem?
+    local baseItem = nil
+    if item and tab_ == "buy" and (item.category == "backpack" or item.category == "rig") then
+        if item.skinKey then
+            variants = SkinVariantsOf(item.baseId)
+            baseItem = Inventory:GetItem(item.baseId)
+        else
+            baseItem = item
+            variants = SkinVariantsOf(item.id)
+        end
+    end
+    local showSkin = baseItem ~= nil and #variants > 0
+    if quantityRow then quantityRow:SetVisible(not showSkin) end
+    if skinRow then
+        DestroyChildren(skinRow)
+        skinRow:SetVisible(showSkin)
+        if showSkin then
+            skinRow:AddChild(Text(nil, "外观", 9, C.muted, { height = 28, verticalAlign = "middle" }))
+            skinRow:AddChild(UI.Spacer())
+            -- 原版按钮：当前正在看原版时高亮。
+            local onSkin = item.skinKey ~= nil
+            skinRow:AddChild(UI.Button { id = "tradeSkinBase", text = "原版", width = 68, height = 28,
+                fontSize = 9, fontWeight = "bold", borderWidth = onSkin and 1 or 2,
+                borderColor = onSkin and C.border or C.green,
+                backgroundColor = onSkin and { 22, 37, 39, 255 } or { 24, 69, 56, 255 },
+                textColor = onSkin and C.muted or C.green,
+                onClick = function() TradeUI.SelectItem(baseItem.id) end })
+            -- 皮肤按钮统一显示「皮肤」；是否已解锁、看广告解锁都放在下方详情与动作按钮里说明。
+            for _, variant in ipairs(variants) do
+                local selected = item.id == variant.id
+                local unlocked = not variant.adUnlock or Inventory:IsAdUnlocked(variant.id)
+                local label = "皮肤"
+                skinRow:AddChild(UI.Button {
+                    id = "tradeSkin_" .. variant.skinKey, text = label, width = variant.adUnlock and 96 or 84,
+                    height = 28, fontSize = 9, fontWeight = "bold", borderWidth = selected and 2 or 1,
+                    borderColor = selected and C.green or (unlocked and C.border or C.gold),
+                    backgroundColor = selected and { 24, 69, 56, 255 } or { 22, 37, 39, 255 },
+                    textColor = selected and C.green or (unlocked and C.gold or C.gold),
+                    onClick = function()
+                        -- 未解锁的广告皮肤也允许进入详情，这样底部「看广告解锁」按钮
+                        -- 才能明确指向玩家正在看的这一套皮肤。
+                        if variant.adUnlock and not Inventory:IsAdUnlocked(variant.id) then
+                            TradeUI.SelectItem(variant.id)
+                            SetText("tradeStatus", "点击「看广告解锁」完整观看一次广告即可获得 24 小时使用权", C.gold)
+                        else
+                            TradeUI.SelectItem(variant.id)
+                        end
+                    end })
+            end
+        end
+    end
     if not item then
         detail_:AddChild(UI.Panel { id = "tradeDetailEmpty", width = "100%", height = 160,
             justifyContent = "center", alignItems = "center", gap = 10, paddingHorizontal = 8,
@@ -754,9 +930,27 @@ local function RefreshDetail()
         detail_:AddChild(Text(nil, "物资占格  " .. columns .. " × " .. rows .. "   /   重量  " .. item.weight, 10, C.white))
     end
     detail_:AddChild(Text("tradeDetailOwned", "", 10, C.green))
-    local sellPrice = Inventory:GetSellPrice(item.id)
-    local unitPrice = tab_ == "sell" and sellPrice or item.price
-    detail_:AddChild(Text("tradeUnitPrice", (tab_ == "sell" and "回收单价  " or "购买单价  ") .. Money.FormatMoney(unitPrice) .. " 信用点", 10, C.gold))
+    -- 广告解锁装备（红级背包本体与皮肤）不走信用点交易，这里展示解锁状态与获取方式。
+    if item.adUnlock then
+        local unlocked = Inventory:IsAdUnlocked(item.id)
+        local state
+        if unlocked then
+            local remaining = Inventory:GetAdRemaining(item.id)
+            state = remaining
+                and ("已获得 · 剩余 " .. FormatRemaining(remaining) .. "，到期自动卸下")
+                or "已解锁 · 可直接切换使用"
+        elseif item.adSeconds then
+            state = "未解锁 · 完整观看一次广告即可获得 24 小时使用权"
+        else
+            state = "未解锁 · 完整观看一次广告即可获得"
+        end
+        detail_:AddChild(Text("tradeAdState", state,
+            10, unlocked and C.green or C.gold, { width = "100%", whiteSpace = "normal", maxLines = 2 }))
+    else
+        local sellPrice = Inventory:GetSellPrice(item.id)
+        local unitPrice = tab_ == "sell" and sellPrice or item.price
+        detail_:AddChild(Text("tradeUnitPrice", (tab_ == "sell" and "回收单价  " or "购买单价  ") .. Money.FormatMoney(unitPrice) .. " 信用点", 10, C.gold))
+    end
     if tab_ == "sell" and item.category ~= "material" then
         detail_:AddChild(Text("tradeSellNote", "原价 " .. Money.FormatMoney(item.price) .. " · 按 50% 回收"
             .. (Inventory:GetEquipped(item.category) and Inventory:GetEquipped(item.category).id == item.id
@@ -781,7 +975,7 @@ function TradeUI.Refresh()
         local entries, total = CheckedTotals()
         local count = 0
         for _, entry in ipairs(entries) do count = count + entry.quantity end
-        SetText("tradeStatus", #entries == 0 and "批量出售：点击物品卡片勾选，再点「确认出售」"
+        SetText("tradeStatus", #entries == 0 and "批量出售：点「全选」或逐张勾选物品，再点「确认出售」"
             or ("已勾选 " .. #entries .. " 类 / 共 " .. count .. " 件，预计收入 " .. Money.FormatMoney(total) .. " 信用点"),
             #entries == 0 and C.gold or C.green)
     else
@@ -793,6 +987,15 @@ function TradeUI.Refresh()
     local isEquipped = equipped and equipped.id == selectedId_
     local controls = root_:FindById("tradeTransactionControls")
     if controls then controls:SetVisible(item ~= nil) end
+    -- 广告解锁装备固定 1 件且不花钱：数量行与总额行没有意义，避免与「看广告解锁」入口混淆。
+    -- 皮肤切换栏占用数量行位置，这里必须与 RefreshDetail 的显隐保持一致。
+    local adOnly = item ~= nil and item.adUnlock == true and Inventory:GetCount(item.id) < 1
+    local skinRow = root_:FindById("tradeSkinRow")
+    local showSkin = skinRow ~= nil and skinRow:IsVisible()
+    local quantityRow = root_:FindById("tradeQuantityRow")
+    local totalRow = root_:FindById("tradeTotalRow")
+    if quantityRow then quantityRow:SetVisible(not adOnly and not showSkin) end
+    if totalRow then totalRow:SetVisible(not adOnly) end
     if not item and not root_:FindById("tradeDetailEmpty") then RefreshDetail() end
     SetText("tradeDetailOwned", (tab_ == "sell" and "可售数量  " or "仓库持有  ") .. owned .. (isEquipped and "   /   当前装备" or ""))
     SetText("tradeQuantity", tostring(quantity_))
@@ -803,7 +1006,8 @@ function TradeUI.Refresh()
     SetText("tradeListNote", tab_ ~= "sell" and "购买后入库，首件自动装备"
         or category_ == "material" and "" or "装备按原价 50% 回收")
     local listHeader = root_:FindById("tradeListHeader")
-    if listHeader then listHeader:SetVisible(tab_ == "buy") end
+    -- 出售页平时隐藏标题行以让网格占满高度；批量模式需要露出「全选」入口。
+    if listHeader then listHeader:SetVisible(tab_ == "buy" or (tab_ == "sell" and sellBatch_)) end
     local sort = root_:FindById("tradeWarehouseSort") --[[@as Button?]]
     if sort then sort:SetVisible(IsWarehouseView()); sort:SetDisabled(pending_ ~= nil) end
     local sellChecked = root_:FindById("tradeSellChecked") --[[@as Button?]]
@@ -822,6 +1026,14 @@ function TradeUI.Refresh()
                 or ("确认出售 (" .. count .. ")  " .. Money.FormatMoney(total)))
         end
     end
+    -- 全选只在批量模式出现：已全选时按钮变成「取消全选」，当前分类无货则禁用。
+    local selectAll = root_:FindById("tradeSelectAll") --[[@as Button?]]
+    if selectAll then
+        local visible = tab_ == "sell" and sellBatch_
+        selectAll:SetVisible(visible)
+        selectAll:SetDisabled(pending_ ~= nil or (visible and #SellableIds() == 0))
+        selectAll:SetText(IsAllChecked() and "取消全选" or "全选")
+    end
     local upgrade = root_:FindById("tradeWarehouseUpgrade") --[[@as Button?]]
     if upgrade then
         upgrade:SetVisible(tab_ == "sell")
@@ -837,9 +1049,15 @@ function TradeUI.Refresh()
         warehouseInfo:SetVisible(tab_ == "sell")
         warehouseInfo:SetText("仓库容量  " .. rows .. " 行   /   等级 " .. level .. " / " .. maxLevel)
     end
+    RefreshVaultStrip()
     for _, card in ipairs(cards_) do
+        -- 选中皮肤变体时，原版卡片仍保持高亮，因为皮肤是从该卡片详情里选出来的。
         local active = card.props.id == "tradeItem_" .. selectedId_
         local cardItem = Inventory:GetItem(card.props.id:sub(11))
+        if cardItem and selectedId_ ~= "" then
+            local current = Inventory:GetItem(selectedId_)
+            if current and current.baseId == cardItem.id then active = true end
+        end
         if cardItem then
             if tab_ == "sell" and sellBatch_ then
                 -- 批量模式：勾选态优先于普通详情选中态，亮绿描边 + 柔光 + 轻染色。
@@ -883,17 +1101,41 @@ function TradeUI.Refresh()
     if minus_ then minus_:SetDisabled(quantity_ <= 1) end
     if plus_ then plus_:SetDisabled(quantity_ >= GetLimit()) end
     if action_ then
-        local canTrade = item ~= nil and (tab_ == "sell" and owned >= quantity_
-            or tab_ == "buy" and item.purchasable ~= false and Inventory:GetBalance() >= item.price * quantity_)
-        action_:SetText(not item and "请选择物品" or not canTrade and (tab_ == "sell" and "暂无可售物品" or "信用点不足")
-            or tab_ == "sell" and (item.category == "material" and "出售物资  →" or "出售装备  →") or "购买装备  →")
-        action_:SetDisabled(not canTrade)
+        local owned = item and Inventory:GetCount(item.id) or 0
+        -- 到期回收由库存定时处理，界面在这里直接按“当前是否可用”判断，避免出现已过期仍显示使用中的空档。
+        local adItem = item ~= nil and item.adUnlock == true
+        local adUnlocked = adItem and Inventory:IsAdUnlocked(item.id)
+        local adLocked = adItem and not adUnlocked
+        local adOwned = adUnlocked
+        local canTrade
+        if adLocked then
+            canTrade = true
+        elseif adOwned then
+            -- 已解锁的广告装备不再需要交易；用下方「装备此物品」按钮切换。
+            canTrade = false
+        else
+            canTrade = item ~= nil and (tab_ == "sell" and owned >= quantity_
+                or tab_ == "buy" and item.purchasable ~= false and Inventory:GetBalance() >= item.price * quantity_)
+        end
+        local label
+        if not item then label = "请选择物品"
+        elseif adLocked then label = adRequest_ and "广告播放中…" or (item.adSeconds and "看广告获得 24 小时  →" or "看广告解锁  →")
+        elseif adOwned then
+            local remaining = item.adSeconds and Inventory:GetAdRemaining(item.id)
+            label = remaining and ("使用中 · 剩余 " .. FormatRemaining(remaining)) or "已解锁 · 使用下方装备按钮"
+        elseif not canTrade then label = tab_ == "sell" and "暂无可售物品" or "信用点不足"
+        elseif tab_ == "sell" then label = item.category == "material" and "出售物资  →" or "出售装备  →"
+        else label = "购买装备  →" end
+        action_:SetText(label)
+        action_:SetDisabled(not canTrade or (adLocked and adRequest_ ~= nil))
     end
 end
 
 function TradeUI.SelectItem(id)
     local item = Inventory:GetItem(id)
-    if not item or item.category ~= category_ or pending_ or (tab_ == "buy" and item.purchasable == false)
+    -- 广告解锁装备 purchasable=false，但允许选中查看与解锁，不能当作下架商品拒绝。
+    local buyable = item ~= nil and (item.purchasable ~= false or item.adUnlock == true)
+    if not item or item.category ~= category_ or pending_ or (tab_ == "buy" and not buyable)
         or (tab_ == "sell" and (not Inventory:IsSellable(id) or Inventory:GetCount(id) < 1)) then return end
     selectedId_, quantity_ = id, 1
     RefreshDetail()
@@ -908,7 +1150,9 @@ function TradeUI.SelectCategory(category)
     selectedId_, quantity_ = "", 1
     if tab_ == "buy" then
         for _, item in ipairs(Inventory.Items) do
-            if item.category == category and item.purchasable ~= false then selectedId_ = item.id; break end
+            if item.category == category and (item.purchasable ~= false or item.adUnlock == true) then
+                selectedId_ = item.id; break
+            end
         end
     end
     RefreshGrid()
@@ -968,6 +1212,11 @@ function TradeUI.RequestTrade()
     if not TradeUI.IsVisible() or pending_ or not action_ or action_:IsDisabled() then return end
     local item = GetSelectedItem()
     if not item then return end
+    -- 广告解锁装备不走信用点结算，直接请求激励视频。
+    if item.adUnlock and Inventory:GetCount(item.id) < 1 then
+        TradeUI.RequestAdUnlock(item.id)
+        return
+    end
     ResetWarehousePointer(true)
     pending_ = { id = selectedId_, quantity = quantity_, tab = tab_ } --[[@as TradeTransaction]]
     local sort = root_ and root_:FindById("tradeWarehouseSort") --[[@as Button?]]
@@ -997,6 +1246,8 @@ function TradeUI.ConfirmTrade()
         ClearChecked()
     elseif transaction.tab == "buy" then ok, message = Inventory:Buy(transaction.id, transaction.quantity)
     else ok, message = Inventory:Sell(transaction.id, transaction.quantity) end
+    -- 卖出成功才响金币声；购买扣钱不播。
+    if ok and transaction.tab ~= "buy" then GameAudio.Play("coin_sell") end
     RefreshGrid()
     RefreshDetail()
     TradeUI.Refresh()
@@ -1067,6 +1318,7 @@ end
 -- 外部强制关闭（例如行动超时）：不触发返回回调，由调用方接管后续界面。
 function TradeUI.Hide()
     TradeUI.CancelConfirm()
+    ItemTip.Hide()
     if root_ then root_:Hide() end
 end
 
@@ -1119,6 +1371,15 @@ function TradeUI.UpdateLayout(force)
     if content then content:SetStyle({ gap = compact_ and 12 or 18 }) end
     local title = root_:FindById("tradeTitle") --[[@as Label?]]
     if title then title:SetFontSize(compact_ and 20 or 24) end
+    -- 顶栏多了一个图鉴入口，窄屏时把页签与图鉴按钮一起收窄，避免挤出可视区域。
+    local codex = root_:FindById("tradeCodex") --[[@as Button?]]
+    if codex then codex:SetWidth(narrow and 76 or 96) end
+    for _, key in ipairs({ "buy", "sell" }) do
+        local tabButton = root_:FindById("tradeTab_" .. key) --[[@as Button?]]
+        if tabButton then tabButton:SetWidth(narrow and 104 or 142) end
+    end
+    local selectAll = root_:FindById("tradeSelectAll") --[[@as Button?]]
+    if selectAll then selectAll:SetWidth(narrow and 64 or 76) end
     local cellSize = TradeUI.GetInventoryCellSize(w, h)
     if grid_ then grid_:SetStyle({ width = IsWarehouseView() and cellSize * warehouseColumns_ or "100%",
         minWidth = IsWarehouseView() and cellSize * warehouseColumns_ or 0 }) end
@@ -1141,9 +1402,77 @@ function TradeUI.UpdateLayout(force)
     end
 end
 
+-- 广告解锁：完整观看后入库；限时物品从到手时开始计时，未完整观看不发奖，可重试。
+-- 回调可能在 Ad.Show 内同步触发，此时 adRequest_ 还没赋上，收口用局部变量判断。
+---@param id string
+---@return boolean
+function TradeUI.RequestAdUnlock(id)
+    if not TradeUI.IsVisible() or adRequest_ then return false end
+    local item = Inventory:GetItem(id)
+    if not item or item.adUnlock ~= true then return false end
+    if Inventory:IsAdUnlocked(id) then
+        SetText("tradeStatus", "该物品正在使用期内，到期后可再观看广告", C.green)
+        return false
+    end
+    SetText("tradeStatus", item.adSeconds
+        and ("正在请求广告，完整观看后获得「" .. item.name .. "」24 小时使用权")
+        or ("正在请求广告，完整观看后解锁「" .. item.name .. "」"), C.gold)
+    local request
+    request = Ad.Show(function(result)
+        if adRequest_ == request then adRequest_, adPendingId_ = nil, nil end
+        if not (result and result.success == true) then
+            SetText("tradeStatus", Ad.Describe(result), C.red)
+            return
+        end
+        local ok, message = Inventory:GrantAdReward(id)
+        SetText("tradeStatus", message, ok and C.green or C.red)
+        if ok then
+            -- 解锁成功后立即切到该物品详情，玩家能马上看到外观与装备按钮。
+            TradeUI.SelectItem(id)
+        end
+    end)
+    adRequest_, adPendingId_ = request, id
+    if request:IsCompleted() then adRequest_, adPendingId_ = nil, nil end
+    return true
+end
+
+---@return boolean
+function TradeUI.IsAdPending()
+    return adRequest_ ~= nil
+end
+
+-- 限时广告奖励的剩余时间每秒刷新一次；只改文案，不重建详情树，避免滚动位置被重置。
+local adTimer_ = 0
+local function RefreshAdTimer()
+    local item = GetSelectedItem()
+    if not item or item.adSeconds == nil then return end
+    local remaining = Inventory:GetAdRemaining(item.id)
+    -- 归零这一帧交给到期回收 + 版本号刷新处理，避免界面上闪出「剩余 0 分」。
+    if remaining == nil or remaining <= 0 then return end
+    local unlocked = Inventory:IsAdUnlocked(item.id)
+    SetText("tradeAdState", unlocked
+        and ("已获得 · 剩余 " .. FormatRemaining(remaining) .. "，到期自动卸下")
+        or "未解锁 · 完整观看一次广告即可获得 24 小时使用权", unlocked and C.green or C.gold)
+    if action_ then
+        if not unlocked then action_:SetText("看广告获得 24 小时  →")
+        else action_:SetText("使用中 · 剩余 " .. FormatRemaining(remaining)) end
+    end
+end
+
 function TradeUI.Update(dt)
-    if not TradeUI.IsVisible() then ResetWarehousePointer(true); return end
+    if not TradeUI.IsVisible() then
+        -- 页面关闭时广告仍在飞也要继续驱动超时，不能把请求锁永远留着。
+        if adRequest_ then adRequest_:Update(dt or 0) end
+        ResetWarehousePointer(true)
+        return
+    end
+    if adRequest_ then adRequest_:Update(dt or 0) end
     TradeUI.UpdateLayout(false)
+    adTimer_ = adTimer_ + (dt or 0)
+    if adTimer_ >= 1 then
+        adTimer_ = 0
+        RefreshAdTimer()
+    end
     if warehouseLayoutDirty_ then
         warehouseLayoutDirty_ = false
         RefreshGrid()
@@ -1174,14 +1503,36 @@ function TradeUI.HandleKey(key)
     return true
 end
 
-function TradeUI.Build(onBack)
+---@param onVault? function
+function TradeUI.Build(onBack, onCodex, onVault)
     ResetWarehousePointer(true)
     for event, id in pairs(warehouseListeners_) do UI.Input.Off(event, id) end
     warehouseListeners_ = {}
     onBack_ = onBack
+    onCodex_ = onCodex or function() end
+    onVault_ = onVault or function() end
     grid_ = UI.Panel { id = "tradeGrid", width = "100%", flexDirection = "row", flexWrap = "wrap", gap = 12 }
     list_ = TradeScroll { id = "tradeList", width = "100%", flexGrow = 1, flexBasis = 0,
         scrollY = true, scrollX = false, bounces = false, paddingRight = 6, children = { grid_ } }
+    -- 仓库页底部的藏宝阁落点：拖入即存入，点击打开藏宝阁。
+    vaultDrop_ = UI.Panel {
+        id = "tradeVaultDrop", width = "100%", height = 54, flexShrink = 0,
+        flexDirection = "row", alignItems = "center", gap = 10, paddingHorizontal = 12,
+        borderWidth = 1, borderColor = C.border, backgroundColor = { 16, 26, 29, 255 }, visible = false,
+        onClick = function(_, event)
+            if event and not event:IsPrimaryAction() then return end
+            if warehouseSuppressClick_ or warehousePointer_ then return end
+            onVault_()
+        end,
+        children = {
+            UI.Panel { width = 3, height = 26, backgroundColor = C.gold, pointerEvents = "none" },
+            UI.Panel { flexGrow = 1, flexBasis = 0, gap = 2, pointerEvents = "none", children = {
+                Text("tradeVaultTitle", "藏宝阁", 11, C.white, { fontWeight = "bold", pointerEvents = "none" }),
+                Text("tradeVaultHint", "拖拽仓库物资到这里即可存入", 9, C.dim, { pointerEvents = "none" }),
+            } },
+            Text("tradeVaultCount", "", 9, C.muted, { pointerEvents = "none" }),
+        },
+    }
     detail_ = UI.Panel { width = "100%", gap = 12 }
     detailScroll_ = TradeScroll { id = "tradeDetailScroll", width = "100%", flexGrow = 1, flexBasis = 0,
         scrollY = true, bounces = false, paddingRight = 4, children = { detail_ } }
@@ -1238,6 +1589,9 @@ function TradeUI.Build(onBack)
                     UI.Panel { height = 40, flexDirection = "row", gap = 10, alignItems = "center", children = {
                         Button("tradeTab_buy", "购买装备", function() TradeUI.SelectTab("buy") end, { width = 142 }),
                         Button("tradeTab_sell", "出售物品", function() TradeUI.SelectTab("sell") end, { width = 142 }),
+                        Button("tradeCodex", "物资图鉴", function()
+                            if onCodex_ then onCodex_() end
+                        end, { width = 96, height = 40, textColor = C.green }),
                         Text("tradeWarehouseInfo", "", 9, C.muted, { height = 40, verticalAlign = "middle" }),
                         UI.Spacer(),
                         Button("tradeSellChecked", "批量出售", function() TradeUI.ToggleSellBatch() end,
@@ -1252,17 +1606,23 @@ function TradeUI.Build(onBack)
                             UI.Panel { id = "tradeListColumn", flexGrow = 1, flexBasis = 0, minWidth = 0, height = "100%", gap = 12, children = {
                                 -- 出售页只保留网格，让滚动区域占满中间列；购买页保留专区标题。
                                 UI.Panel { id = "tradeListHeader", height = 26, flexDirection = "row", alignItems = "center", gap = 8, children = {
-                                    Text("tradeListTitle", "胸挂专区", 12, C.white), UI.Spacer(), Text("tradeListNote", "", 8, C.muted) } },
+                                    Text("tradeListTitle", "胸挂专区", 12, C.white), UI.Spacer(), Text("tradeListNote", "", 8, C.muted),
+                                    Button("tradeSelectAll", "全选", function() TradeUI.ToggleSelectAll() end,
+                                        { width = 76, height = 26, fontSize = 10, visible = false, textColor = C.green }) } },
                                 list_,
+                                vaultDrop_,
                             } },
                             UI.Panel { id = "tradeOptions", width = 290, height = "100%", padding = 14, gap = 12,
                                 backgroundColor = C.surface, borderWidth = 1, borderColor = C.border, children = {
                                     detailScroll_,
                                     UI.Panel { id = "tradeTransactionControls", width = "100%", gap = 10, paddingTop = 12, borderTopWidth = 1, borderTopColor = C.border, children = {
-                                        UI.Panel { flexDirection = "row", height = 34, gap = 8, alignItems = "center", children = {
+                                        UI.Panel { id = "tradeSkinRow", width = "100%", height = "auto",
+                                            flexDirection = "row", flexWrap = "wrap",
+                                            gap = 8, alignItems = "center", visible = false },
+                                        UI.Panel { id = "tradeQuantityRow", flexDirection = "row", height = 34, gap = 8, alignItems = "center", children = {
                                             Text(nil, "数量", 10, C.muted), UI.Spacer(), minus_,
                                             Text("tradeQuantity", "1", 12, C.white, { width = 32, textAlign = "center" }), plus_ } },
-                                        UI.Panel { flexDirection = "row", height = 26, alignItems = "center", children = {
+                                        UI.Panel { id = "tradeTotalRow", flexDirection = "row", height = 26, alignItems = "center", children = {
                                             Text("tradeTotalTitle", "支付总额", 9, C.muted), UI.Spacer(), Text("tradeTotal", "", 12, C.gold) } },
                                         action_,
                                     } },
@@ -1279,9 +1639,12 @@ function TradeUI.Build(onBack)
         if warehousePointer_ and warehousePointer_.pointerId == event.pointerId then ResetWarehousePointer(true) end
     end, 120)
     local item = Inventory:GetItem(selectedId_)
-    if tab_ == "buy" and (not item or item.purchasable == false) then
+    local buyable = item ~= nil and (item.purchasable ~= false or item.adUnlock == true)
+    if tab_ == "buy" and (not item or not buyable) then
         for _, entry in ipairs(Inventory.Items) do
-            if entry.category == category_ and entry.purchasable ~= false then selectedId_ = entry.id; break end
+            if entry.category == category_ and (entry.purchasable ~= false or entry.adUnlock == true) then
+                selectedId_ = entry.id; break
+            end
         end
     end
     RefreshGrid()

@@ -102,8 +102,8 @@ V.atFrame(15, function()
     assert(Map.IsVisible() and not Deployment.IsVisible(), "开始行动没有进入地图")
     assert(not Widget("chestViewport"):IsVisible() and not Widget("decoderOverlay"):IsVisible(), "开始行动提前显示保险箱")
     assert(Widget("actionMapImage").props.backgroundImage == "image/action_map_clean.png", "地图未使用干净本地资源")
-    assert(#Widget("actionMapScreen"):GetChildren() == 2
-        and #Widget("actionMapImage"):GetChildren() == 6 + #Map.SupplyPoints,
+    assert(#Widget("actionMapScreen"):GetChildren() == 3
+        and #Widget("actionMapImage"):GetChildren() == 7 + #Map.SupplyPoints,
         "地图点位或背包入口结构错误")
     assert(#Map.SupplyPoints == 22, "非保险箱物资类型不完整")
     UI.Layout()
@@ -154,6 +154,15 @@ V.atFrame(15, function()
         "地图仍显示提示或底部按钮")
     assert(Widget("fixedExitIcon1").props.backgroundImage == "image/map_fixed_exit.png"
         and Widget("fixedExitPoint1").props.pointerEvents == "box-only", "固定撤离点丢失或不能点击")
+    assert(Widget("dropExitIcon1").props.backgroundImage == "image/map_drop_exit.png"
+        and Widget("dropExitPoint1").props.pointerEvents == "box-only", "丢包撤离点丢失或不能点击")
+    Click("dropExitPoint1")
+    assert(Widget("dropExtractPrompt"):IsVisible() and Map.IsVisible() and Session.IsActive(),
+        "丢包撤离点没有弹出确认提示")
+    assert(Widget("dropExtractSummary") --[[@as Label]]:GetText() ~= "", "丢包撤离提示缺少背包摘要")
+    Key(KEY_ESCAPE)
+    assert(not Widget("dropExtractPrompt"):IsVisible() and Map.IsVisible() and Session.IsActive(),
+        "Esc 未取消丢包撤离或误结束本局")
     Key(KEY_F); Key(KEY_RETURN); Key(KEY_LEFT); Key(KEY_RIGHT); OpenSafe()
     assert(Map.IsVisible() and captured == nil, "快捷键绕过点位直接开箱")
     local x, y = Position("highValuePoint1")
@@ -316,6 +325,48 @@ V.atFrame(65, function()
     assert(captured == first and captured.active == 2, "返回地图丢失破解进度")
     CloseSafe(); ReturnToActionMap()
     print("[地图验证] 原箱体点击、密码选择、Esc 分层返回与会话恢复通过")
+end)
+
+-- 物资点只要搜过一件就熄灭白边（哪怕没搜完）；只有真正搜空才置灰加斜杠。
+V.atFrame(70, function()
+    local chest = assert(Session.GetSupplyContainer("server"))
+    local container = assert(Session.GetLoot(chest))
+    local computerChest = assert(Session.GetSupplyContainer("computer"))
+    local computerContainer = assert(Session.GetLoot(computerChest))
+    -- 前面的帧已经把各点位搜过一遍，这里先还原成“完全没搜过”再验证。
+    for _, entry in ipairs(container.entries) do entry.found, entry.taken = false, false end
+    for _, entry in ipairs(computerContainer.entries) do entry.found, entry.taken = false, false end
+    local icon = Widget("supplyIcon_server")
+    local mask = Widget("supply:serverClearedMask")
+    local outline = Widget("supplyOutline_server")
+    Map.Update(0.3)
+    assert((icon.props.imageTint or { 255, 255, 255, 255 })[1] == 255 and not mask:IsVisible(),
+        "未搜过的服务器图标被提前置灰")
+    -- 未搜刮的物资点必须用同形状白色轮廓图并持续脉动。
+    assert(outline.props.backgroundImage == "image/map_points_outline/server.png"
+        and outline.props.backgroundFit == "contain", "未搜刮物资点没有按图片形状的白色轮廓")
+    Map.Update(0.1)
+    local firstOpacity = outline.props.opacity
+    assert(firstOpacity > 0, "未搜刮物资点轮廓没有显示")
+    Map.Update(1.1)
+    assert(outline.props.opacity ~= firstOpacity, "未搜刮物资点轮廓没有脉动")
+    assert(#container.entries > 0, "服务器容器没有物资，无法验证搜索表现")
+    -- 只搜出一件、其余仍未取走：白边必须立刻熄灭，但还不能置灰。
+    container.entries[1].found = true
+    assert(Session.IsLootSearched(chest) and not Session.IsLootCleared(chest), "部分搜索判定错误")
+    Map.Update(0.3)
+    assert(outline.props.opacity == 0, "搜过一件后白边仍在闪烁")
+    assert(icon.props.imageTint[1] == 255 and not mask:IsVisible(), "没搜空却被置灰")
+    -- 全部取走后才去色压暗并盖上遮罩。
+    for _, entry in ipairs(container.entries) do entry.found, entry.taken = true, true end
+    assert(Session.IsLootCleared(chest), "全部取走后未判定为已搜空")
+    Map.Update(0.3)
+    assert(icon.props.imageTint[1] == 138 and icon.props.imageTint[4] == 255, "已搜空物资点没有去色")
+    assert(mask:IsVisible() and #mask:GetChildren() == 3, "搜空遮罩缺失或没有斜杠")
+    assert(outline.props.opacity == 0, "已搜空物资点轮廓仍在闪烁")
+    assert(not Widget("supply:computerClearedMask"):IsVisible(), "置灰波及了其他物资点")
+    assert(Widget("supplyOutline_computer").props.opacity > 0, "轮廓熄灭波及了其他物资点")
+    print("[地图验证] 物资点白色轮廓脉动、搜过即熄灭白边、搜空去色与蒙版斜杠通过")
 end)
 
 V.atFrame(135, function()

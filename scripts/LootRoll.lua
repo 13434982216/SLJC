@@ -23,6 +23,7 @@ function LootRoll.ResolveMode(mode)
 end
 
 -- 每次调用消耗一次品质抽签；非空时再消耗一次物品抽签，允许同类物资重复出现。
+-- 红色走保险箱专属奖池 SafeRedWeights（含收藏类大红），金色仍按原 DROP_WEIGHTS。
 ---@param mode string?
 ---@param rng (fun(): number)?
 ---@return TradeItem?
@@ -34,16 +35,26 @@ function LootRoll.Roll(mode, rng)
     local roll = rng() * total
     if roll < weights.empty then return nil end
     local grade = roll < weights.empty + weights.gold and "gold" or "red"
+    ---@type table<string, number>
+    local gradeWeight = grade == "gold" and Catalog.DROP_WEIGHTS or Catalog.SafeRedWeights
+    -- 收藏类大红登记在 SupplyItems，电子类在 Items；两表同序遍历，保证固定种子可复现。
     local itemTotal = 0
-    for _, item in ipairs(Catalog.Items) do
-        if item.grade == grade then itemTotal = itemTotal + item.dropWeight end
+    for _, items in ipairs({ Catalog.Items, Catalog.SupplyItems }) do
+        for _, item in ipairs(items) do
+            if item.grade == grade then itemTotal = itemTotal + (gradeWeight[item.id] or 0) end
+        end
     end
     if itemTotal <= 0 then return nil end
     local choice = rng() * itemTotal
-    for _, item in ipairs(Catalog.Items) do
-        if item.grade == grade then
-            if choice < item.dropWeight then return item end
-            choice = choice - item.dropWeight
+    for _, items in ipairs({ Catalog.Items, Catalog.SupplyItems }) do
+        for _, item in ipairs(items) do
+            if item.grade == grade then
+                local weight = gradeWeight[item.id] or 0
+                if weight > 0 then
+                    if choice < weight then return item end
+                    choice = choice - weight
+                end
+            end
         end
     end
     return nil

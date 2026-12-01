@@ -2,6 +2,7 @@
 local UI = require("urhox-libs/UI")
 local Inventory = require("TradeInventory")
 local Session = require("ActionSession")
+local GameAudio = require("GameAudio")
 local Rewards = {}
 local C = {
     white = { 214, 226, 225, 255 }, muted = { 136, 157, 162, 255 },
@@ -85,7 +86,10 @@ function Rewards.Download(token)
     for _, target in ipairs({ "backpack", "rig", "pockets", "safe" }) do
         if Inventory:CanReceiveLoot(entry.id, target) then
             ok, message = Session.TakeLoot(chest_, token, target)
-            if ok then message = "下载完成：" .. Inventory:GetItem(entry.id).name .. " ×1 已放入" .. names[target] end
+            if ok then
+                message = "下载完成：" .. Inventory:GetItem(entry.id).name .. " ×1 已放入" .. names[target]
+                GameAudio.PlayLoot(entry.id, entry.width, entry.height, 0.82)
+            end
             break
         end
     end

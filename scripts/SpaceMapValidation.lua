@@ -61,7 +61,7 @@ local function CheckMap(name)
     local tolerance = 2 / UI.GetScale()
     assert(math.abs(r.w / r.h - definition.width / definition.height) < 0.015,
         "[航天验证] 航天非宽屏底图被拉伸")
-    assert(#Map.SupplyPoints == 22 and #Widget("actionMapImage"):GetChildren() == 23 + #definition.safes,
+    assert(#Map.SupplyPoints == 22 and #Widget("actionMapImage"):GetChildren() == 24 + #definition.safes,
         "[航天验证] 物资、保险箱或撤离标记数量不完整")
     for index, point in ipairs(definition.supplies) do
         assert(point.id == Supply.PointOrder[index], "[航天验证] 容器顺序不一致")
@@ -235,7 +235,7 @@ V.atFrame(55, function()
     Key(KEY_ESCAPE)
     Click("fixedExitPoint1")
     Key(KEY_ESCAPE)
-    assert(Inventory:GetBalance() == 286500, "[航天验证] 导航或撤离改变经济余额")
+    assert(Inventory:GetBalance() == 286500 - 50000 - 150000, "[航天验证] 入场费用未按航天机密/绝密扣除")
     Lock.New = originalLockNew
     assert(Inventory:Restore(saved))
     Inventory.storageEnabled = storage

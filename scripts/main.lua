@@ -5,6 +5,7 @@ local LockGame = require("LockGame")
 local DamSafeUI = require("DamSafeUI")
 local DeploymentUI = require("DeploymentUI")
 local TradeUI = require("TradeUI")
+local CodexUI = require("CodexUI")
 local LoadoutUI = require("LoadoutUI")
 local Inventory = require("TradeInventory")
 local ActionMapUI = require("ActionMapUI")
@@ -19,9 +20,12 @@ local SafeCaseService = require("SafeCaseService")
 local SafeCaseConfig = require("SafeCaseConfig")
 local LeaderboardUI = require("LeaderboardUI")
 local LeaderboardService = require("LeaderboardService")
+local WishPoolUI = require("WishPoolUI")
+local TreasureVaultUI = require("TreasureVaultUI")
 local NicknameService = require("NicknameService")
 local NicknameUI = require("NicknameUI")
 local GameAudio = require("GameAudio")
+local AchievementService = require("AchievementService")
 
 local CONFIG = {
     Title = "箱中物",
@@ -86,6 +90,8 @@ local lastStage_ = ""
 local chestImage_ = nil
 local chestPulse_ = 0
 local safeCaseOrigin_ = "deployment"
+-- 藏宝阁返回目标：从交易行进入时回到交易仓库页，其余回到部署页。
+local vaultOrigin_ = "deployment"
 ---@type SafeAreaView?
 local raidHud_ = nil
 ---@type Label?
@@ -98,6 +104,17 @@ function OpenDailySafeCases(origin)
     DeploymentUI.Hide()
     LoadoutUI.Hide()
     SafeCaseUI.Show()
+end
+
+-- 限时广告奖励（红级背包本体与皮肤）每秒检查一次：到点自动卸下、移出背包并回库，
+-- 无论玩家当前在哪个界面都能准时失效，不在交易页时才用 Toast 告知。
+local adRewardTick_ = 0
+local function UpdateAdRewards(dt)
+    adRewardTick_ = adRewardTick_ + dt
+    if adRewardTick_ < 1 then return end
+    adRewardTick_ = 0
+    local ok, message = Inventory:EnsureAdRewards()
+    if ok and message then UI.Toast.Show(message, { duration = 4, variant = "info" }) end
 end
 
 local function UpdateSafeHighlight(dt)
@@ -198,12 +215,15 @@ function Start()
         scale = UI.Scale.DEFAULT,
     })
     Inventory:Load()
+    -- 旧存档里已持有的限时红背包没有到期记录，在这里统一开始计时，不追溯历史。
+    Inventory:EnsureAdRewards()
     GameAudio.Start()
     SafeCaseService.Start()
     LeaderboardService.Start()
     NicknameService.Start()
+    AchievementService.Start()
     ResourcePreloader.Start(CONFIG.Title, {
-        DeploymentConfig.Maps, { CONFIG.ChestImage }, DamSafeUI.Images, ActionMapUI.Images, LoadoutUI.Images, Inventory.Items, SafeCaseConfig.Images,
+        DeploymentConfig.Maps, { CONFIG.ChestImage }, DamSafeUI.Images, ActionMapUI.Images, ActionMapUI.Outlines, LoadoutUI.Images, Inventory.Items, SafeCaseConfig.Images, LeaderboardUI.Images, WishPoolUI.Images,
     }, function() CreateUI() end)
     SubscribeToEvent("Update", "HandleUpdate")
     SubscribeToEvent("KeyDown", "HandleKeyDown")
@@ -212,16 +232,18 @@ end
 
 -- 行动倒计时 HUD：独立于地图/搜刮/破解界面，整局持续显示，结算时隐藏。
 local function CreateRaidHud()
-    raidTimeLabel_ = UI.Label { id = "raidTimeValue", text = "03:00", fontSize = 19,
+    raidTimeLabel_ = UI.Label { id = "raidTimeValue", text = "04:00", fontSize = 19,
         fontColor = COLORS.green, fontWeight = "bold", pointerEvents = "none" }
     return UI.SafeAreaView {
         id = "raidHud", position = "absolute", top = 0, left = 0, right = 0, bottom = 0,
-        nativeMenuInset = true, pointerEvents = "box-none", visible = false, zIndex = 140,
+        -- 倒计时是纯展示元素，不吃安全区/原生胶囊内边距，固定贴屏幕最顶端居中。
+        edges = "none", nativeMenuInset = false,
+        pointerEvents = "box-none", visible = false, zIndex = 140,
         children = {
-            UI.Panel { width = "100%", paddingTop = 10, alignItems = "center",
+            UI.Panel { width = "100%", paddingTop = 6, alignItems = "center",
                 pointerEvents = "box-none", children = {
                     UI.Panel { id = "raidTimePanel", flexDirection = "row", alignItems = "center", gap = 8,
-                        paddingHorizontal = 14, paddingVertical = 7, borderWidth = 1,
+                        paddingHorizontal = 14, paddingVertical = 6, borderWidth = 1,
                         borderColor = { 62, 92, 87, 255 }, backgroundColor = { 10, 22, 25, 225 },
                         pointerEvents = "none", children = {
                             UI.Label { text = "撤离剩余", fontSize = 10, fontColor = COLORS.muted,
@@ -235,7 +257,10 @@ end
 
 local function UpdateRaidHud()
     if not raidHud_ then return end
+    -- 行动中的各个画面都保留顶部居中倒计时；部署、交易、整备等菜单页不显示。
     local visible = ActionSession.IsActive() and not ExtractionUI.IsVisible()
+        and not DeploymentUI.IsVisible() and not TradeUI.IsVisible() and not LoadoutUI.IsVisible()
+        and not SafeCaseUI.IsVisible() and not LeaderboardUI.IsVisible() and not WishPoolUI.IsVisible()
     if visible ~= raidHudVisible_ then
         raidHudVisible_ = visible
         raidHud_:SetVisible(visible)
@@ -315,7 +340,9 @@ function CreateUI()
             session_ = nil
             if LootUI.Show(index) then ActionMapUI.Hide() end
         end
-    end, function() ExtractAction() end, function() OpenInventory() end))
+    end, function() ExtractAction() end, function() OpenInventory() end, function()
+        DropPackExtractAction()
+    end))
     uiRoot_:AddChild(ComputerUI.Build(function()
         ActionMapUI.Show()
     end, function(index)
@@ -341,6 +368,13 @@ function CreateUI()
     uiRoot_:AddChild(TradeUI.Build(function()
         DeploymentUI.UseInventoryBalance()
         if not LoadoutUI.ResumeAfterTrade() then DeploymentUI.Show() end
+    end, function()
+        TradeUI.Hide()
+        CodexUI.Show()
+    end, function()
+        TradeUI.Hide()
+        vaultOrigin_ = "trade"
+        TreasureVaultUI.Show()
     end))
     uiRoot_:AddChild(LoadoutUI.Build(function()
         DeploymentUI.Show()
@@ -381,12 +415,36 @@ function CreateUI()
     end, function() OpenDailySafeCases("deployment") end, function()
         DeploymentUI.Hide()
         LeaderboardUI.Show()
+    end, function()
+        -- 已有进行中的行动时，从部署页返回只是继续本局，不重复扣费。
+        return ActionSession.IsActive()
+    end, function()
+        DeploymentUI.Hide()
+        WishPoolUI.Show()
+    end, function()
+        DeploymentUI.Hide()
+        vaultOrigin_ = "deployment"
+        TreasureVaultUI.Show()
     end))
     uiRoot_:AddChild(SafeCaseUI.Build(function()
         if safeCaseOrigin_ == "loadout" then LoadoutUI.Show() else DeploymentUI.Show() end
     end))
     uiRoot_:AddChild(LeaderboardUI.Build(function()
         DeploymentUI.Show()
+    end))
+    uiRoot_:AddChild(WishPoolUI.Build(function()
+        DeploymentUI.Show()
+    end))
+    uiRoot_:AddChild(TreasureVaultUI.Build(function()
+        if vaultOrigin_ == "trade" then
+            vaultOrigin_ = "deployment"
+            TradeUI.Show("sell")
+        else
+            DeploymentUI.Show()
+        end
+    end))
+    uiRoot_:AddChild(CodexUI.Build(function()
+        TradeUI.Show()
     end))
     raidHud_ = CreateRaidHud()
     uiRoot_:AddChild(raidHud_)
@@ -577,6 +635,30 @@ function ExtractAction()
     return true
 end
 
+-- 丢包撤离：丢弃背包物资，胸挂/口袋/安全箱保留，立即结束本局。
+function DropPackExtractAction()
+    if not ActionMapUI.IsVisible() or LootUI.IsVisible() or ExtractionUI.IsVisible() or ComputerUI.IsVisible()
+        or not ActionSession.IsActive() then return false end
+    if ActionSession.IsTimeUp() then
+        FailAction()
+        return false
+    end
+    local report, message = ActionSession.ExtractDropPack()
+    if not report then
+        print("[撤离] 丢包撤离未完成：" .. tostring(message))
+        return false
+    end
+    CloseSafe()
+    ActionMapUI.Hide()
+    if chestViewport_ then chestViewport_:Hide() end
+    ResetChestPointers()
+    session_ = nil
+    sessions_ = {}
+    ExtractionUI.Show(report)
+    print("[撤离] 丢包撤离完成：背包物资已丢弃，其余随身与安全箱物资保留")
+    return true
+end
+
 -- 行动超时：强制关闭所有行动界面，结算随身物资丢失（安全箱保留）。
 function FailAction()
     if not ActionSession.IsActive() then return false end
@@ -590,6 +672,7 @@ function FailAction()
     LoadoutUI.Hide()
     SafeCaseUI.Hide()
     LeaderboardUI.Hide()
+    WishPoolUI.Hide()
     ResetChestPointers()
     session_ = nil
     sessions_ = {}
@@ -667,7 +750,16 @@ function SelectPassword()
     if DamSafeUI.IsDecoding() then DamSafeUI.Select(); return end
     if not overlayOpen_ or not session_ then return end
     local outcome = session_:Select()
-    if outcome == "miss" then
+    if outcome == "hit" then
+        -- 普通密码命中播放点击声，最后一位切换为开保险高潮声。
+        if session_.stage == "opening" then
+            GameAudio.SetLoop("safe_unlock", false)
+            GameAudio.Play("safe_open")
+        else
+            GameAudio.Play("safe_select")
+        end
+    elseif outcome == "miss" then
+        GameAudio.Play("safe_select")
         flashTime_ = 0.6
         if decoder_ then decoder_:Animate({ keyframes = {
             [0] = { translateX = 0 }, [0.25] = { translateX = -5 },
@@ -714,8 +806,7 @@ end
 function UpdateDecoder()
     if not overlayOpen_ or not session_ then return end
     local state = session_
-    GameAudio.SetLoop("safe_unlock", not LootUI.IsVisible()
-        and (state.stage == "cracking" or state.stage == "opening"))
+    GameAudio.SetLoop("safe_unlock", state.stage == "cracking")
     if state.stage ~= lastStage_ then
         lastStage_ = state.stage
         ShowResult()
@@ -772,6 +863,7 @@ end
 function HandleUpdate(eventType, eventData)
     local dt = eventData:GetFloat("TimeStep")
     SafeCaseService.Update(dt)
+    UpdateAdRewards(dt)
     LeaderboardService.Update(dt)
     NicknameService.Update()
     if not ResourcePreloader.IsReady() then
@@ -781,6 +873,8 @@ function HandleUpdate(eventType, eventData)
     flashTime_ = math.max(0, flashTime_ - dt)
     SafeCaseUI.Update()
     LeaderboardUI.Update()
+    CodexUI.UpdateLayout(false)
+    DeploymentUI.Update(dt)
     DeploymentUI.UpdateLayout()
     TradeUI.Update(dt)
     LoadoutUI.Update()
@@ -793,6 +887,8 @@ function HandleUpdate(eventType, eventData)
     UpdateRaidHud()
     ExtractionUI.UpdateLayout()
     ComputerUI.Update(dt)
+    WishPoolUI.Update(dt)
+    TreasureVaultUI.Update(dt)
     local wasLootVisible = LootUI.IsVisible()
     -- 保管区倒计时属于整片柜墙：搜刮、背包期间照常走动，超时立即锁死剩余柜门。
     DamSafeUI.Update(dt)
@@ -817,7 +913,9 @@ function HandleUpdate(eventType, eventData)
         session_:Update(dt)
         if previousStage == "opening" and session_.stage == "success" then
             GameAudio.SetLoop("safe_unlock", false)
-            GameAudio.Play("safe_open")
+            -- 最后一位密码命中时已经播放高潮声，这里只负责收尾和成就判定。
+            -- 全程零失误才解锁；失败重试会清零 mistakes，必须看本局累计失误。
+            if session_.totalMistakes == 0 then AchievementService.OnSafeCrackedClean() end
         end
         UpdateDecoder()
     end
@@ -831,12 +929,16 @@ function HandleKeyDown(eventType, eventData)
     if not ResourcePreloader.IsReady() then return end
     if eventData:GetBool("Repeat") then return end
     local key = eventData:GetInt("Key")
+    -- 丢包撤离弹窗优先吞掉按键：Esc 只关弹窗，不退出地图。
+    if ActionMapUI.HandleKey(key) then return end
     if LeaderboardUI.HandleKey(key) then return end
+    if WishPoolUI.HandleKey(key) then return end
     if SafeCaseUI.HandleKey(key) then return end
     if ComputerUI.HandleKey(key) then return end
     if ExtractionUI.HandleKey(key) then return end
     if LootUI.HandleKey(key) then return end
     if LoadoutUI.HandleKey(key) then return end
+    if CodexUI.HandleKey(key) then return end
     if TradeUI.HandleKey(key) then return end
     if DeploymentUI.HandleKey(key) then return end
     if DamSafeUI.HandleKey(key) then return end
@@ -860,6 +962,7 @@ function Stop()
     SafeCaseService.Stop()
     LeaderboardService.Stop()
     NicknameService.Stop()
+    AchievementService.Stop()
     ResourcePreloader.Stop()
     GameAudio.Stop()
     UI.Shutdown()

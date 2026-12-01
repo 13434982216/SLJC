@@ -57,7 +57,7 @@ local POOLS = {
         green_power_supply = 10, green_dvd_drive = 12, green_keyboard = 12,
         green_air_cooler = 12, green_uhf_reader = 14, green_capacitor = 16,
         green_hard_drive = 14, green_circuit_board = 16, green_phone_battery = 14, green_mouse = 18,
-        blue_relay = 14, blue_memory_card = 16, blue_audio_player = 12, blue_solar_panel = 10, blue_wristband = 14,
+        blue_relay = 14, blue_memory_card = 16, blue_audio_player = 12, blue_solar_panel = 10,
         purple_motherboard = 12, purple_ssd = 14, purple_sound_card = 12,
         purple_gs5_controller = 12, purple_ram = 16, purple_hifi_card = 14,
         gold_cpu = 14, gold_processor = 12, gold_ssd = 12, gold_network = 10, gold_brain_terminal = 8,
@@ -99,6 +99,7 @@ local POOLS = {
     daily = {
         green_mouse = 18, green_phone_battery = 14, green_keyboard = 12,
         blue_audio_player = 12, blue_memory_card = 16, purple_gs5_controller = 12, purple_speaker = 12,
+        blue_wristband = 14,
     },
     documents = {
         gold_reis_music_book = 8,
@@ -106,7 +107,7 @@ local POOLS = {
         gold_ssd = 12, gold_phone = 14, red_info_terminal = 4,
     },
     collectibles = {
-        red_africa_heart = 1, red_ocean_tear = 1, red_tank_model = 2, red_chess_board = 1,
+        red_africa_heart = 1, red_blood_diamond = 1, red_ocean_tear = 1, red_tank_model = 2, red_chess_board = 1,
         red_impressionist_painting = 2, red_tear_crown = 1, red_fine_porcelain = 3,
         red_ifv_model = 3, red_reis_gramophone = 3, red_claudius_bust = 3,
         red_fishmoon_scepter = 1, red_musket_display = 4, red_gold_crocodile = 5, red_celestial_globe = 5,
@@ -192,7 +193,7 @@ local SPECS = {
         items = { green_mouse = 26, blue_relay = 16, purple_spy_pen = 12 } },
     { id = "aviation_storage", name = "航空储物箱", pools = { "tools", "electronics", "avionics" },
         normal = { 12, 19, 26, 26, 14, 3 }, confidential = { 5, 9, 23, 32, 21, 10 }, rolls = { 3, 5, 4, 7 },
-        items = { red_flight_recorder = 12, red_sensor = 22, gold_satellite = 15, purple_hifi_card = 22 } },
+        items = { red_flight_recorder = 12, red_sensor = 22, red_rocket_fuel = 16, gold_satellite = 15, purple_hifi_card = 22 } },
     { id = "trash_bin", name = "垃圾桶", pools = { "daily", "tools", "documents" },
         normal = { 48, 35, 13, 4, 0, 0 }, confidential = { 35, 29, 24, 12, 0, 0 }, rolls = { 1, 2, 2, 3 },
         items = { green_mouse = 40, green_circuit_board = 18, purple_spy_pen = 2 } },
@@ -289,12 +290,17 @@ for index, spec in ipairs(SPECS) do
     } }
 end
 
--- safe 是兼容例外：所有已知地图、全部三模式沿用旧保险箱品质概率/抽数。
+-- safe 是兼容例外：所有已知地图、全部三模式沿用保险箱品质概率/抽数。
 -- 即使鹰嘴坝区直接请求 topSecret 也保留旧接口兼容；正常鹰嘴坝区部署入口仍只有普通/机密。
--- 单件白名单仅原 Items 30件，原 dropWeight 不动；新增普通物资绝不进入 safe。
+-- 白名单与 LootRoll.Roll 一致：金色用 DROP_WEIGHTS，红色用 SafeRedWeights（含收藏类大红）。
 ---@type table<string, number>
 local safeItems = {}
-for _, item in ipairs(Catalog.Items) do safeItems[item.id] = item.dropWeight end
+for _, items in ipairs({ Catalog.Items, Catalog.SupplyItems }) do
+    for _, item in ipairs(items) do
+        local weight = item.grade == "gold" and item.dropWeight or Catalog.SafeRedWeights[item.id]
+        if weight and weight > 0 then safeItems[item.id] = weight end
+    end
+end
 ---@type table<string, SupplyLootProfile>
 local safeProfiles = {}
 for mode, profile in pairs(Catalog.DropProfiles) do

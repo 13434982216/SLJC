@@ -581,6 +581,49 @@ V.atFrame(45, function()
     beforeDrag = Inventory:GetSnapshot()
 end)
 
+V.atFrame(47, function()
+    -- 理包拖拽不暂停搜索：进度照常推进，箱体只在松手后重建。
+    originalUpdate(0); CheckChest()
+    ---@type LootEntry?
+    local card = nil
+    ---@type LootEntry?
+    local pending = nil
+    -- 避开后续跨栏拖拽用例要用的物资，避免本用例把它的搜索状态改回未发现。
+    for _, entry in ipairs(chest.entries) do
+        if not entry.taken and entry ~= dragEntry then
+            if not card then card = entry
+            elseif not pending then pending = entry end
+        end
+    end
+    assert(card and pending, "拖拽搜索回归缺少两件已发现物资")
+    -- 复现最后一件正在识别的状态：进度只剩 0.05 秒，拖拽期间应当照常完成。
+    pending.found, pending.searchProgress = false, 1 - 0.05 / Loot.GetSearchDuration(pending.id)
+    Loot.Refresh()
+    local before = Inventory:GetSnapshot()
+    local toggle = Widget("lootSearchToggle")
+    assert(toggle.props.text == "继续搜索" or toggle.props.text == "暂停搜索")
+    if toggle.props.text ~= "暂停搜索" then Click("lootSearchToggle") end
+    ScrollInto("lootEntry_" .. card.token, "lootChestScroll")
+    ScrollInto("lootTarget_backpack_1", "lootCarryScroll")
+    local x, y = Position("lootEntry_" .. card.token)
+    local tx, ty = Position("lootTarget_backpack_1")
+    UI.HandleMouseDown(x, y, MOUSEB_LEFT)
+    for step = 1, 4 do UI.HandleMouseMove(x + (tx - x) * step / 4, y + (ty - y) * step / 4) end
+    assert(Widget("lootDragGhost"):IsVisible(), "拖拽搜索回归未进入拖拽")
+    originalUpdate(0.2)
+    assert(pending.found and pending.searchProgress == 1, "理包拖拽期间搜索被暂停")
+    assert(Widget("lootEntry_" .. card.token) and Widget("lootSearchIndicator_" .. pending.token),
+        "拖拽中重建箱体销毁了正在拖动的卡片")
+    assert(Equal(before, Inventory:GetSnapshot()), "拖拽搜索推进改变物资")
+    Key(KEY_ESCAPE)
+    assert(not Widget("lootDragGhost"):IsVisible(), "拖拽未取消")
+    originalUpdate(0)
+    assert(not UI.GetRoot():FindById("lootSearchIndicator_" .. pending.token), "松手后未重建箱体显示新发现物资")
+    assert(Equal(before, Inventory:GetSnapshot()), "取消拖拽改变物资")
+    CheckChest()
+    print("[搜刮验证] 理包拖拽期间搜索持续推进、箱体延后重建、松手刷新通过")
+end)
+
 V.atFrame(50, function()
     local x, y = Position("lootEntry_" .. dragEntry.token)
     local tx, ty = Position("lootCarryCell_backpack_1_3_1")

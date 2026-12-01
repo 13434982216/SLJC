@@ -351,11 +351,20 @@ local function CheckContextsAndStrictPool()
         local count = 0
         for id, weight in pairs(profile.itemWeights) do
             local item = assert(itemsById[id])
-            assert((item.grade == "gold" or item.grade == "red") and weight == item.dropWeight,
-                "[物资验证] 兼容保险箱混入普通补给或修改旧单件权重")
+            -- 保险箱白名单：金色用 dropWeight、红色用 SafeRedWeights（含收藏类大红）。
+            local expectedWeight = item.grade == "gold" and item.dropWeight or Catalog.SafeRedWeights[item.id]
+            assert((item.grade == "gold" or item.grade == "red") and weight == expectedWeight,
+                "[物资验证] 兼容保险箱混入普通补给或修改单件权重")
             count = count + 1
         end
-        assert(count == #Catalog.Items and count == 30, "[物资验证] 兼容保险箱白名单不是原 30 件")
+        local expectedCount = 0
+        for _, items in ipairs({ Catalog.Items, Catalog.SupplyItems }) do
+            for _, item in ipairs(items) do
+                local w = item.grade == "gold" and item.dropWeight or Catalog.SafeRedWeights[item.id]
+                if w and w > 0 then expectedCount = expectedCount + 1 end
+            end
+        end
+        assert(count == expectedCount, "[物资验证] 兼容保险箱白名单件数不符")
         for _, map in ipairs({ "dam", "nuclear", "space", "valley", "alcatraz" }) do
             assert(Equal(profile, Config.GetProfile(map, expected.mode, "safe")), "[物资验证] 已知地图保险箱兼容丢失")
             local safe = assert(originalGenerate(1, 19, expected.mode, SEED, map, "safe"))
@@ -708,9 +717,10 @@ local function CheckUserMaterials()
         green_air_cooler = { 1, 1, 830 }, green_uhf_reader = { 1, 1, 829 }, green_capacitor = { 1, 1, 823 },
         green_hard_drive = { 1, 1, 825 }, green_circuit_board = { 1, 1, 831 }, green_phone_battery = { 1, 1, 833 }, green_mouse = { 1, 1, 827 },
     }
-    -- 四张新增截图的独立期望：名称、截图价、横宽、纵高、资料页 ID。
+    -- 当前用户物资的独立期望：名称、参考价、横宽、纵高、资料页 ID。
     local collectibles = {
         red_africa_heart = { "巨型钻石原石", 13798384, 1, 1, 1044 },
+        red_blood_diamond = { "血钻原石", 50000000, 2, 2, 1356 },
         red_ocean_tear = { "深海蓝宝石", 32099233, 1, 1, 1204 },
         red_tank_model = { "主战坦克模型", 2142119, 3, 3, 1041 },
         red_chess_board = { "奢华棋盘", 3435702, 3, 3, 1047 },
@@ -722,6 +732,7 @@ local function CheckUserMaterials()
         red_claudius_bust = { "古代大理石半身像", 1392878, 2, 3, 1042 },
         red_fishmoon_scepter = { "黄金权杖首", 7322738, 2, 3, 1353 },
         red_life_support = { "便携式生命支持系统", 648781, 2, 2, 1256 },
+        red_rocket_fuel = { "火箭燃料", 684000, 3, 4, 1355 },
         red_musket_display = { "滑膛枪展品", 736050, 4, 1, 1046 },
         red_gold_crocodile = { "黄金鳄鱼头雕像", 521227, 2, 2, 1227 },
         red_celestial_globe = { "古代天体仪", 578433, 2, 2, 1040 },
@@ -729,7 +740,7 @@ local function CheckUserMaterials()
         gold_spinosaur_claw = { "棘龙爪化石", 350040, 2, 1, 1049 },
         gold_bullion = { "万足金条", 333903, 1, 2, 948 },
         gold_saeed_watch = { "古董怀表", 216831, 1, 1, 950 },
-        gold_luxury_watch = { "名贵机械表", 212469, 1, 1, 949 },
+        gold_luxury_watch = { "劳力士", 212469, 1, 1, 949 },
         gold_gilded_card = { "鎏金卡牌", 197787, 1, 1, 1217 },
         gold_local_jewelry = { "本地特色首饰", 398896, 3, 2, 947 },
         gold_mantel_clock = { "座钟", 199972, 2, 2, 951 },
@@ -778,7 +789,7 @@ local function CheckUserMaterials()
         footprints[id] = { entry[3], entry[4], entry[5] }
         newCount = newCount + 1
     end
-    assert(newCount == 60 and #Catalog.SupplyItems == 88 and #Catalog.LegacySupplyItems == 14,
+    assert(newCount == 62 and #Catalog.SupplyItems == 90 and #Catalog.LegacySupplyItems == 14,
         "[物资验证] 用户物资或旧 ID 兼容数量错误")
     local available = {}
     for _, pointId in ipairs(Config.PointOrder) do
@@ -830,6 +841,9 @@ local function CheckUserMaterials()
                 and #test:GetPlacements("backpack") == 0, "[物资验证] 新物资出售未正确结算或清理占格")
         end
         assert(item.pricePending == (item.id == "green_phone_battery"), "[物资验证] 缺失价格未标记待确认")
+        if item.id == "gold_bullion" or item.id == "gold_luxury_watch" then
+            assert(item.grade == "red", "[物资验证] 金条/劳力士没有使用红色品质兼容旧存档 ID")
+        end
     end
     for _, item in ipairs(Catalog.LegacySupplyItems) do
         assert(Inventory:GetItem(item.id) == item and not available[item.id] and item.dropWeight == nil
@@ -838,7 +852,7 @@ local function CheckUserMaterials()
         assert(item.image and item.image:match("^image/loot/.+%.png$") and cache:Exists(item.image),
             "[物资验证] 旧存档仍显示物资点图片")
     end
-    print("[物资验证] 88 件用户物资（含本轮60件）名称/参考价、真实占格/背包矩形、透明图片及14个旧ID兼容通过")
+    print("[物资验证] 90 件用户物资（含本轮62件）名称/参考价、真实占格/背包矩形、透明图片及14个旧ID兼容通过")
 end
 
 V.atFrame(10, function()

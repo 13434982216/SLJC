@@ -6,6 +6,7 @@ local CarryLayout = require("CarryLayout")
 local MorseGame = require("MorseGame")
 local MapConfig = require("ActionMapConfig")
 local GameAudio = require("GameAudio")
+local AchievementService = require("AchievementService")
 local Session = {}
 
 ---@class LootEntry
@@ -42,6 +43,7 @@ local Session = {}
 ---@field opened number
 ---@field items ActionEarning[]
 ---@field failed boolean? 超时未撤离时为 true
+---@field dropped boolean? 丢包撤离时为 true
 ---@field reason string? 失败原因
 ---@field lostItems ActionEarning[]? 撤离失败丢失的随身物资
 ---@field lostValue number? 丢失物资参考价值
@@ -54,8 +56,14 @@ local round_ = 0
 local seed_ = 1
 local SAFE_COUNT = 4
 local CHEST_COUNT = SAFE_COUNT + #SupplyConfig.PointOrder
--- 行动总时限：3 分钟内未从撤离点离开即判定撤离失败。
-local RAID_SECONDS = 180
+-- 行动总时限：按时限内未从撤离点离开即判定撤离失败。普通 4 分钟，机密 5 分钟，绝密 6 分钟。
+local RAID_SECONDS_BY_MODE = {
+    normal = 240, ["普通"] = 240,
+    confidential = 300, ["机密"] = 300,
+    topSecret = 360, ["绝密"] = 360,
+}
+local DEFAULT_RAID_SECONDS = 240
+local raidSeconds_ = DEFAULT_RAID_SECONDS
 local elapsed_ = 0
 local cash_ = 0
 local opened_ = 0
@@ -67,6 +75,9 @@ local loot_ = {}
 local collected_ = {} -- 旧整批奖励专用防重，不阻止新逐件搜刮。
 ---@type table<number, boolean>
 local openedChests_ = {}
+-- 开箱成就的本局去重表，与结算报表的 openedChests_ 分开维护。
+---@type table<number, boolean>
+local achievementChests_ = {}
 ---@type table<number, LootContainer>
 local containers_ = {}
 ---@type table<number, MorseSession>
@@ -175,6 +186,14 @@ local function MarkOpened(chest)
     opened_ = opened_ + 1
 end
 
+-- 开箱成就独立计数：容器真正打开就上报一次，箱内空不空都不影响。
+-- 与结算报表的 opened_ 解耦，避免改变既有收益口径。
+local function MarkContainerOpened(chest)
+    if achievementChests_[chest] then return end
+    achievementChests_[chest] = true
+    AchievementService.OnContainerOpened()
+end
+
 local function RecordMaterialDelta(before, after)
     for _, item in ipairs(Inventory.Items) do
         if item.category == "material" then
@@ -194,17 +213,17 @@ end
 
 ---@return number 行动总时限（秒）
 function Session.GetRaidDuration()
-    return RAID_SECONDS
+    return raidSeconds_
 end
 
 ---@return number 剩余行动时间（秒）
 function Session.GetRemainingTime()
-    return math.max(0, RAID_SECONDS - elapsed_)
+    return math.max(0, raidSeconds_ - elapsed_)
 end
 
 ---@return boolean
 function Session.IsTimeUp()
-    return active_ and elapsed_ >= RAID_SECONDS
+    return active_ and elapsed_ >= raidSeconds_
 end
 
 ---@param map string?
@@ -221,9 +240,13 @@ function Session.Begin(map, mode, seed)
         and math.floor(seed) or math.random(1, 2147483646)
     elapsed_, cash_, opened_, depositSequence_ = 0, 0, 0, 0
     loot_, collected_, openedChests_, containers_, computerSessions_ = {}, {}, {}, {}, {}
+    achievementChests_ = {}
     report_ = nil
     map_, mode_ = map or "鹰嘴坝区", mode or "普通"
-    print("[行动账本] 开始第 " .. round_ .. " 局：" .. map_ .. " / " .. mode_)
+    -- 时限由本局模式决定；未知模式退回普通时长。
+    raidSeconds_ = RAID_SECONDS_BY_MODE[mode_] or DEFAULT_RAID_SECONDS
+    print("[行动账本] 开始第 " .. round_ .. " 局：" .. map_ .. " / " .. mode_
+        .. "，时限 " .. raidSeconds_ .. " 秒")
     return true
 end
 
@@ -246,9 +269,37 @@ function Session.GetLoot(chest)
         or LootRoll.Generate(chest, round_, mode_, seed_, map_, info.pointId)
     if not container then return nil end
     containers_[chest] = container
+    -- 成就口径：容器真正打开就计数，与箱内是否有物资无关。
+    MarkContainerOpened(chest)
     print("[点位物资] " .. info.name .. " / " .. mode_ .. " 已初始化 " .. #container.entries
         .. " 件，本局重复打开不刷新")
     return container
+end
+
+-- 已被搜空：容器已生成且没有剩余物资；未打开过的容器不算搜过，不能提前抽取。
+---@param chest number
+---@return boolean
+function Session.IsLootCleared(chest)
+    if not active_ or not IsChest(chest) then return false end
+    local container = containers_[chest]
+    if not container then return false end
+    for _, entry in ipairs(container.entries) do
+        if not entry.taken then return false end
+    end
+    return true
+end
+
+-- 是否已经搜过：容器内至少有一件被发现或取走。只读已生成容器，不提前抽取。
+---@param chest number
+---@return boolean
+function Session.IsLootSearched(chest)
+    if not active_ or not IsChest(chest) then return false end
+    local container = containers_[chest]
+    if not container then return false end
+    for _, entry in ipairs(container.entries) do
+        if entry.found or entry.taken then return true end
+    end
+    return false
 end
 
 -- 只读已生成容器；闪烁检查不能调用 GetLoot 提前抽取物资。
@@ -354,6 +405,7 @@ function Session.PutLoot(chest, id, from, sourceIndex, position, expectedRevisio
     }
     RecordMaterialDelta(before, Inventory:GetSnapshot())
     GameAudio.Play("loot_pickup", 0.75)
+    GameAudio.PlayLoot(id, p.width, p.height, 0.82)
     print("[行动账本] 第 " .. chest .. " 个箱子放回 " .. id .. "，只移出一件，现金与仓库数量不变")
     return true, Inventory:GetItem(id).name .. " ×1 已放回物资容器"
 end
@@ -388,6 +440,7 @@ function Session.Extract()
     end
     report_ = { round = round_, map = map_, mode = mode_, elapsed = elapsed_, cash = cash_,
         materialValue = value, total = cash_ + value, opened = opened_, items = items }
+    AchievementService.OnExtract(report_)
     print("[行动账本] 撤离完成，本局结束；现金 " .. cash_ .. "，物资参考价值 " .. value)
     return Session.GetReport()
 end
@@ -403,7 +456,7 @@ function Session.Fail(reason)
     local lostValue, keptValue = 0, 0
     for _, item in ipairs(lostItems) do lostValue = lostValue + item.value end
     for _, item in ipairs(keptItems) do keptValue = keptValue + item.value end
-    report_ = { round = round_, map = map_, mode = mode_, elapsed = elapsed_, cash = 0,
+    report_ = { round = round_, map = map_, mode = mode_, elapsed = math.min(elapsed_, raidSeconds_), cash = 0,
         materialValue = keptValue, total = keptValue, opened = opened_, items = keptItems,
         failed = true, reason = reason or "行动超时",
         lostItems = lostItems, lostValue = lostValue,
@@ -424,14 +477,60 @@ local function CopyEarnings(source)
     return items
 end
 
+---@class BackpackSummary
+---@field kinds number
+---@field count number
+---@field value number
+
+-- 丢包撤离确认框展示的背包损失摘要；以当前实际携带为准，不读本局收益账本。
+---@return BackpackSummary
+function Session.GetBackpackSummary()
+    local kinds, count, value = 0, 0, 0
+    for id, amount in pairs(Inventory:GetSnapshot().carry.backpack or {}) do
+        local item = Inventory:GetItem(id)
+        if item and amount > 0 then
+            kinds = kinds + 1
+            count = count + amount
+            value = value + amount * item.price
+        end
+    end
+    return { kinds = kinds, count = count, value = value }
+end
+
+-- 丢包撤离：背包内容作为撤离代价丢弃，胸挂/口袋/安全箱保留，本局立刻结束。
+---@return ActionReport?
+---@return string?
+function Session.ExtractDropPack()
+    if not active_ then return nil, "当前没有进行中的行动" end
+    local ok, message, dropped, kept = Inventory:DropRaidBackpack()
+    if not ok then return nil, message end
+    active_ = false
+    local droppedValue, keptValue = 0, 0
+    for _, item in ipairs(dropped) do droppedValue = droppedValue + item.value end
+    for _, item in ipairs(kept) do keptValue = keptValue + item.value end
+    ---@type ActionReport
+    local report = { round = round_, map = map_, mode = mode_, elapsed = elapsed_, cash = cash_,
+        materialValue = keptValue, total = cash_ + keptValue, opened = opened_, items = kept,
+        dropped = true, reason = "丢包撤离",
+        lostItems = dropped, lostValue = droppedValue,
+        keptItems = kept, keptValue = keptValue, saved = ok }
+    report_ = report
+    -- 丢包撤离同样是成功撤离，成就口径与正常撤离一致，只是收益按保留物资结算。
+    AchievementService.OnExtract(report)
+    print("[行动账本] 丢包撤离：丢弃背包 " .. #dropped .. " 类物资，参考价值 " .. droppedValue
+        .. "；保留 " .. #kept .. " 类物资，参考价值 " .. keptValue)
+    return Session.GetReport()
+end
+
 ---@return ActionReport?
 function Session.GetReport()
     if not report_ then return nil end
     local copy = { round = report_.round, map = report_.map, mode = report_.mode, elapsed = report_.elapsed,
         cash = report_.cash, materialValue = report_.materialValue, total = report_.total,
         opened = report_.opened, items = CopyEarnings(report_.items) }
-    if report_.failed then
-        copy.failed = true
+    if report_.failed or report_.dropped then
+        if report_.failed then copy.failed = true end
+        if report_.dropped then copy.dropped = true end
         copy.reason = report_.reason
         copy.lostItems = CopyEarnings(report_.lostItems or {})
         copy.lostValue = report_.lostValue

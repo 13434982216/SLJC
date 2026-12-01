@@ -23,7 +23,7 @@ Catalog.GradeColors = {
 }
 
 -- 保险箱必出物资，件数按难度递增：普通 2、机密 3、绝密 4 次抽签，每次必中不空签。
--- 保留同品质内单件权重和各难度原有红/金比例，不是官方爆率。
+-- 品质概率保持原有比例，不因奖池扩容而调整。
 ---@class LootDropProfile
 ---@field rollsMin integer
 ---@field rollsMax integer
@@ -45,6 +45,12 @@ local DROP_WEIGHTS = {
     gold_phone_satellite = 11, gold_ssd = 12, gold_camera = 12, gold_processor = 12,
     gold_cpu = 14, gold_phone = 14, gold_network = 12,
 }
+Catalog.DROP_WEIGHTS = DROP_WEIGHTS
+
+-- 保险箱红色奖池：电子大件沿用原 DROP_WEIGHTS，收藏类大红沿用各自的掉落权重。
+-- 只扩容候选，不调整任何单件或整体爆率；在 SupplyItems 定义之后组装。
+---@type table<string, number>
+Catalog.SafeRedWeights = {}
 
 -- 每项保留本项目规格编号，便于回溯占格定义。
 local FOOTPRINT_SOURCES = {
@@ -120,11 +126,12 @@ local SUPPLY_FOOTPRINT_SOURCES = {
     green_dvd_drive = 826, green_keyboard = 822, green_air_cooler = 830, green_uhf_reader = 829,
     green_capacitor = 823, green_hard_drive = 825, green_circuit_board = 831,
     green_phone_battery = 833, green_mouse = 827,
-    red_africa_heart = 1044, red_ocean_tear = 1204, red_tank_model = 1041,
+    red_africa_heart = 1044, red_blood_diamond = 1356, red_ocean_tear = 1204, red_tank_model = 1041,
     red_chess_board = 1047, red_impressionist_painting = 1203, red_tear_crown = 1048,
     red_fine_porcelain = 1226, red_ifv_model = 1045, red_reis_gramophone = 1050,
     red_claudius_bust = 1042, red_fishmoon_scepter = 1353, red_life_support = 1256,
     red_musket_display = 1046, red_gold_crocodile = 1227, red_celestial_globe = 1040,
+    red_rocket_fuel = 1355,
     gold_gazelle = 1043, gold_spinosaur_claw = 1049, gold_bullion = 948,
     gold_saeed_watch = 950, gold_luxury_watch = 949, gold_gilded_card = 1217,
     gold_local_jewelry = 947, gold_mantel_clock = 951, gold_jeweled_crown = 946,
@@ -148,9 +155,10 @@ local SUPPLY_FOOTPRINT_SOURCES = {
 ---@param height integer
 ---@param dropWeight number
 ---@param pricePending boolean?
+---@param gradeOverride string? 品质覆盖，用于旧 ID 改品质时保持存档兼容
 ---@return TradeItem
-local function SupplyMaterial(id, name, price, width, height, dropWeight, pricePending)
-    local grade = assert(id:match("^([^_]+)_"), "[普通物资目录] ID 缺少品质前缀：" .. id)
+local function SupplyMaterial(id, name, price, width, height, dropWeight, pricePending, gradeOverride)
+    local grade = gradeOverride or assert(id:match("^([^_]+)_"), "[普通物资目录] ID 缺少品质前缀：" .. id)
     local definition = assert(Catalog.Grades[grade], "[普通物资目录] 未知品质：" .. grade)
     local priceNote = pricePending and "价格待确认，暂不计参考价值。"
         or "价格为本项目的本地固定参考价，不是实时市场报价。"
@@ -195,7 +203,8 @@ Catalog.SupplyItems = {
     SupplyMaterial("green_circuit_board", "印刷电路板", 2596, 1, 1, 16),
     SupplyMaterial("green_phone_battery", "手机电池", 0, 1, 1, 14, true),
     SupplyMaterial("green_mouse", "鼠标", 922, 1, 1, 18),
-    -- 本轮新增的 60 件实物；新品追加，不改旧 ID、已有占格或旧保险箱池。
+    -- 本轮新增实物保留存档 ID 与规格；已升级为大红的旧金类物资保留 gold_* ID。
+    SupplyMaterial("red_rocket_fuel", "火箭燃料", 684000, 3, 4, 2),
     SupplyMaterial("red_africa_heart", "巨型钻石原石", 13798384, 1, 1, 1),
     SupplyMaterial("red_ocean_tear", "深海蓝宝石", 32099233, 1, 1, 1),
     SupplyMaterial("red_tank_model", "主战坦克模型", 2142119, 3, 3, 2),
@@ -213,9 +222,9 @@ Catalog.SupplyItems = {
     SupplyMaterial("red_celestial_globe", "古代天体仪", 578433, 2, 2, 5),
     SupplyMaterial("gold_gazelle", "黄金瞪羚", 432780, 2, 2, 3),
     SupplyMaterial("gold_spinosaur_claw", "棘龙爪化石", 350040, 2, 1, 4),
-    SupplyMaterial("gold_bullion", "万足金条", 333903, 1, 2, 4),
+    SupplyMaterial("gold_bullion", "万足金条", 333903, 1, 2, 4, false, "red"),
     SupplyMaterial("gold_saeed_watch", "古董怀表", 216831, 1, 1, 6),
-    SupplyMaterial("gold_luxury_watch", "名贵机械表", 212469, 1, 1, 6),
+    SupplyMaterial("gold_luxury_watch", "劳力士", 212469, 1, 1, 6, false, "red"),
     SupplyMaterial("gold_gilded_card", "鎏金卡牌", 197787, 1, 1, 6),
     SupplyMaterial("gold_local_jewelry", "本地特色首饰", 398896, 3, 2, 3),
     SupplyMaterial("gold_mantel_clock", "座钟", 199972, 2, 2, 6),
@@ -257,6 +266,8 @@ Catalog.SupplyItems = {
     SupplyMaterial("green_asara_ceramics", "民族风陶瓷", 5858, 2, 2, 10),
     SupplyMaterial("green_sun_disc", "太阳碟", 5235, 2, 2, 10),
     SupplyMaterial("green_sphinx_statue", "古老的斯芬克斯像", 5058, 2, 2, 10),
+    -- 追加在末尾：前面的累计权重边界不变，仅新增这一件候选。
+    SupplyMaterial("red_blood_diamond", "血钻原石", 50000000, 2, 2, 1),
 }
 
 -- 旧存档可能持有此前的概念补给 ID：只兼容读档，不进入新掉落池。
@@ -301,6 +312,137 @@ for _, entry in ipairs(legacy) do
             break
         end
     end
+end
+
+-- ============================================================================
+-- 物资类型：仅用于交易行物资图鉴的左侧分类，不影响掉落、占格或价格。
+-- 每件在册物资都必须归入且只归入一类，漏标会在加载时报错，避免图鉴里出现无名分类。
+-- ============================================================================
+
+---@class LootKind
+---@field key string
+---@field name string
+---@field note string 一句话说明该类型收录什么
+
+-- 顺序即图鉴左侧的展示顺序：先实用物资，再收藏与装饰。
+---@type LootKind[]
+Catalog.KindList = {
+    { key = "electronics", name = "电子设备", note = "电脑、电台、影像与各类电子元件" },
+    { key = "weapons", name = "军械模型", note = "枪械展品、冷兵器与军械模型" },
+    { key = "jewelry", name = "珠宝贵金属", note = "宝石、首饰、金条与纪念铸币" },
+    { key = "art", name = "艺术品古董", note = "绘画、瓷器、雕塑与古董摆件" },
+    { key = "daily", name = "日用杂项", note = "酒具、灯具、文具等生活器物" },
+}
+
+---@type table<string, LootKind>
+Catalog.Kinds = {}
+for _, kind in ipairs(Catalog.KindList) do Catalog.Kinds[kind.key] = kind end
+
+-- id → 类型。按类型分组书写，便于核对同一批物资是否归类一致。
+local KIND_IDS = {
+    electronics = {
+        -- 原电子物资目录 30 件
+        "red_radar", "red_supercomputer", "red_disk_array", "red_blade_server", "red_flight_recorder",
+        "red_laptop", "red_info_terminal", "red_radio", "red_video_camera", "red_drone",
+        "red_control_terminal", "red_gpu", "red_ankle_monitor", "red_receiver", "red_sensor",
+        "gold_large_radio", "gold_headset", "gold_satellite", "gold_slr", "gold_glasses",
+        "gold_lens", "gold_binoculars", "gold_ballistics", "gold_phone_satellite", "gold_ssd",
+        "gold_camera", "gold_processor", "gold_cpu", "gold_phone", "gold_network",
+        -- 用户截图物资中的电子件
+        "gold_brain_terminal", "purple_thermal_imager", "purple_damaged_thermal", "purple_wide_lens",
+        "purple_motherboard", "purple_ssd", "purple_sound_card", "purple_gs5_controller", "purple_speaker",
+        "purple_ram", "purple_hifi_card", "purple_radio", "purple_spy_pen", "purple_interferer",
+        "blue_solar_panel", "blue_relay", "blue_memory_card", "blue_audio_player",
+        "green_power_supply", "green_dvd_drive", "green_keyboard", "green_air_cooler", "green_uhf_reader",
+        "green_capacitor", "green_hard_drive", "green_circuit_board", "green_phone_battery", "green_mouse",
+        "red_life_support",
+        "red_rocket_fuel",
+    },
+    weapons = {
+        "red_tank_model", "red_ifv_model", "red_musket_display", "gold_saeed_crossbow",
+        "gold_ceremonial_dagger", "purple_pirate_cutlass", "purple_totem_arrow", "blue_ammo_production_parts",
+    },
+    jewelry = {
+        "red_africa_heart", "red_blood_diamond", "red_ocean_tear", "red_tear_crown", "red_fishmoon_scepter",
+        "gold_bullion", "gold_luxury_watch", "gold_local_jewelry", "gold_jeweled_crown", "gold_laurel_crown", "gold_dancing_lady", "gold_merit_medal",
+        "gold_saeed_watch", "gold_guard_ring", "gold_gathros_judgment", "gold_raven_pendant", "gold_pirate_coin",
+        "gold_clam_pearls", "purple_gold_badge", "purple_consort_earrings",
+        "blue_dancing_lady", "blue_pirate_silver_coin",
+    },
+    art = {
+        "red_chess_board", "red_impressionist_painting", "red_fine_porcelain", "red_reis_gramophone",
+        "red_claudius_bust", "red_gold_crocodile", "red_celestial_globe", "gold_gazelle",
+        "gold_spinosaur_claw", "gold_gilded_card", "gold_mantel_clock", "gold_hummel_figurine",
+        "gold_reis_music_book", "gold_employee_award", "gold_telepathy_cube", "gold_clockwork_music_box",
+        "purple_horn_wall_decor", "blue_pirate_spyglass", "blue_bird_sculpture",
+        "green_asara_ceramics", "green_sun_disc", "green_sphinx_statue",
+    },
+    daily = {
+        "gold_asara_goblet", "gold_pen", "gold_mosaic_lamp", "gold_asara_lantern",
+        "gold_asara_water_jug", "gold_asara_wine_jug", "purple_coffee_cup", "blue_wristband",
+    },
+}
+
+-- 回填类型并核对：图鉴只收录当前掉落池，旧版兼容物品不参与分类。
+---@type table<string, string>
+local KIND_OF = {}
+for kind, ids in pairs(KIND_IDS) do
+    for _, id in ipairs(ids) do
+        assert(not KIND_OF[id], "[物资图鉴] 物资重复归类：" .. id)
+        KIND_OF[id] = kind
+    end
+end
+
+-- 图鉴条目：在通用物品结构上补一个必填的类型键。
+---@class LootCodexItem : TradeItem
+---@field kind string
+
+---@type LootCodexItem[]
+Catalog.CodexItems = {}
+local function RegisterCodex(items)
+    for _, item in ipairs(items) do
+        local kind = assert(KIND_OF[item.id], "[物资图鉴] 物资未归类：" .. item.id)
+        ---@cast item LootCodexItem
+        item.kind = kind
+        Catalog.CodexItems[#Catalog.CodexItems + 1] = item
+    end
+end
+RegisterCodex(Catalog.Items)
+RegisterCodex(Catalog.SupplyItems)
+
+-- 归类表里写了但目录中不存在的 id，说明改名或删除后忘了同步，直接报错。
+local inCodex = {}
+for _, item in ipairs(Catalog.CodexItems) do inCodex[item.id] = true end
+for id in pairs(KIND_OF) do
+    assert(inCodex[id], "[物资图鉴] 归类表中的物资不存在：" .. id)
+end
+
+-- 每个类型至少收录一件，空分类不应出现在左侧列表。
+local kindCounts = {}
+for _, item in ipairs(Catalog.CodexItems) do
+    kindCounts[item.kind] = (kindCounts[item.kind] or 0) + 1
+end
+for _, kind in ipairs(Catalog.KindList) do
+    assert(kindCounts[kind.key], "[物资图鉴] 类型下没有物资：" .. kind.key)
+end
+Catalog.KindCounts = kindCounts
+
+---@param id string
+---@return string? 类型键
+function Catalog.KindOf(id)
+    for _, item in ipairs(Catalog.CodexItems) do
+        if item.id == id then return item.kind end
+    end
+    return nil
+end
+
+-- 保险箱红色奖池组装：电子类取原 DROP_WEIGHTS，收藏类取 SupplyMaterial 自带的 dropWeight。
+-- 只扩展候选范围，不改任何单件权重，因此各件相对稀有度与原设计一致。
+for _, item in ipairs(Catalog.Items) do
+    if item.grade == "red" then Catalog.SafeRedWeights[item.id] = item.dropWeight end
+end
+for _, item in ipairs(Catalog.SupplyItems) do
+    if item.grade == "red" then Catalog.SafeRedWeights[item.id] = item.dropWeight end
 end
 
 return Catalog

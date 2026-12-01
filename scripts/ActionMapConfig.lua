@@ -24,6 +24,7 @@ local Config = {}
 ---@field supplies ActionSupplyMarker[]
 ---@field safes ActionSafeMarker[]
 ---@field exit {x: number, y: number, name: string}
+---@field dropExit {x: number, y: number, name: string}
 
 ---@type table<string, ActionMapDefinition>
 local maps = {
@@ -63,6 +64,7 @@ local maps = {
             { name = "坝顶 · 联锁保管区", x = 0.562, y = 0.170, chest = 27, lockStyle = "wall", doors = 10 },
         },
         exit = { x = 0.2607, y = 0.5722, name = "水泥厂西南 · 固定撤离点" },
+        dropExit = { x = 0.845, y = 0.185, name = "坝区东北 · 丢包撤离点" },
     },
     space = {
         id = "space", name = "苍穹发射场", image = "image/space_map_clean.png", width = 1920, height = 1080,
@@ -98,6 +100,7 @@ local maps = {
             { name = "检修库区 · 保险箱", x = 0.680, y = 0.780, chest = 4 },
         },
         exit = { x = 0.830, y = 0.520, name = "试车场东侧 · 固定撤离点" },
+        dropExit = { x = 0.095, y = 0.855, name = "试车场西南 · 丢包撤离点" },
     },
     nuclear = {
         id = "nuclear", name = "碧流能源站", image = "image/nuclear_map_clean.png", width = 1920, height = 1080,
@@ -133,6 +136,7 @@ local maps = {
             { name = "宿舍区 · 保险箱", x = 0.160, y = 0.720, chest = 4 },
         },
         exit = { x = 0.040, y = 0.505, name = "厂区西门 · 固定撤离点" },
+        dropExit = { x = 0.910, y = 0.820, name = "厂区东南 · 丢包撤离点" },
     },
 }
 local aliases = {

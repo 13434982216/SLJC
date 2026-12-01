@@ -68,3 +68,8 @@ CLAUDE.md
 /.opencode
 
 .maker-preview/
+
+# Maker 默认忽略规则（自动补充；平台内容不应提交）
+
+# Maker 默认忽略规则（自动补充；平台内容不应提交）
+/.cache/

@@ -99,25 +99,34 @@ function Page.IsVisible()
 end
 
 --- 当前进度下按钮应显示的文案。
----@param tier DailySafeTier
----@param claimed boolean
+---@param tier SafeCaseTier
+---@param active boolean
 ---@param watched number
 ---@return string
-local function ActionText(tier, claimed, watched)
-    if claimed then return "已领取" end
+local function ActionText(tier, active, watched)
+    if active then return "有效期内" end
     if tier.ads == 0 then return "免费领取" end
     if watched >= tier.ads then return "立即领取" end
     return string.format("看广告 +1  %d/%d", watched, tier.ads)
 end
 
---- 右侧进度说明。
----@param tier DailySafeTier
----@param claimed boolean
----@param watched number
+-- 把剩余秒数格式化为 HH:MM:SS。
+---@param seconds number
 ---@return string
-local function StatusText(tier, claimed, watched)
-    if claimed then return "今日已领取 · 明日重置" end
-    if tier.ads == 0 then return "无需广告" end
+local function Clock(seconds)
+    seconds = math.max(0, math.floor(seconds))
+    return string.format("%02d:%02d:%02d", math.floor(seconds / 3600), math.floor(seconds / 60) % 60, seconds % 60)
+end
+
+--- 右侧进度说明。
+---@param tier SafeCaseTier
+---@param active boolean
+---@param watched number
+---@param remaining number
+---@return string
+local function StatusText(tier, active, watched, remaining)
+    if active then return "剩余 " .. Clock(remaining) end
+    if tier.ads == 0 then return "未领取 · 可立即获取" end
     if watched >= tier.ads then return "广告已完成 · 可领取" end
     return string.format("广告进度 %d / %d", watched, tier.ads)
 end
@@ -145,35 +154,40 @@ function Page.Refresh()
     local state = Inventory:GetDailySafe()
     local current = Inventory:GetEquipped("safe")
     if storage_ then storage_:SetText(Service.GetStorageMessage()) end
-    local seconds = math.max(0, (state.day + 1) * Config.DAY_SECONDS - Config.UTC_OFFSET - Config.Now())
-    if countdown_ then
-        countdown_:SetText(string.format("%02d:%02d:%02d",
-            math.floor(seconds / 3600), math.floor(seconds / 60) % 60, seconds % 60))
+    local now = Config.Now()
+    -- 顶部倒计时显示最近一次到期的箱体，各级独立计时。
+    local nearest = 0
+    for level = 1, Config.Count() do
+        local remaining = Inventory:GetSafeRemaining(level, now)
+        if remaining > 0 and (nearest == 0 or remaining < nearest) then nearest = remaining end
     end
+    if countdown_ then countdown_:SetText(nearest > 0 and Clock(nearest) or "--:--:--") end
 
     for level, row in ipairs(rows_) do
         local tier = Config.Tiers[level]
-        local claimed, watched = state.claimed[level], state.ads[level]
-        local active = current ~= nil and current.id == tier.id
+        local remaining = Inventory:GetSafeRemaining(level, now)
+        local active = remaining > 0
+        local watched = state.ads[level]
+        local equipped = current ~= nil and current.id == tier.id
         local picked = level == selected_
         -- 选中行高亮左边框，装备中行点亮状态点，两者独立表达。
         row.row:SetStyle({
             backgroundColor = picked and C.surfaceHi or C.surface,
             borderLeftWidth = 2,
-            borderLeftColor = picked and C.accent or (active and C.accentDim or C.line),
+            borderLeftColor = picked and C.accent or (equipped and C.accentDim or C.line),
             borderColor = picked and C.line or { 0, 0, 0, 0 },
         })
-        row.dot:SetBackgroundColor(active and C.accent or (claimed and C.faint or C.line))
+        row.dot:SetBackgroundColor(equipped and C.accent or (active and C.faint or C.line))
         row.level:SetFontColor(picked and C.accent or C.faint)
-        row.name:SetFontColor(claimed and C.dim or C.text)
-        row.status:SetText(StatusText(tier, claimed, watched))
-        row.status:SetFontColor(claimed and C.faint or (watched >= tier.ads and C.accent or C.dim))
-        row.bar:SetValue(tier.ads == 0 and (claimed and 1 or 0) or watched / tier.ads)
-        row.action:SetText(ActionText(tier, claimed, watched))
-        row.action:SetDisabled(claimed or Service.IsBusy())
+        row.name:SetFontColor(active and C.dim or C.text)
+        row.status:SetText(StatusText(tier, active, watched, remaining))
+        row.status:SetFontColor(active and C.faint or (watched >= tier.ads and C.accent or C.dim))
+        row.bar:SetValue(tier.ads == 0 and (active and 1 or 0) or watched / tier.ads)
+        row.action:SetText(ActionText(tier, active, watched))
+        row.action:SetDisabled(active or Service.IsBusy())
         row.action:SetStyle({
-            borderColor = claimed and C.line or (watched >= tier.ads or tier.ads == 0) and C.accent or C.accentDim,
-            textColor = claimed and C.faint or (watched >= tier.ads or tier.ads == 0) and C.accent or C.dim,
+            borderColor = active and C.line or (watched >= tier.ads or tier.ads == 0) and C.accent or C.accentDim,
+            textColor = active and C.faint or (watched >= tier.ads or tier.ads == 0) and C.accent or C.dim,
         })
     end
     RefreshDetail(current)
@@ -286,7 +300,7 @@ function Page.Show()
     if not root_ then return end
     root_:Show()
     if feedback_ then
-        feedback_:SetText("各等级广告次数独立累计，领取后自动装备更高等级安全箱")
+        feedback_:SetText("各等级广告次数独立累计，领取后有效期 24 小时，到期需重新领取")
         feedback_:SetFontColor(C.dim)
     end
     Page.UpdateLayout(true)
@@ -421,8 +435,8 @@ function Page.Build(onBack)
             Text(nil, "领取规则", 11, C.text, { fontWeight = "bold", height = 18, letterSpacing = 1 }),
             Rule("广告次数按等级独立累计，互不占用", C.dim),
             Rule("完整观看才计次；提前关闭不计入进度", C.dim),
-            Rule("每个等级每天限领一次，领取后自动装备", C.dim),
-            Rule("次日 00:00 重置，箱内物资自动回库不丢失", C.gold),
+            Rule("有效期从领取时刻起算 24 小时，到期后可再次领取", C.gold),
+            Rule("到期箱内物资自动回库，数量与信用点不会丢失", C.gold),
         } }
 
     -- 滚动内容至少撑满视口，规则面板再吃掉剩余高度，窄屏时随列表一起滚动。
@@ -459,12 +473,12 @@ function Page.Build(onBack)
                                 { fontWeight = "bold", letterSpacing = 4, height = 36, lineHeight = 1.1,
                                     verticalAlign = "middle" }),
                             UI.Panel { flexDirection = "row", alignItems = "center", gap = 8, children = {
-                                Text(nil, "SECURE CONTAINER", 8, C.faint, { letterSpacing = 2, height = 14 }),
+                                Text(nil, "限时安全箱", 8, C.faint, { letterSpacing = 2, height = 14 }),
                                 storage_,
                             } },
                         } },
                         UI.Panel { alignItems = "flex-end", gap = 1, flexShrink = 0, children = {
-                            Text(nil, "每日重置", 9, C.faint), countdown_ } },
+                            Text(nil, "最近到期", 9, C.faint), countdown_ } },
                     } },
                     body,
                     feedback_,

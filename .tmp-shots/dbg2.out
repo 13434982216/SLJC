@@ -1,0 +1,53 @@
+[2026-10-24 22_31_47_670][0] INFO: DownloadManager initialized
+[2026-10-24 22_31_47_672][0] INFO: a couple of Subsystems registered finish.
+[2026-10-24 22_31_47_672][0] INFO: Engine construct finish.
+[2026-10-24 22_31_47_680][0] WARNING: -graphicsheadless ignored: -graphicssurfaceless takes precedence (real GLES rendering vs Noop); the two are mutually exclusive.
+/workspace/engine/Source/ThirdParty/bgfx-all/bgfx/src/renderer_gl.cpp (2722): LOG GLES render pass: supported=1 inputs=1 transient=1 sampleDepth=0 noncoherent=0
+/workspace/engine/Source/ThirdParty/bgfx-all/bgfx/src/renderer_gl.cpp (2731): LOG Support Color buffer fetch.
+[2026-10-24 22_31_48_199][0] ERROR: Could not initialize audio output
+[2026-10-24 22_31_48_204][0] WARNING: Directory[/resources/runtime/cli/AgentProject] not exists.
+[2026-10-24 22_31_48_681][22] WARNING: DownloadManager: no resources resolved for batch download
+[2026-10-24 22_31_50_568][55]INFO[i18n] loadConfig: uuid='Q4M3GntfTmiNZCdTeiz5Kg' engine='Q4M3GntfTmiNZCdTeiz5Kg' match=true
+[2026-10-24 22_31_50_572][55]INFO[i18n] loadConfig: engine fallback, support_langs='zh_CN'
+[2026-10-24 22_31_50_572][55]INFO[i18n] PreloadI18nStep: resolved='zh_CN'
+[2026-10-24 22_31_50_574][55] WARNING: DownloadManager: no resources resolved for batch download
+[2026-10-24 22_31_52_136][74][Script] IsNetworkMode:    false
+[2026-10-24 22_31_52_155][74][Script] [InputAdaptor] Loading input event adaptor...
+[2026-10-24 22_31_52_155][74][Script] [InputAdaptor] Hooked SubscribeToEvent for event mapping.
+[2026-10-24 22_31_52_155][74][Script] [InputAdaptor] Platform: Linux, isTouchPlatform: false
+[2026-10-24 22_31_52_155][74][Script] [InputAdaptor] Hooked Input methods for touch emulation fallback.
+[2026-10-24 22_31_52_158][74][Script] Check Transition.lua SimpleGrid.lua
+[2026-10-24 22_31_52_329][74][Script] [胸挂目录] 已加载 15 款胸挂与 15 款皮肤
+[2026-10-24 22_31_52_334][74][Script] [背包目录] 已加载 13 款背包与 13 款皮肤，旧型号保留存档兼容
+[2026-10-24 22_31_52_342][74][Script] [物资目录] 已加载 30 件原有物资与 88 件用户截图物资；旧补给 ID 仅保留存档兼容
+[2026-10-24 22_31_52_542][74][Script] [交易库存] 已恢复账户，余额：1500k
+[2026-10-24 22_31_52_550][74][Script] [音效] 已加载 safe_open，1.20 秒，48000 Hz，循环 false
+[2026-10-24 22_31_52_558][74][Script] [音效] 已加载 wish_unlucky，5.51 秒，44100 Hz，循环 false
+[2026-10-24 22_31_52_567][74][Script] [音效] 已加载 wish_jackpot，5.67 秒，44100 Hz，循环 false
+[2026-10-24 22_31_52_575][74][Script] [音效] 已加载 safe_unlock，3.00 秒，48000 Hz，循环 true
+[2026-10-24 22_31_52_582][74][Script] [音效] 已加载 wish_worthless，3.92 秒，44100 Hz，循环 false
+[2026-10-24 22_31_52_588][74][Script] [音效] 已加载 wish_wait，3.60 秒，44100 Hz，循环 false
+[2026-10-24 22_31_52_597][74][Script] [音效] 已加载 wish_congrats，6.77 秒，44100 Hz，循环 false
+[2026-10-24 22_31_52_604][74][Script] [音效] 已加载 wish_rich，6.09 秒，44100 Hz，循环 false
+[2026-10-24 22_31_52_613][74][Script] [音效] 已加载 loot_search，3.00 秒，48000 Hz，循环 true
+[2026-10-24 22_31_52_619][74][Script] [音效] 已加载 loot_pickup，0.60 秒，48000 Hz，循环 false
+[2026-10-24 22_31_52_619][74][Script] [财富榜] 云变量不可用，仅本地展示
+[2026-10-24 22_31_52_620][74][Script] [昵称] 尚未设置昵称，进入后需设置
+[2026-10-24 22_31_52_620][74][Script] [成就] 当前环境没有成就 SDK，上报将跳过（仅 TapTap 手机端与 PC 客户端生效）
+[2026-10-24 22_31_52_624][74][Script] [资源预加载] 启动：216 张图片，每帧最多 2 张，预算 4 ms
+[2026-10-24 22_31_52_624][74][Script] [保险箱] 界面启动：原保险箱滚轮破解，坝顶联锁行动柜墙同步解锁；F 交互、空格开锁、Esc 退出
+[2026-10-24 22_31_52_746][76][Script] [资源预加载] 下载游戏图片 / 0% / 共 216 张图片，0 张需要下载
+[2026-10-24 22_31_52_746][76][Script] [资源预加载] 图片已在本地，跳过网络下载
+[2026-10-24 22_31_52_747][77][Script] [资源预加载] 预热图片缓存 / 70% / 0 / 216 张
+[2026-10-24 22_31_54_671][130][Script] [资源预加载] 预热图片缓存 / 80% / 78 / 216 张 · 分帧处理，避免集中解码卡顿
+[2026-10-24 22_31_55_630][186][Script] [资源预加载] 预热图片缓存 / 90% / 155 / 216 张 · 分帧处理，避免集中解码卡顿
+[2026-10-24 22_31_57_050][237][Script] [行动地图] 22 个可搜刮点、5 个独立保险箱，缩放范围 1–4 倍
+[2026-10-24 22_31_57_109][237][Script] [物资搜刮] 左玩家携行、右物资容器网格界面已创建
+[2026-10-24 22_31_57_135][237][Script] [交易UI] 交易行已创建，商品使用本地胸挂素材和分隔收纳定义
+[2026-10-24 22_31_57_140][237][Script] [行动整备] 界面已创建，复用本地参考素材与交易账户
+[2026-10-24 22_31_57_156][237][Script] [部署UI] 概念界面创建：5 张地图，模式按地图配置，进入行动时扣除对应费用
+[2026-10-24 22_31_57_162][237][Script] [安全箱] 双栏页面已创建
+[2026-10-24 22_31_57_179][237][Script] [财富榜] 页面已创建
+[2026-10-24 22_31_57_183][237][Script] [资源预加载] 失败：界面初始化异常，请重新启动游戏
+[2026-10-24 22_31_57_183][237][Script] [资源预加载] 界面初始化异常：[string "urhox-libs/Engine/i18n"]:848: bad argument #4 to '_orig_string_format' (number has no integer representation)
+[2026-10-24 22_31_59_289][302][Script] [音效] 已释放全部声源

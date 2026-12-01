@@ -41,6 +41,7 @@ local EXPECTED_FOOTPRINTS = {
     gold_binoculars = { 2, 2 }, gold_ballistics = { 2, 1 }, gold_phone_satellite = { 1, 2 },
     gold_ssd = { 1, 1 }, gold_camera = { 1, 1 }, gold_processor = { 1, 1 },
     gold_cpu = { 1, 1 }, gold_phone = { 1, 1 }, gold_network = { 1, 1 },
+    red_blood_diamond = { 2, 2 },
 }
 
 local function Equal(a, b)
@@ -79,7 +80,7 @@ end
 
 local function CheckCatalogAndBoundaries()
     assert(#Catalog.Items == 30, "随机池不是30项电子物资")
-    local ids, totals = {}, { gold = 0, red = 0 }
+    local ids = {}
     for _, item in ipairs(Catalog.Items) do
         assert(not ids[item.id] and item.id ~= "documents" and item.id ~= "gold", "随机池重复或含旧保底物资")
         ids[item.id] = true
@@ -93,10 +94,32 @@ local function CheckCatalogAndBoundaries()
             and w == item.gridWidth and h == item.gridHeight and w >= 1 and h >= 1
             and w <= 8 and h <= 8 and w == math.floor(w) and h == math.floor(h), "物资不符合已交叉核实的真实占格：" .. item.id)
         assert(item.footprintVerified == true and type(item.footprintSource) == "string"
-            and item.footprintSource:match("^https?://.+"), "真实占格缺少已核实标记/来源URL：" .. item.id)
-        totals[item.grade] = totals[item.grade] + item.dropWeight
+            and item.footprintSource:match("^project://footprint/%d+$"), "真实占格缺少已核实标记/项目规格来源：" .. item.id)
+    end
+    -- 保险箱奖池：金色用 DROP_WEIGHTS，红色用 SafeRedWeights（含收藏类大红），两者合并成实际抽签总和。
+    local totals = { gold = 0, red = 0 }
+    for _, items in ipairs({ Catalog.Items, Catalog.SupplyItems }) do
+        for _, item in ipairs(items) do
+            local weight = item.grade == "gold" and item.dropWeight or Catalog.SafeRedWeights[item.id]
+            if weight and weight > 0 then totals[item.grade] = totals[item.grade] + weight end
+        end
     end
     assert(totals.gold > 0 and totals.red > 0)
+    -- 收藏类大红必须全部进入保险箱奖池，且奖池不得混入金件或非大红。
+    local redInPools = 0
+    for _, item in ipairs(Catalog.SupplyItems) do
+        if item.grade == "red" then
+            redInPools = redInPools + 1
+            assert(Catalog.SafeRedWeights[item.id] and Catalog.SafeRedWeights[item.id] > 0,
+                "收藏类大红未进入保险箱奖池：" .. item.id)
+        end
+    end
+    assert(redInPools == 19, "收藏类大红数量不是 19")
+    for id, weight in pairs(Catalog.SafeRedWeights) do
+        ---@type TradeItem?
+        local entry = Inventory:GetItem(id)
+        assert(entry and entry.grade == "red" and weight > 0, "保险箱奖池混入非大红或零权重：" .. id)
+    end
     for id in pairs(EXPECTED_FOOTPRINTS) do assert(ids[id], "已核实目录缺少物资：" .. id) end
     assert(Inventory:GetItem("documents").price == 45000 and Inventory:GetItem("gold").price == 80000,
         "旧文件/金条展示价格兼容丢失")
@@ -117,13 +140,21 @@ local function CheckCatalogAndBoundaries()
             assert(goldStart and goldEnd and goldStart.grade == "gold" and goldEnd.grade == "gold"
                 and redStart and redEnd and redStart.grade == "red" and redEnd.grade == "red",
                 "品质边界没有按原gold:red比值归一化，或仍生成空签：" .. mode)
+            ---@type table<string, number>
             local cumulative = { gold = 0, red = 0 }
-            for _, item in ipairs(Catalog.Items) do
-                local gradeDraw = item.grade == "gold" and redEdge / 2 or (redEdge + 1) / 2
-                local itemDraw = (cumulative[item.grade] + item.dropWeight / 2) / totals[item.grade]
-                assert(ScriptedRoll(mode, { gradeDraw, itemDraw }) == item,
-                    "30项目录存在无法按单件权重选中的物资：" .. item.id .. "/" .. mode)
-                cumulative[item.grade] = cumulative[item.grade] + item.dropWeight
+            -- 金色按 DROP_WEIGHTS、红色按保险箱奖池 SafeRedWeights（含收藏类大红）累加。
+            for _, items in ipairs({ Catalog.Items, Catalog.SupplyItems }) do
+                for _, item in ipairs(items) do
+                    local entry = item --[[@as TradeItem]]
+                    local weight = entry.grade == "gold" and entry.dropWeight or Catalog.SafeRedWeights[entry.id]
+                    if weight and weight > 0 then
+                        local gradeDraw = entry.grade == "gold" and redEdge / 2 or (redEdge + 1) / 2
+                        local itemDraw = (cumulative[entry.grade] + weight / 2) / totals[entry.grade]
+                        assert(ScriptedRoll(mode, { gradeDraw, itemDraw }) == entry,
+                            "保险箱奖池存在无法按单件权重选中的物资：" .. entry.id .. "/" .. mode)
+                        cumulative[entry.grade] = cumulative[entry.grade] + weight
+                    end
+                end
             end
         end
     end

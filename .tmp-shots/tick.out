@@ -1,0 +1,400 @@
+[2026-11-27 21_50_18_045][0] ERROR: Could not initialize audio output
+[2026-11-27 21_50_18_075][1] ERROR: Failed to compile vertex shader UI(DIFFMAP GAMMA_IN_SHADERING MIXCOLOR VERTEXCOLOR):
+shader compile skipped (graphics headless)
+[2026-11-27 21_50_18_075][1] ERROR: Failed to compile pixel shader UI(DIFFMAP GAMMA_IN_SHADERING MIXCOLOR OPACITY VERTEXCOLOR):
+shader compile skipped (graphics headless)
+[2026-11-27 21_50_18_075][1] ERROR: Failed to compile vertex shader UI(DIFFMAP):
+shader compile skipped (graphics headless)
+[2026-11-27 21_50_18_075][1] ERROR: Failed to compile pixel shader UI(DIFFMAP OPACITY):
+shader compile skipped (graphics headless)
+[2026-11-27 21_50_17_758][0] INFO: DownloadManager initialized
+[2026-11-27 21_50_17_759][0] INFO: a couple of Subsystems registered finish.
+[2026-11-27 21_50_17_760][0] INFO: Engine construct finish.
+[2026-11-27 21_50_17_770][0] INFO: Engine initialize begin.
+[2026-11-27 21_50_17_770][0] INFO: Rendering pipeline: forward
+[2026-11-27 21_50_17_772][0] INFO: Engine resourcePrefixPath: /resources/runtime/cli/, resource: Res
+[2026-11-27 21_50_17_772][0] INFO: Added resource path /resources/runtime/cli/Res/
+[2026-11-27 21_50_17_772][0] INFO: Now resource dir: 
+[2026-11-27 21_50_17_772][0] INFO: 0 - /resources/runtime/cli/Res/
+[2026-11-27 21_50_17_794][0] INFO: AddPackageFile '/resources/runtime/cli/Autoload/CoreData.pak' to cache
+[2026-11-27 21_50_17_794][0] INFO: PackageFile::Open, /resources/runtime/cli/Autoload/CoreData.pak, 0
+[2026-11-27 21_50_17_801][0] INFO: UZSD package opened: /resources/runtime/cli/Autoload/CoreData.pak, 127 entries (126 unique blocks), decompressed 66741 -> 155361 bytes, dict 8128 bytes
+[2026-11-27 21_50_17_801][0] INFO: Added resource package CoreData
+[2026-11-27 21_50_17_801][0] INFO: AddPackageFile '/resources/runtime/cli/Autoload/Data.pak' to cache
+[2026-11-27 21_50_17_801][0] INFO: PackageFile::Open, /resources/runtime/cli/Autoload/Data.pak, 0
+[2026-11-27 21_50_17_895][0] INFO: UZSD package opened: /resources/runtime/cli/Autoload/Data.pak, 1539 entries (1452 unique blocks), decompressed 16827390 -> 32954002 bytes, dict 23425 bytes
+[2026-11-27 21_50_17_895][0] INFO: Added resource package Data
+[2026-11-27 21_50_17_895][0] INFO: AddPackageFile '/resources/runtime/cli/Autoload/Res.pak' to cache
+[2026-11-27 21_50_17_895][0] INFO: PackageFile::Open, /resources/runtime/cli/Autoload/Res.pak, 0
+[2026-11-27 21_50_18_033][0] INFO: UZSD package opened: /resources/runtime/cli/Autoload/Res.pak, 675 entries (653 unique blocks), decompressed 31614323 -> 78653622 bytes, dict 58424 bytes
+[2026-11-27 21_50_18_033][0] INFO: Added resource package Res
+[2026-11-27 21_50_18_033][0] WARNING: Graphics::SetMode called with zero dimensions: 0x0 (will maximize window)
+[2026-11-27 21_50_18_038][0] INFO: computeShaderSupport 1,caps->supported:4,aps->supported & BGFX_CAPS_INDEX32:4096
+[2026-11-27 21_50_18_038][0] INFO: Detected 0 GPUs
+[2026-11-27 21_50_18_038][0] INFO: Selected GPU name: 
+[2026-11-27 21_50_18_038][0] INFO: Renderer Type: Noop
+[2026-11-27 21_50_18_038][0] INFO: CheckFeatureSupport => CpuInstance=1, _R32I=1, _R32U=1, _R32F=1, _RGBA16F=1, _RGBA32F=1, MaxTextureSizeLimit=16384
+[2026-11-27 21_50_18_038][0] INFO: Graphics mode: 2040x1080 (logic=2040x1080, dpr=1) windowed monitor 0
+[2026-11-27 21_50_18_038][0] INFO: Initialized input
+[2026-11-27 21_50_18_038][0] INFO: Initialized user interface
+[2026-11-27 21_50_18_041][0] INFO: Initialized renderer
+[2026-11-27 21_50_18_041][0] INFO: Scene multisample limit 1
+[2026-11-27 21_50_18_045][0] INFO: Initialized graphics & audio output.
+[2026-11-27 21_50_18_045][0] INFO: Initialized engine
+[2026-11-27 21_50_18_045][0] INFO: LogUploader: auto-upload disabled (no SLS URL), UploadLogPack still available on demand
+[2026-11-27 21_50_18_049][0] INFO: Device Max Storage Block Binding Range: 16
+[2026-11-27 21_50_18_049][0] WARNING: Directory[/resources/runtime/cli/AgentProject] not exists.
+[2026-11-27 21_50_18_054][0] INFO: UrhoXRuntime: using local ProjectBuilder manifest: /workspace/dist/latest.json
+[2026-11-27 21_50_18_056][0] WARNING: Shader cache package not found: shadercache_glsl.pak
+[2026-11-27 21_50_18_056][0] INFO: Custom Lua require system installed (module cache active)
+[2026-11-27 21_50_18_063][0] INFO: Lua 5.4: Generational GC enabled.
+[2026-11-27 21_50_18_067][0] INFO: Lua official log file initialized: /home/Maker/logs/lua/lua-2026-11-27 21_50_18_063.log
+[2026-11-27 21_50_18_067][0] INFO: LobbyBridge Lua API registered
+[2026-11-27 21_50_18_067][0] INFO: [Validate] Mode enabled: frames=250, timeout=50s
+[2026-11-27 21_50_18_067][0] INFO: Localization: auto-selected 'en' from [en, zh_CN]
+[2026-11-27 21_50_18_067][0] INFO: BootstrapManager: Localization initialized, language=en
+[2026-11-27 21_50_18_067][0] INFO: LoadingUI::Show()
+[2026-11-27 21_50_18_069][0] INFO: BootstrapPipeline: starting with 5 steps, total weight 1.00
+[2026-11-27 21_50_18_069][0] INFO: BootstrapPipeline: executing step [1/5] 'LoadVersion'
+[2026-11-27 21_50_18_069][0] INFO: [Bootstrap/LoadVersion] Starting...
+[2026-11-27 21_50_18_069][0] INFO: [Bootstrap/LoadVersion] Loading local version: /workspace/dist/latest.json
+[2026-11-27 21_50_18_070][0] INFO: [Bootstrap/LoadVersion] Version: 1.0.38, Manifest (client): 8192d61a
+[2026-11-27 21_50_18_070][0] INFO: [Bootstrap/LoadVersion] Completed successfully (1 ms)
+[2026-11-27 21_50_18_070][0] INFO: BootstrapPipeline: step 'LoadVersion' completed successfully
+[2026-11-27 21_50_18_070][1] INFO: Shader::BeginLoad: /Shaders/BLGL/UI.glsl
+[2026-11-27 21_50_18_070][1] INFO: Shader::EndLoad
+[2026-11-27 21_50_18_075][2] INFO: BootstrapPipeline: executing step [2/5] 'LoadProjectManifest'
+[2026-11-27 21_50_18_075][2] INFO: [Bootstrap/LoadProjectManifest] Starting...
+[2026-11-27 21_50_18_075][2] INFO: Manifest Lua API registered successfully
+[2026-11-27 21_50_18_078][2] INFO: [Bootstrap/LoadProjectManifest] Loading local manifest: /workspace/dist/1.0.38/manifest-8192d61a.json
+[2026-11-27 21_50_18_079][2] INFO: ManifestData: loaded 390 files, 3 sources, 0 paks, entry=main.lua
+[2026-11-27 21_50_18_079][2] INFO: [Bootstrap/LoadProjectManifest] Added builtin source engine-startup: https://.../src/engine-startup/ (tag=stable, priority=1000000)
+[2026-11-27 21_50_18_079][2] INFO: [Bootstrap/LoadProjectManifest] Merged builtin source engine-res: https://<engine-res>/ (tag=1.39.18/version, priority=1000001)
+[2026-11-27 21_50_18_079][2] INFO: [Bootstrap/LoadProjectManifest] Merged builtin source urhox-libs: https://<urhox-libs>/ (tag=1.0, priority=1000002)
+[2026-11-27 21_50_18_079][2] INFO: ManifestResolver: loaded game manifest with 390 files, 0 paks
+[2026-11-27 21_50_18_079][2] INFO: [Bootstrap/LoadProjectManifest] Loaded manifest with 390 files, entry: main.lua
+[2026-11-27 21_50_18_079][2] INFO: [Bootstrap/LoadProjectManifest] Completed successfully (5 ms)
+[2026-11-27 21_50_18_079][2] INFO: BootstrapPipeline: step 'LoadProjectManifest' completed successfully
+[2026-11-27 21_50_18_091][3] INFO: BootstrapPipeline: executing step [3/5] 'LoadSourceManifests'
+[2026-11-27 21_50_18_091][3] INFO: [Bootstrap/LoadSourceManifests] Starting...
+[2026-11-27 21_50_18_097][3] INFO: HttpManager initialized (Native with libhv HttpClient)
+[2026-11-27 21_50_18_379][19] INFO: ManifestData: loaded 6 files, 0 sources, 0 paks, entry=engine-startup/main.lua
+[2026-11-27 21_50_18_380][19] INFO: ManifestResolver: loaded source manifest 'engine-startup' with 6 files, 0 paks
+[2026-11-27 21_50_18_380][19] INFO: [Bootstrap/LoadSourceManifests] Loaded engine-startup manifest with 6 files
+[2026-11-27 21_50_18_380][19] INFO: [Bootstrap/LoadSourceManifests] Completed successfully (289 ms)
+[2026-11-27 21_50_18_380][19] INFO: BootstrapPipeline: step 'LoadSourceManifests' completed successfully
+[2026-11-27 21_50_18_380][20] INFO: BootstrapPipeline: executing step [4/5] 'InitializeResource'
+[2026-11-27 21_50_18_380][20] INFO: [Bootstrap/InitializeResource] Starting...
+[2026-11-27 21_50_18_380][20] INFO: [Bootstrap/InitializeResource] ManifestResolver registered to DownloadManager
+[2026-11-27 21_50_18_380][20] INFO: Added resource path /home/Maker/update/
+[2026-11-27 21_50_18_380][20] INFO: Now resource dir: 
+[2026-11-27 21_50_18_380][20] INFO: 0 - /home/Maker/update/
+[2026-11-27 21_50_18_380][20] INFO: 1 - /resources/runtime/cli/Res/
+[2026-11-27 21_50_18_380][20] INFO: Added resource path /workspace/dist/
+[2026-11-27 21_50_18_380][20] INFO: Now resource dir: 
+[2026-11-27 21_50_18_380][20] INFO: 0 - /workspace/dist/
+[2026-11-27 21_50_18_380][20] INFO: 1 - /home/Maker/update/
+[2026-11-27 21_50_18_380][20] INFO: 2 - /resources/runtime/cli/Res/
+[2026-11-27 21_50_18_380][20] INFO: [Bootstrap/InitializeResource] Resource system initialized
+[2026-11-27 21_50_18_380][20] INFO: [Bootstrap/InitializeResource] Completed successfully (0 ms)
+[2026-11-27 21_50_18_419][21] ERROR: Failed to compile vertex shader NanoVGFill():
+shader compile skipped (graphics headless)
+[2026-11-27 21_50_18_419][21] ERROR: Failed to compile pixel shader NanoVGFill(HIGH_PRECISION_OUTPUT=1):
+shader compile skipped (graphics headless)
+[2026-11-27 21_50_18_419][21] ERROR: Failed to compile pixel shader NanoVGFill(GAUSSIAN_GLOW HIGH_PRECISION_OUTPUT=1):
+shader compile skipped (graphics headless)
+[2026-11-27 21_50_18_380][20] INFO: BootstrapPipeline: step 'InitializeResource' completed successfully
+[2026-11-27 21_50_18_397][21] INFO: BootstrapPipeline: executing step [5/5] 'Startup'
+[2026-11-27 21_50_18_397][21] INFO: [Bootstrap/Startup] Starting...
+[2026-11-27 21_50_18_397][21] INFO: [Bootstrap/Startup] Found engine-startup manifest with 6 files
+[2026-11-27 21_50_18_397][21] INFO: [Bootstrap/Startup] Downloading 4 startup resources
+[2026-11-27 21_50_18_405][21] WARNING: DownloadManager: no resources resolved for batch download
+[2026-11-27 21_50_18_405][21] INFO: [Bootstrap/Startup] Entry script: engine-startup/main.lua -> .../src/engine-startup/assets/AlK2YdWhzuyHYnv6NgG9x35x-a65229d0.lua
+[2026-11-27 21_50_18_405][21] INFO: Custom Lua require system installed (module cache active)
+[2026-11-27 21_50_18_412][21] INFO: Lua 5.4: Generational GC enabled.
+[2026-11-27 21_50_18_412][21] INFO: Lua official log file initialized: /home/Maker/logs/lua/lua-2026-11-27 21_50_18_412.log
+[2026-11-27 21_50_18_412][21] INFO: Manifest Lua API registered successfully
+[2026-11-27 21_50_18_412][21] INFO: [BootstrapLuaAPI] Registered successfully
+[2026-11-27 21_50_18_412][21] INFO: [Bootstrap/Startup] Startup Lua VM created
+[2026-11-27 21_50_18_413][21] INFO: Loaded Lua script .../src/engine-startup/assets/AlK2YdWhzuyHYnv6NgG9x35x-a65229d0.lua
+[2026-11-27 21_50_18_413][21] INFO: Executed Lua script .../src/engine-startup/assets/AlK2YdWhzuyHYnv6NgG9x35x-a65229d0.lua
+[2026-11-27 21_50_18_414][21] INFO: Localization: auto-selected 'en' from [en, zh_CN]
+[2026-11-27 21_50_18_415][21] INFO: Loaded Lua script engine-startup/loading_ui.lua
+[2026-11-27 21_50_18_419][21] INFO: LoadingUI::Hide()
+[2026-11-27 21_50_18_419][21] INFO: [Bootstrap/Startup] Pipeline reconfigured by Lua script
+[2026-11-27 21_50_18_419][21] INFO: [Bootstrap/Startup] Completed successfully (23 ms)
+[2026-11-27 21_50_18_419][21] INFO: BootstrapPipeline: step 'Startup' completed successfully
+[2026-11-27 21_50_18_419][21] INFO: Shader::BeginLoad: /Shaders/BLGL/NanoVGFill.glsl
+[2026-11-27 21_50_18_419][21] INFO: Shader::EndLoad
+[2026-11-27 21_50_18_419][22] INFO: BootstrapPipeline: skipping step 'UpdateProjectInfo'
+[2026-11-27 21_50_18_419][22] INFO: BootstrapPipeline: executing step [7/16] 'LoadSourceManifests'
+[2026-11-27 21_50_18_419][22] INFO: [Bootstrap/LoadSourceManifests] Starting...
+[2026-11-27 21_50_18_523][27] INFO: ManifestData: loaded 1268 files, 0 sources, 0 paks, entry=
+[2026-11-27 21_50_18_741][40] INFO: ManifestData: loaded 219 files, 0 sources, 0 paks, entry=
+[2026-11-27 21_50_18_833][42] INFO: ManifestData: loaded 24044 files, 1 sources, 3 paks, entry=
+[2026-11-27 21_50_18_904][42] INFO: ManifestResolver: loaded source manifest 'official-res' with 24044 files, 3 paks
+[2026-11-27 21_50_18_904][42] INFO: [Bootstrap/LoadSourceManifests] Loaded official-res manifest with 24044 files
+[2026-11-27 21_50_18_908][42] INFO: ManifestResolver: loaded source manifest 'engine-res' with 1268 files, 0 paks
+[2026-11-27 21_50_18_908][42] INFO: [Bootstrap/LoadSourceManifests] Loaded engine-res manifest with 1268 files
+[2026-11-27 21_50_18_910][42] INFO: ManifestResolver: loaded source manifest 'urhox-libs' with 219 files, 0 paks
+[2026-11-27 21_50_18_910][42] INFO: [Bootstrap/LoadSourceManifests] Loaded urhox-libs manifest with 219 files
+[2026-11-27 21_50_18_910][42] INFO: [Bootstrap/LoadSourceManifests] Completed successfully (490 ms)
+[2026-11-27 21_50_18_910][42] INFO: BootstrapPipeline: step 'LoadSourceManifests' completed successfully
+[2026-11-27 21_50_18_910][43] INFO: BootstrapPipeline: skipping step 'ClearShaderCache'
+[2026-11-27 21_50_18_910][43] INFO: BootstrapPipeline: skipping step 'DownloadInitialPackage'
+[2026-11-27 21_50_18_910][43] INFO: BootstrapPipeline: executing step [10/16] 'PreloadI18nStep'
+[2026-11-27 21_50_18_910][43] INFO: [Bootstrap/PreloadI18nStep] Starting...
+[2026-11-27 21_50_18_912][43]INFO[i18n] loadConfig: uuid='Q4M3GntfTmiNZCdTeiz5Kg' engine='Q4M3GntfTmiNZCdTeiz5Kg' match=true
+[2026-11-27 21_50_18_917][43]INFO[i18n] loadConfig: engine fallback, support_langs='zh_CN'
+[2026-11-27 21_50_18_917][43]INFO[i18n] PreloadI18nStep: resolved='zh_CN'
+[2026-11-27 21_50_18_920][43] WARNING: DownloadManager: no resources resolved for batch download
+[2026-11-27 21_50_18_920][43] INFO: [Bootstrap/PreloadI18nStep] Completed successfully (9 ms)
+[2026-11-27 21_50_18_920][43] INFO: BootstrapPipeline: step 'PreloadI18nStep' completed successfully
+[2026-11-27 21_50_18_927][44] INFO: BootstrapPipeline: executing step [11/16] 'LoadPreloadResources'
+[2026-11-27 21_50_18_927][44] INFO: [Bootstrap/LoadPreloadResources] Starting...
+[2026-11-27 21_50_18_929][44] INFO: DownloadWhilePlayingManager: loaded 16 render blocking exts
+[2026-11-27 21_50_18_929][44] INFO: [Bootstrap/LoadPreloadResources] Loaded RenderBlockingTypes.json
+[2026-11-27 21_50_18_932][44] INFO: ManifestResolver: 预加载 1314 个文件 (manifest 总计 25663)
+[2026-11-27 21_50_18_932][44] INFO: [Bootstrap/LoadPreloadResources] Found 1314 preload files
+[2026-11-27 21_50_20_474][44] INFO: [Bootstrap/LoadPreloadResources] All resources already cached
+[2026-11-27 21_50_20_474][44] INFO: [Bootstrap/LoadPreloadResources] Completed successfully (1548 ms)
+[2026-11-27 21_50_20_474][44] INFO: BootstrapPipeline: step 'LoadPreloadResources' completed successfully
+[2026-11-27 21_50_20_475][45] INFO: BootstrapPipeline: skipping step 'Cleanup'
+[2026-11-27 21_50_20_475][45] INFO: BootstrapPipeline: skipping step 'RecordProjectSize'
+[2026-11-27 21_50_20_475][45] INFO: BootstrapPipeline: skipping step 'CleanupOtherProjects'
+[2026-11-27 21_50_20_475][45] INFO: BootstrapPipeline: executing step [15/16] 'Ready'
+[2026-11-27 21_50_20_475][45] INFO: [Bootstrap/Ready] Starting...
+[2026-11-27 21_50_20_475][45] INFO: [Bootstrap/Ready] No project_id (-game=), project-scoped Lobby requests will be rejected
+[2026-11-27 21_50_20_479][45] INFO: [Bootstrap/Ready] Multiplayer mode: false, max_players: 4
+[2026-11-27 21_50_20_480][45] INFO: [Bootstrap/Ready] AdConfig: status=1, ad_spaces=2, top_on_placements=0, url=
+[2026-11-27 21_50_20_491][46] INFO: [Bootstrap/Ready] Completed successfully (17 ms)
+[2026-11-27 21_50_20_491][46] INFO: BootstrapPipeline: step 'Ready' completed successfully
+[2026-11-27 21_50_20_508][47] INFO: BootstrapPipeline: executing step [16/16] 'FadeOutLoading'
+[2026-11-27 21_50_20_508][47] INFO: [Bootstrap/FadeOutLoading] Starting...
+[2026-11-27 21_50_20_890][70] INFO: [Bootstrap/FadeOutLoading] Completed successfully (383 ms)
+[2026-11-27 21_50_20_890][70] INFO: BootstrapPipeline: step 'FadeOutLoading' completed successfully
+[2026-11-27 21_50_20_923][72] INFO: BootstrapPipeline: completed successfully
+[2026-11-27 21_50_20_923][72] INFO: BootstrapManager: pipeline completed successfully
+[2026-11-27 21_50_20_923][72] INFO: BootstrapManager: using provided scriptFileName: main.lua
+[2026-11-27 21_50_20_927][72] WARNING: Shader cache package not found: shadercache_glsl.pak
+[2026-11-27 21_50_20_929][72] INFO: RuntimeRetargeterCache: Loaded 5 body types, 210 animation mappings
+[2026-11-27 21_50_20_932][72] INFO: Loaded Lua script LuaScripts/Utilities/EnginePreview.lua
+[2026-11-27 21_50_20_940][72][Script] IsNetworkMode:    false
+[2026-11-27 21_50_20_951][72] INFO: Loaded Lua script urhox-libs/Engine/init.lua
+[2026-11-27 21_50_20_952][72] INFO: Loaded Lua script urhox-libs/Engine/InputExtensions.lua
+[2026-11-27 21_50_20_953][72] INFO: Loaded Lua script urhox-libs/Engine/ResourceCacheExtensions.lua
+[2026-11-27 21_50_20_955][72] INFO: Loaded Lua script urhox-libs/Engine/i18n.lua
+[2026-11-27 21_50_20_955][72] INFO: [i18n] loadConfig: uuid='Q4M3GntfTmiNZCdTeiz5Kg' engine='Q4M3GntfTmiNZCdTeiz5Kg' match=true
+[2026-11-27 21_50_20_955][72] INFO: [i18n] loadConfig: engine fallback, support_langs='zh_CN'
+[2026-11-27 21_50_20_955][72] INFO: [i18n] GetLanguage: resolved='zh_CN'
+[2026-11-27 21_50_20_955][72] INFO: [i18n] SetLanguage: actualLang='zh_CN' explicit=nil
+[2026-11-27 21_50_20_955][72] INFO: [i18n] SetVariantTag: priority=2000, tag=''
+[2026-11-27 21_50_20_955][72] INFO: SetVariantTag: priority=2000, tag=''
+[2026-11-27 21_50_20_960][72] INFO: [i18n] init: lang='zh_CN' translations=true hooks=true
+[2026-11-27 21_50_20_962][72] INFO: Loaded Lua script LuaScripts/Utilities/Previews/InputAdaptor.lua
+[2026-11-27 21_50_20_962][72][Script] [InputAdaptor] Loading input event adaptor...
+[2026-11-27 21_50_20_962][72][Script] [InputAdaptor] Hooked SubscribeToEvent for event mapping.
+[2026-11-27 21_50_20_962][72][Script] [InputAdaptor] Platform: Linux, isTouchPlatform: false
+[2026-11-27 21_50_20_962][72][Script] [InputAdaptor] Hooked Input methods for touch emulation fallback.
+[2026-11-27 21_50_20_964][72] INFO: Loaded Lua script LuaScripts/Utilities/Previews/Scene.lua
+[2026-11-27 21_50_20_966][72] INFO: Loaded Lua script LuaScripts/Utilities/Previews/SceneGuard.lua
+[2026-11-27 21_50_20_967][72] INFO: Loaded Lua script LuaScripts/Utilities/Previews/UIGuard.lua
+[2026-11-27 21_50_20_968][72] INFO: Loaded Lua script LuaScripts/Utilities/Previews/UserInfo.lua
+[2026-11-27 21_50_20_969][72] INFO: Loaded Lua script LuaScripts/Utilities/Previews/TextModeration.lua
+[2026-11-27 21_50_20_969][72][Script] Check Transition.lua SimpleGrid.lua
+[2026-11-27 21_50_20_969][72] INFO: Executed Lua script LuaScripts/Utilities/EnginePreview.lua
+[2026-11-27 21_50_20_969][72] INFO: Loaded Lua script Validate/cloud_stub.lua
+[2026-11-27 21_50_20_969][72] INFO: Executed Lua script Validate/cloud_stub.lua
+[2026-11-27 21_50_20_969][72] INFO: Loaded Lua script Validate/servercloud_stub.lua
+[2026-11-27 21_50_20_969][72] INFO: Executed Lua script Validate/servercloud_stub.lua
+[2026-11-27 21_50_20_973][72] INFO: Loaded Lua script main.lua
+[2026-11-27 21_50_20_974][72] INFO: Loaded Lua script urhox-libs/UI/init.lua
+[2026-11-27 21_50_20_976][72] INFO: Loaded Lua script urhox-libs/UI/Core/UI.lua
+[2026-11-27 21_50_20_977][72] INFO: Loaded Lua script urhox-libs/UI/Core/Theme.lua
+[2026-11-27 21_50_20_978][72] INFO: Loaded Lua script urhox-libs/UI/Core/ImageCache.lua
+[2026-11-27 21_50_20_978][72] INFO: Loaded Lua script urhox-libs/UI/Core/PointerEvent.lua
+[2026-11-27 21_50_20_979][72] INFO: Loaded Lua script urhox-libs/UI/Core/Input.lua
+[2026-11-27 21_50_20_980][72] INFO: Loaded Lua script urhox-libs/UI/Core/InputAdapter.lua
+[2026-11-27 21_50_20_981][72] INFO: Loaded Lua script urhox-libs/UI/Core/Gesture.lua
+[2026-11-27 21_50_20_982][72] INFO: Loaded Lua script urhox-libs/UI/Core/GestureEvent.lua
+[2026-11-27 21_50_20_985][72] INFO: Loaded Lua script urhox-libs/UI/Core/Widget.lua
+[2026-11-27 21_50_20_986][72] INFO: Loaded Lua script urhox-libs/UI/Core/Style.lua
+[2026-11-27 21_50_20_987][72] INFO: Loaded Lua script urhox-libs/UI/Core/Transition.lua
+[2026-11-27 21_50_20_989][72] INFO: Loaded Lua script urhox-libs/UI/Core/UILoader.lua
+[2026-11-27 21_50_20_990][72] INFO: Loaded Lua script urhox-libs/UI/Core/UISerializer.lua
+[2026-11-27 21_50_20_991][72] INFO: Loaded Lua script urhox-libs/UI/Core/UIInspector/init.lua
+[2026-11-27 21_50_20_993][72] INFO: Loaded Lua script urhox-libs/UI/Core/UIInspector/Context.lua
+[2026-11-27 21_50_20_994][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/ColorPicker.lua
+[2026-11-27 21_50_20_996][72] INFO: Loaded Lua script urhox-libs/UI/Core/UIInspector/Schema.lua
+[2026-11-27 21_50_20_997][72] INFO: Loaded Lua script urhox-libs/UI/Core/UIInspector/Selection.lua
+[2026-11-27 21_50_20_998][72] INFO: Loaded Lua script urhox-libs/UI/Core/UIInspector/Overlay.lua
+[2026-11-27 21_50_21_000][72] INFO: Loaded Lua script urhox-libs/UI/Core/UIInspector/Report.lua
+[2026-11-27 21_50_21_002][72] INFO: Loaded Lua script urhox-libs/UI/Core/UIInspector/QuickTweak.lua
+[2026-11-27 21_50_21_003][72] INFO: Loaded Lua script urhox-libs/UI/Core/UIInspector/EditTool.lua
+[2026-11-27 21_50_21_006][72] INFO: Loaded Lua script urhox-libs/UI/Core/UIInspector/Panel.lua
+[2026-11-27 21_50_21_006][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Panel.lua
+[2026-11-27 21_50_21_008][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Label.lua
+[2026-11-27 21_50_21_009][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Button.lua
+[2026-11-27 21_50_21_011][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/TextField.lua
+[2026-11-27 21_50_21_012][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/EditMenu.lua
+[2026-11-27 21_50_21_013][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Checkbox.lua
+[2026-11-27 21_50_21_014][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Toggle.lua
+[2026-11-27 21_50_21_015][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Slider.lua
+[2026-11-27 21_50_21_016][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/ProgressBar.lua
+[2026-11-27 21_50_21_018][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/ScrollView.lua
+[2026-11-27 21_50_21_022][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Dropdown.lua
+[2026-11-27 21_50_21_023][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Modal.lua
+[2026-11-27 21_50_21_025][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Toast.lua
+[2026-11-27 21_50_21_027][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Tabs.lua
+[2026-11-27 21_50_21_028][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Tooltip.lua
+[2026-11-27 21_50_21_029][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Badge.lua
+[2026-11-27 21_50_21_030][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Avatar.lua
+[2026-11-27 21_50_21_031][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Card.lua
+[2026-11-27 21_50_21_033][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/List.lua
+[2026-11-27 21_50_21_034][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Divider.lua
+[2026-11-27 21_50_21_035][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Skeleton.lua
+[2026-11-27 21_50_21_036][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Chip.lua
+[2026-11-27 21_50_21_038][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Accordion.lua
+[2026-11-27 21_50_21_040][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Stepper.lua
+[2026-11-27 21_50_21_041][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Rating.lua
+[2026-11-27 21_50_21_044][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Breadcrumb.lua
+[2026-11-27 21_50_21_045][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Pagination.lua
+[2026-11-27 21_50_21_047][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Alert.lua
+[2026-11-27 21_50_21_048][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Timeline.lua
+[2026-11-27 21_50_21_049][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Menu.lua
+[2026-11-27 21_50_21_051][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Tree.lua
+[2026-11-27 21_50_21_052][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/DatePicker.lua
+[2026-11-27 21_50_21_054][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/TimePicker.lua
+[2026-11-27 21_50_21_055][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Table.lua
+[2026-11-27 21_50_21_057][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Carousel.lua
+[2026-11-27 21_50_21_058][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Drawer.lua
+[2026-11-27 21_50_21_060][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Popover.lua
+[2026-11-27 21_50_21_061][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Calendar.lua
+[2026-11-27 21_50_21_063][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/FileUpload.lua
+[2026-11-27 21_50_21_064][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/RichText.lua
+[2026-11-27 21_50_21_067][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/SafeAreaView.lua
+[2026-11-27 21_50_21_069][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/SimpleGrid.lua
+[2026-11-27 21_50_21_070][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Spine.lua
+[2026-11-27 21_50_21_072][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Svg.lua
+[2026-11-27 21_50_21_073][72] INFO: Loaded Lua script urhox-libs/Sprite/SpriteSheet.lua
+[2026-11-27 21_50_21_074][72] INFO: Loaded Lua script urhox-libs/UI/Widgets/Sprite.lua
+[2026-11-27 21_50_21_076][72] INFO: Loaded Lua script urhox-libs/Sprite/SpriteAnimator.lua
+[2026-11-27 21_50_21_077][72] INFO: Loaded Lua script urhox-libs/UI/Components/VirtualList.lua
+[2026-11-27 21_50_21_078][72] INFO: Loaded Lua script urhox-libs/UI/Components/DragDropContext.lua
+[2026-11-27 21_50_21_079][72] INFO: Loaded Lua script urhox-libs/UI/Components/ItemSlot.lua
+[2026-11-27 21_50_21_080][72] INFO: Loaded Lua script urhox-libs/UI/Components/InventoryManager.lua
+[2026-11-27 21_50_21_081][72] INFO: Loaded Lua script urhox-libs/UI/Components/SkillTree.lua
+[2026-11-27 21_50_21_082][72] INFO: Loaded Lua script urhox-libs/UI/Components/ChatWindow.lua
+[2026-11-27 21_50_21_084][72] INFO: Loaded Lua script urhox-libs/UI/Components/ItemTooltip.lua
+[2026-11-27 21_50_21_090][72] INFO: Loaded Lua script LockGame.lua
+[2026-11-27 21_50_21_095][72] INFO: Loaded Lua script DamSafeUI.lua
+[2026-11-27 21_50_21_099][72] INFO: Loaded Lua script ActionSession.lua
+[2026-11-27 21_50_21_104][72] INFO: Loaded Lua script TradeInventory.lua
+[2026-11-27 21_50_21_109][72] INFO: Loaded Lua script DeploymentConfig.lua
+[2026-11-27 21_50_21_111][72] INFO: Loaded Lua script CarryLayout.lua
+[2026-11-27 21_50_21_112][72] INFO: Loaded Lua script SafeCaseConfig.lua
+[2026-11-27 21_50_21_115][72] INFO: Loaded Lua script TreasureVault.lua
+[2026-11-27 21_50_21_118][72] INFO: Loaded Lua script RigCatalog.lua
+[2026-11-27 21_50_21_118][72][Script] [胸挂目录] 已加载 17 款胸挂与 17 款皮肤
+[2026-11-27 21_50_21_121][72] INFO: Loaded Lua script BackpackCatalog.lua
+[2026-11-27 21_50_21_121][72][Script] [背包目录] 已加载 15 款背包与 15 款皮肤，旧型号保留存档兼容
+[2026-11-27 21_50_21_124][72] INFO: Loaded Lua script LootCatalog.lua
+[2026-11-27 21_50_21_125][72][Script] [物资目录] 已加载 30 件原有物资与 89 件用户截图物资；旧补给 ID 仅保留存档兼容
+[2026-11-27 21_50_21_127][72] INFO: Loaded Lua script LootRoll.lua
+[2026-11-27 21_50_21_131][72] INFO: Loaded Lua script SupplyLootConfig.lua
+[2026-11-27 21_50_21_135][72] INFO: Loaded Lua script MorseGame.lua
+[2026-11-27 21_50_21_137][72] INFO: Loaded Lua script ActionMapConfig.lua
+[2026-11-27 21_50_21_139][72] INFO: Loaded Lua script GameAudio.lua
+[2026-11-27 21_50_21_141][72] INFO: Loaded Lua script AchievementService.lua
+[2026-11-27 21_50_21_142][72] INFO: Loaded Lua script WishPoolConfig.lua
+[2026-11-27 21_50_21_144][72] INFO: Loaded Lua script DamSafeGame.lua
+[2026-11-27 21_50_21_148][72] INFO: Loaded Lua script LootUI.lua
+[2026-11-27 21_50_21_152][72] INFO: Loaded Lua script TradeUI.lua
+[2026-11-27 21_50_21_154][72] INFO: Loaded Lua script ItemTip.lua
+[2026-11-27 21_50_21_156][72] INFO: Loaded Lua script SafeCaseAd.lua
+[2026-11-27 21_50_21_158][72] INFO: Loaded Lua script CarryInteraction.lua
+[2026-11-27 21_50_21_161][72] INFO: Loaded Lua script DeploymentUI.lua
+[2026-11-27 21_50_21_163][72] INFO: Loaded Lua script CodexUI.lua
+[2026-11-27 21_50_21_165][72] INFO: Loaded Lua script LoadoutUI.lua
+[2026-11-27 21_50_21_168][72] INFO: Loaded Lua script ActionMapUI.lua
+[2026-11-27 21_50_21_170][72] INFO: Loaded Lua script ComputerUI.lua
+[2026-11-27 21_50_21_173][72] INFO: Loaded Lua script ComputerRewardsUI.lua
+[2026-11-27 21_50_21_175][72] INFO: Loaded Lua script ExtractionUI.lua
+[2026-11-27 21_50_21_177][72] INFO: Loaded Lua script ResourcePreloader.lua
+[2026-11-27 21_50_21_179][72] INFO: Loaded Lua script SafeCaseUI.lua
+[2026-11-27 21_50_21_181][72] INFO: Loaded Lua script SafeCaseService.lua
+[2026-11-27 21_50_21_184][72] INFO: Loaded Lua script LeaderboardUI.lua
+[2026-11-27 21_50_21_191][72] INFO: Loaded Lua script LeaderboardService.lua
+[2026-11-27 21_50_21_193][72] INFO: Loaded Lua script NicknameService.lua
+[2026-11-27 21_50_21_194][72] INFO: Loaded Lua script NicknameUI.lua
+[2026-11-27 21_50_21_198][72] INFO: Loaded Lua script WishPoolUI.lua
+[2026-11-27 21_50_21_200][72] INFO: Loaded Lua script WishPoolService.lua
+[2026-11-27 21_50_21_203][72] INFO: Loaded Lua script WishPoolLedger.lua
+[2026-11-27 21_50_21_206][72] INFO: Loaded Lua script WishPoolLedgerUI.lua
+[2026-11-27 21_50_21_209][72] INFO: Loaded Lua script TreasureVaultUI.lua
+[2026-11-27 21_50_21_210][72] INFO: Executed Lua script main.lua
+[2026-11-27 21_50_21_221][72][Script] [交易库存] 已恢复账户，余额：286,500
+[2026-11-27 21_50_21_223][72][Script] [音效] 已加载 loot_search，3.00 秒，48000 Hz，循环 true
+[2026-11-27 21_50_21_225][72][Script] [音效] 已加载 loot_claudius_bust，1.88 秒，44100 Hz，循环 false
+[2026-11-27 21_50_21_227][72][Script] [音效] 已加载 loot_small_red，0.94 秒，44100 Hz，循环 false
+[2026-11-27 21_50_21_230][72][Script] [音效] 已加载 safe_open，1.83 秒，44100 Hz，循环 false
+[2026-11-27 21_50_21_232][72][Script] [音效] 已加载 safe_unlock，3.76 秒，44100 Hz，循环 true
+[2026-11-27 21_50_21_234][72][Script] [音效] 已加载 wish_worthless，3.92 秒，44100 Hz，循环 false
+[2026-11-27 21_50_21_235][72][Script] [音效] 已加载 loot_four_slot_red，1.23 秒，44100 Hz，循环 false
+[2026-11-27 21_50_21_237][72][Script] [音效] 已加载 wish_jackpot，5.67 秒，44100 Hz，循环 false
+[2026-11-27 21_50_21_239][72][Script] [音效] 已加载 wish_rich，6.09 秒，44100 Hz，循环 false
+[2026-11-27 21_50_21_240][72][Script] [音效] 已加载 safe_select，0.42 秒，44100 Hz，循环 false
+[2026-11-27 21_50_21_242][72][Script] [音效] 已加载 loot_small_gold，0.57 秒，44100 Hz，循环 false
+[2026-11-27 21_50_21_243][72][Script] [音效] 已加载 loot_rocket_fuel，0.91 秒，44100 Hz，循环 false
+[2026-11-27 21_50_21_245][72][Script] [音效] 已加载 coin_sell，1.03 秒，48000 Hz，循环 false
+[2026-11-27 21_50_21_247][72][Script] [音效] 已加载 wish_unlucky，5.51 秒，44100 Hz，循环 false
+[2026-11-27 21_50_21_249][72][Script] [音效] 已加载 loot_watch，0.63 秒，44100 Hz，循环 false
+[2026-11-27 21_50_21_250][72][Script] [音效] 已加载 loot_bullion，0.57 秒，44100 Hz，循环 false
+[2026-11-27 21_50_21_252][72][Script] [音效] 已加载 wish_wait，3.60 秒，44100 Hz，循环 false
+[2026-11-27 21_50_21_253][72][Script] [音效] 已加载 wish_congrats，6.77 秒，44100 Hz，循环 false
+[2026-11-27 21_50_21_255][72][Script] [音效] 已加载 loot_pickup，0.60 秒，48000 Hz，循环 false
+[2026-11-27 21_50_21_256][72][Script] [音效] 已加载 loot_six_slot_red，1.07 秒，44100 Hz，循环 false
+[2026-11-27 21_50_21_258][72][Script] [音效] 已加载 loot_gpu，0.52 秒，44100 Hz，循环 false
+[2026-11-27 21_50_21_258][72][Script] [财富榜] 云变量可用，余额将自动同步，本周 11-25 ~ 12-01（第 2969 周）
+[2026-11-27 21_50_21_263][72][Script] [昵称] 已载入本地昵称：截图测试
+[2026-11-27 21_50_21_263][72][Script] [成就] 当前环境没有成就 SDK，上报将跳过（仅 TapTap 手机端与 PC 客户端生效）
+[2026-11-27 21_50_21_266][72][Script] [资源预加载] 启动：247 张图片，每帧最多 2 张，预算 4 ms
+[2026-11-27 21_50_21_266][72][Script] [保险箱] 界面启动：原保险箱滚轮破解，坝顶联锁行动柜墙同步解锁；F 交互、空格开锁、Esc 退出
+[2026-11-27 21_50_21_266][72] INFO: UrhoXRuntime: Game started successfully
+[2026-11-27 21_50_21_577][74][Script] [资源预加载] 下载游戏图片 / 0% / 共 247 张图片，0 张需要下载
+[2026-11-27 21_50_21_577][74][Script] [资源预加载] 图片已在本地，跳过网络下载
+[2026-11-27 21_50_21_578][75][Script] [资源预加载] 预热图片缓存 / 70% / 0 / 247 张
+[2026-11-27 21_50_22_328][120][Script] [资源预加载] 预热图片缓存 / 80% / 90 / 247 张 · 分帧处理，避免集中解码卡顿
+[2026-11-27 21_50_23_059][164][Script] [资源预加载] 预热图片缓存 / 90% / 178 / 247 张 · 分帧处理，避免集中解码卡顿
+[2026-11-27 21_50_23_667][200][Script] [行动地图] 22 个可搜刮点、5 个独立保险箱，缩放范围 1–4 倍
+[2026-11-27 21_50_23_685][200][Script] [物资搜刮] 左玩家携行、右物资容器网格界面已创建
+[2026-11-27 21_50_23_698][200][Script] [交易UI] 交易行已创建，商品使用本地胸挂素材和分隔收纳定义
+[2026-11-27 21_50_23_700][200][Script] [行动整备] 界面已创建，复用本地参考素材与交易账户
+[2026-11-27 21_50_23_714][200][Script] [部署UI] 概念界面创建：5 张地图，模式按地图配置，进入行动时扣除对应费用
+[2026-11-27 21_50_23_717][200][Script] [安全箱] 双栏页面已创建
+[2026-11-27 21_50_23_724][200][Script] [财富榜] 页面已创建
+[2026-11-27 21_50_23_730][200][Script] [许愿池] 布局 2040×1080，仓库 12 列 × 54 px（12/12 行），许愿池 4×4 × 64 px
+[2026-11-27 21_50_23_730][200][Script] [许愿池] 界面已创建：仓库物资拖入许愿池兑换，奖品需手动拖回仓库领取
+[2026-11-27 21_50_23_737][200][Script] [藏宝阁] 界面已创建：藏宝阁与仓库并排，支持直接拖拽存取
+[2026-11-27 21_50_23_760][200][Script] [物资图鉴] 页面已创建，左侧 6 个分类
+[2026-11-27 21_50_23_761][200][Script] [资源预加载] 完成：247 / 247 张，耗时 2.13 s，已开放游戏输入
+[2026-11-27 21_50_23_762][200][Script] [Layout Warning] Overflow in 'deploymentHeader': children=1984x62, container=1984x58. Consider: flexShrink=1 on children, or increase container size.
+[2026-11-27 21_50_23_762][200][Script] [Layout Warning] Overflow in 'Panel': children=228x32, container=228x25. Consider: flexShrink=1 on children, or increase container size.
+[2026-11-27 21_50_23_762][200][Script] [Layout Warning] Overflow in 'Panel': children=228x32, container=228x25. Consider: flexShrink=1 on children, or increase container size.
+[2026-11-27 21_50_23_765][201][Script] [ScrollView Warning] Zero width (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-27 21_50_23_766][201][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-27 21_50_23_766][201][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-27 21_50_23_766][201][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-27 21_50_23_766][201][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-27 21_50_23_766][201][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-27 21_50_23_766][201][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-27 21_50_23_766][201][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-27 21_50_23_766][201][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-27 21_50_23_767][201][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-27 21_50_23_767][201][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-27 21_50_23_767][201] WARNING: Next log has been output too many times and will not be output again.
+[2026-11-27 21_50_23_767][201][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-27 21_50_23_769][201][Script] [Layout Warning] Overflow in 'Panel': children=1402x104, container=1402x102. Consider: flexShrink=1 on children, or increase container size.
+[2026-11-27 21_50_25_777][322]INFO__VALIDATE_UPDATE__:false
+[2026-11-27 21_50_25_792][322][Script] [音效] 已释放全部声源
+[2026-11-27 21_50_25_869][322] INFO: DownloadManager: all tasks cancelled

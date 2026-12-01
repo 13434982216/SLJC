@@ -8,8 +8,8 @@ local Loadout = require("LoadoutUI")
 ---@type {atFrame: fun(frame: integer, callback: function), finish: fun()}
 local V = _G["V"]
 local schedule = V.atFrame
-local EXPECTED_IMAGE_COUNT = 187
-local READY_FRAME = 320
+local EXPECTED_IMAGE_COUNT = 246
+local READY_FRAME = 360
 local suite = ""
 for _, argument in ipairs(GetArguments()) do
     local selected = argument:match("^%-preload%-suite=(.+)$")
@@ -21,7 +21,7 @@ local suites = {
     LoadoutValidation = true, LockValidation = true, LootDropValidation = true,
     LootValidation = true, MarkerAnimationValidation = true, TradeValidation = true,
     SupplyLootValidation = true, ComputerValidation = true, SpaceMapValidation = true,
-    NuclearMapValidation = true, DamSafeValidation = true,
+    NuclearMapValidation = true, DamSafeValidation = true, WishPoolValidation = true,
 }
 
 schedule(1, function()

@@ -5,6 +5,7 @@ local Game = require("DamSafeGame")
 local Maps = require("ActionMapConfig")
 local Loot = require("LootUI")
 local GameAudio = require("GameAudio")
+local AchievementService = require("AchievementService")
 local DamSafeUI = {}
 DamSafeUI.Images = { "image/dam-safe/drawer.png" }
 local C = {
@@ -292,6 +293,8 @@ function DamSafeUI.Refresh()
         if openedLabel_ then
             openedLabel_:SetText(string.format("已开启 %d / %d", wall_:CountOpened(), DOOR_COLUMNS))
         end
+        -- 一局内开满全部柜门即解锁；CountOpened 只在门阶段变 success 时增长，重复刷新不会重复触发。
+        if wall_:CountOpened() >= DOOR_COLUMNS then AchievementService.OnWallAllDoors() end
         for ordinal = 1, DOOR_COLUMNS do
             local chest, index = DoorOf(ordinal)
             local stage = wall_:GetLocker(chest).stage
@@ -352,7 +355,7 @@ function DamSafeUI.Refresh()
     end
     -- 柜墙复用控件，但开门状态属于点位；未连接的新点位不能沿用上一柜的已开启视觉。
     if wallHint_ then
-        wallHint_:SetText(wall_ and wall_.expired and "保管区已超时 · 剩余柜门已锁定，本局无法再开"
+        wallHint_:SetText(wall_ and wall_.expired and "保管区任务已结束 · 所有柜门锁定，无法再搜刮"
             or "闪烁柜门可开启 · 点击柜门或按 F 连接终端")
         wallHint_:SetFontColor(wall_ and wall_.expired and C.red or C.white)
     end
@@ -386,7 +389,7 @@ end
 ---@return boolean
 function DamSafeUI.OpenDoor(index)
     if not DamSafeUI.IsVisible() or DamSafeUI.IsDecoding() or Loot.IsVisible() or not wall_ then return false end
-    if not Session.IsActive() then return false end
+    if not Session.IsActive() or wall_.expired then return false end
     local ordinal = index - DOOR_FIRST_INDEX + 1
     if ordinal < 1 or ordinal > DOOR_COLUMNS then return false end
     local chest = DOOR_CHEST_BASE + ordinal
@@ -404,7 +407,7 @@ function DamSafeUI.OpenDoor(index)
     if overlay_ then overlay_:Show() end
     DamSafeUI.UpdateLayout(true)
     DamSafeUI.Refresh()
-    GameAudio.SetLoop("safe_unlock", locker.stage == "cracking" or locker.stage == "opening")
+    GameAudio.SetLoop("safe_unlock", locker.stage == "cracking")
     if terminal_ then terminal_:Animate({ keyframes = { [0] = { opacity = 0, translateY = 8 },
         [1] = { opacity = 1, translateY = 0 } }, duration = 0.18, fillMode = "forwards" }) end
     print("[鹰嘴坝区保险柜] 连接第 " .. ordinal .. " 号柜门终端，进度保留")
@@ -432,6 +435,17 @@ end
 function DamSafeUI.Select()
     if not DamSafeUI.IsDecoding() or not state_ then return "ignored" end
     local result = state_:Select()
+    if result == "hit" then
+        -- 普通频带命中播放点击声，最后一个频带命中播放开保险高潮声。
+        if state_.stage == "opening" then
+            GameAudio.SetLoop("safe_unlock", false)
+            GameAudio.Play("safe_open")
+        else
+            GameAudio.Play("safe_select")
+        end
+    elseif result == "miss" then
+        GameAudio.Play("safe_select")
+    end
     DamSafeUI.Refresh()
     return result
 end
@@ -467,20 +481,30 @@ function DamSafeUI.Show(index)
 end
 
 function DamSafeUI.Update(dt)
-    if not DamSafeUI.IsVisible() then return end
-    if not Session.IsActive() then DamSafeUI.Hide(); return end
-    DamSafeUI.UpdateLayout(false)
-    -- 倒计时属于整片柜墙：打开柜门终端、翻背包、搜刮期间照常走动。
+    -- 倒计时属于本局整片柜墙：切到搜刮/背包页或退出柜墙界面仍照常走动，行动结束才停止。
+    if not Session.IsActive() then
+        if DamSafeUI.IsVisible() then DamSafeUI.Hide() end
+        return
+    end
     if wall_ then
         local wasExpired = wall_.expired
         wall_:Update(dt)
-        if wall_.expired and not wasExpired and DamSafeUI.IsDecoding() then DamSafeUI.CloseDecoder() end
+        if wall_.expired and not wasExpired then
+            if DamSafeUI.IsDecoding() then DamSafeUI.CloseDecoder() end
+            if Loot.IsLootVisible() then Loot.Close() end
+            state_ = nil
+        end
     end
+    if not DamSafeUI.IsVisible() then return end
+    DamSafeUI.UpdateLayout(false)
     if state_ and DamSafeUI.IsDecoding() then
         local previousStage = state_.stage
         state_:Update(dt)
-        GameAudio.SetLoop("safe_unlock", state_.stage == "cracking" or state_.stage == "opening")
-        if previousStage == "opening" and state_.stage == "success" then GameAudio.Play("safe_open") end
+        GameAudio.SetLoop("safe_unlock", state_.stage == "cracking")
+        if previousStage == "opening" and state_.stage == "success" then
+            GameAudio.SetLoop("safe_unlock", false)
+            if state_.mistakes == 0 then AchievementService.OnSafeCrackedClean() end
+        end
     end
     DamSafeUI.UpdateHighlight(dt)
     DamSafeUI.Refresh()

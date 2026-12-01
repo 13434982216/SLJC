@@ -1,0 +1,69 @@
+[2026-10-24 22_43_38_350][0] INFO: DownloadManager initialized
+[2026-10-24 22_43_38_352][0] INFO: a couple of Subsystems registered finish.
+[2026-10-24 22_43_38_352][0] INFO: Engine construct finish.
+[2026-10-24 22_43_38_361][0] WARNING: -graphicsheadless ignored: -graphicssurfaceless takes precedence (real GLES rendering vs Noop); the two are mutually exclusive.
+/workspace/engine/Source/ThirdParty/bgfx-all/bgfx/src/renderer_gl.cpp (2722): LOG GLES render pass: supported=1 inputs=1 transient=1 sampleDepth=0 noncoherent=0
+/workspace/engine/Source/ThirdParty/bgfx-all/bgfx/src/renderer_gl.cpp (2731): LOG Support Color buffer fetch.
+[2026-10-24 22_43_39_007][0] ERROR: Could not initialize audio output
+[2026-10-24 22_43_39_013][0] WARNING: Directory[/resources/runtime/cli/AgentProject] not exists.
+[2026-10-24 22_43_39_475][18] WARNING: DownloadManager: no resources resolved for batch download
+[2026-10-24 22_43_40_884][32]INFO[i18n] loadConfig: uuid='Q4M3GntfTmiNZCdTeiz5Kg' engine='Q4M3GntfTmiNZCdTeiz5Kg' match=true
+[2026-10-24 22_43_40_889][32]INFO[i18n] loadConfig: engine fallback, support_langs='zh_CN'
+[2026-10-24 22_43_40_889][32]INFO[i18n] PreloadI18nStep: resolved='zh_CN'
+[2026-10-24 22_43_40_892][32] WARNING: DownloadManager: no resources resolved for batch download
+[2026-10-24 22_43_42_682][56][Script] IsNetworkMode:    false
+[2026-10-24 22_43_42_701][56][Script] [InputAdaptor] Loading input event adaptor...
+[2026-10-24 22_43_42_701][56][Script] [InputAdaptor] Hooked SubscribeToEvent for event mapping.
+[2026-10-24 22_43_42_701][56][Script] [InputAdaptor] Platform: Linux, isTouchPlatform: false
+[2026-10-24 22_43_42_701][56][Script] [InputAdaptor] Hooked Input methods for touch emulation fallback.
+[2026-10-24 22_43_42_705][56][Script] Check Transition.lua SimpleGrid.lua
+[2026-10-24 22_43_42_897][56][Script] [胸挂目录] 已加载 15 款胸挂与 15 款皮肤
+[2026-10-24 22_43_42_905][56][Script] [背包目录] 已加载 13 款背包与 13 款皮肤，旧型号保留存档兼容
+[2026-10-24 22_43_42_914][56][Script] [物资目录] 已加载 30 件原有物资与 88 件用户截图物资；旧补给 ID 仅保留存档兼容
+[2026-10-24 22_43_43_179][56][Script] [交易库存] 已恢复账户，余额：1500k
+[2026-10-24 22_43_43_193][56][Script] [音效] 已加载 wish_unlucky，5.51 秒，44100 Hz，循环 false
+[2026-10-24 22_43_43_204][56][Script] [音效] 已加载 loot_search，3.00 秒，48000 Hz，循环 true
+[2026-10-24 22_43_43_211][56][Script] [音效] 已加载 loot_pickup，0.60 秒，48000 Hz，循环 false
+[2026-10-24 22_43_43_222][56][Script] [音效] 已加载 wish_congrats，6.77 秒，44100 Hz，循环 false
+[2026-10-24 22_43_43_234][56][Script] [音效] 已加载 safe_unlock，3.00 秒，48000 Hz，循环 true
+[2026-10-24 22_43_43_242][56][Script] [音效] 已加载 safe_open，1.20 秒，48000 Hz，循环 false
+[2026-10-24 22_43_43_251][56][Script] [音效] 已加载 wish_wait，3.60 秒，44100 Hz，循环 false
+[2026-10-24 22_43_43_261][56][Script] [音效] 已加载 wish_rich，6.09 秒，44100 Hz，循环 false
+[2026-10-24 22_43_43_269][56][Script] [音效] 已加载 wish_worthless，3.92 秒，44100 Hz，循环 false
+[2026-10-24 22_43_43_279][56][Script] [音效] 已加载 wish_jackpot，5.67 秒，44100 Hz，循环 false
+[2026-10-24 22_43_43_279][56][Script] [财富榜] 云变量不可用，仅本地展示
+[2026-10-24 22_43_43_281][56][Script] [昵称] 尚未设置昵称，进入后需设置
+[2026-10-24 22_43_43_281][56][Script] [成就] 当前环境没有成就 SDK，上报将跳过（仅 TapTap 手机端与 PC 客户端生效）
+[2026-10-24 22_43_43_285][56][Script] [资源预加载] 启动：216 张图片，每帧最多 2 张，预算 4 ms
+[2026-10-24 22_43_43_285][56][Script] [保险箱] 界面启动：原保险箱滚轮破解，坝顶联锁行动柜墙同步解锁；F 交互、空格开锁、Esc 退出
+[2026-10-24 22_43_43_407][58][Script] [资源预加载] 下载游戏图片 / 0% / 共 216 张图片，0 张需要下载
+[2026-10-24 22_43_43_407][58][Script] [资源预加载] 图片已在本地，跳过网络下载
+[2026-10-24 22_43_43_407][59][Script] [资源预加载] 预热图片缓存 / 70% / 0 / 216 张
+[2026-10-24 22_43_45_479][116][Script] [资源预加载] 预热图片缓存 / 80% / 78 / 216 张 · 分帧处理，避免集中解码卡顿
+[2026-10-24 22_43_46_768][180][Script] [资源预加载] 预热图片缓存 / 90% / 155 / 216 张 · 分帧处理，避免集中解码卡顿
+[2026-10-24 22_43_48_069][231][Script] [行动地图] 22 个可搜刮点、5 个独立保险箱，缩放范围 1–4 倍
+[2026-10-24 22_43_48_120][231][Script] [物资搜刮] 左玩家携行、右物资容器网格界面已创建
+[2026-10-24 22_43_48_146][231][Script] [交易UI] 交易行已创建，商品使用本地胸挂素材和分隔收纳定义
+[2026-10-24 22_43_48_152][231][Script] [行动整备] 界面已创建，复用本地参考素材与交易账户
+[2026-10-24 22_43_48_167][231][Script] [部署UI] 概念界面创建：5 张地图，模式按地图配置，进入行动时扣除对应费用
+[2026-10-24 22_43_48_173][231][Script] [安全箱] 双栏页面已创建
+[2026-10-24 22_43_48_191][231][Script] [财富榜] 页面已创建
+[2026-10-24 22_43_48_202][231][Script] [许愿池] 布局 1280×720，仓库 8 列 × 55 px（12 行），许愿池 4×4 同格
+[2026-10-24 22_43_48_202][231][Script] [许愿池] 界面已创建：仓库物资拖入许愿池兑换，奖品需手动拖回仓库领取
+[2026-10-24 22_43_48_203][231][Script] [升级调试] 仓库等级=2 行数=18 余额=1000000000
+[2026-10-24 22_43_48_203][231][Script] [许愿池] 布局 1280×720，仓库 8 列 × 55 px（12 行），许愿池 4×4 同格
+[2026-10-24 22_43_48_205][231][Script] [Layout Warning] Overflow in 'wishPoolHeader': children=1244x55, container=1244x52. Consider: flexShrink=1 on children, or increase container size.
+[2026-10-24 22_43_48_223][231][Script] [升级调试] 网格高=990.0 内容高=990.0 视口高=545.0 最大滚动=445.0 已滚=445.0 末行格=false 末行可见=false 行高=55.0
+[2026-10-24 22_43_48_223][231][Script] [资源预加载] 完成：216 / 216 张，耗时 4.65 s，已开放游戏输入
+[2026-10-24 22_43_48_678][232][Script] [ScrollView Warning] Zero width (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-10-24 22_43_48_678][232][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-10-24 22_43_48_678][232][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-10-24 22_43_48_678][232][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-10-24 22_43_48_678][232][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-10-24 22_43_48_679][232][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-10-24 22_43_48_679][232][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-10-24 22_43_48_679][232][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-10-24 22_43_48_679][232][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-10-24 22_43_48_679][232][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-10-24 22_43_48_680][232][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-10-24 22_43_52_745][302][Script] [音效] 已释放全部声源

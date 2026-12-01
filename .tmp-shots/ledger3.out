@@ -1,0 +1,53 @@
+[2026-11-26 23_03_14_939][0] INFO: DownloadManager initialized
+[2026-11-26 23_03_14_942][0] INFO: a couple of Subsystems registered finish.
+[2026-11-26 23_03_14_943][0] INFO: Engine construct finish.
+[2026-11-26 23_03_14_950][0] WARNING: -graphicsheadless ignored: -graphicssurfaceless takes precedence (real GLES rendering vs Noop); the two are mutually exclusive.
+/workspace/engine/Source/ThirdParty/bgfx-all/bgfx/src/renderer_gl.cpp (2734): LOG GLES render pass: supported=1 inputs=1 transient=1 sampleDepth=0 noncoherent=0
+/workspace/engine/Source/ThirdParty/bgfx-all/bgfx/src/renderer_gl.cpp (2743): LOG Support Color buffer fetch.
+[2026-11-26 23_03_15_740][0] ERROR: Could not initialize audio output
+[2026-11-26 23_03_15_744][0] WARNING: Directory[/resources/runtime/cli/AgentProject] not exists.
+[2026-11-26 23_03_16_337][26] WARNING: DownloadManager: no resources resolved for batch download
+[2026-11-26 23_03_19_126][32]INFO[i18n] loadConfig: uuid='Q4M3GntfTmiNZCdTeiz5Kg' engine='Q4M3GntfTmiNZCdTeiz5Kg' match=true
+[2026-11-26 23_03_19_131][32]INFO[i18n] loadConfig: engine fallback, support_langs='zh_CN'
+[2026-11-26 23_03_19_131][32]INFO[i18n] PreloadI18nStep: resolved='zh_CN'
+[2026-11-26 23_03_19_132][32] WARNING: DownloadManager: no resources resolved for batch download
+[2026-11-26 23_03_20_999][61][Script] IsNetworkMode:    false
+[2026-11-26 23_03_21_021][61][Script] [InputAdaptor] Loading input event adaptor...
+[2026-11-26 23_03_21_021][61][Script] [InputAdaptor] Hooked SubscribeToEvent for event mapping.
+[2026-11-26 23_03_21_021][61][Script] [InputAdaptor] Platform: Linux, isTouchPlatform: false
+[2026-11-26 23_03_21_021][61][Script] [InputAdaptor] Hooked Input methods for touch emulation fallback.
+[2026-11-26 23_03_21_025][61][Script] Check Transition.lua SimpleGrid.lua
+[2026-11-26 23_03_21_187][61][Script] [胸挂目录] 已加载 17 款胸挂与 17 款皮肤
+[2026-11-26 23_03_21_190][61][Script] [背包目录] 已加载 15 款背包与 15 款皮肤，旧型号保留存档兼容
+[2026-11-26 23_03_21_193][61][Script] [物资目录] 已加载 30 件原有物资与 89 件用户截图物资；旧补给 ID 仅保留存档兼容
+[2026-11-26 23_03_21_287][61][Script] [每日安全箱] 已清理到期后遗留的广告满额进度
+[2026-11-26 23_03_21_288][61][Script] [每日安全箱] 已清理到期后遗留的广告满额进度
+[2026-11-26 23_03_21_289][61][Script] [交易库存] 已恢复账户，余额：286,500
+[2026-11-26 23_03_21_299][61][Script] [音效] 已加载 loot_small_red，0.94 秒，44100 Hz，循环 false
+[2026-11-26 23_03_21_308][61][Script] [音效] 已加载 safe_open，1.83 秒，44100 Hz，循环 false
+[2026-11-26 23_03_21_314][61][Script] [音效] 已加载 loot_watch，0.63 秒，44100 Hz，循环 false
+[2026-11-26 23_03_21_326][61][Script] [音效] 已加载 loot_search，3.00 秒，48000 Hz，循环 true
+[2026-11-26 23_03_21_332][61][Script] [音效] 已加载 loot_rocket_fuel，0.91 秒，44100 Hz，循环 false
+[2026-11-26 23_03_21_343][61][Script] [音效] 已加载 wish_rich，6.09 秒，44100 Hz，循环 false
+[2026-11-26 23_03_21_352][61][Script] [音效] 已加载 safe_unlock，3.76 秒，44100 Hz，循环 true
+[2026-11-26 23_03_21_358][61][Script] [音效] 已加载 loot_gpu，0.52 秒，44100 Hz，循环 false
+[2026-11-26 23_03_21_367][61][Script] [音效] 已加载 wish_congrats，6.77 秒，44100 Hz，循环 false
+[2026-11-26 23_03_21_377][61][Script] [音效] 已加载 coin_sell，1.03 秒，48000 Hz，循环 false
+[2026-11-26 23_03_21_388][61][Script] [音效] 已加载 wish_jackpot，5.67 秒，44100 Hz，循环 false
+[2026-11-26 23_03_21_396][61][Script] [音效] 已加载 wish_wait，3.60 秒，44100 Hz，循环 false
+[2026-11-26 23_03_21_405][61][Script] [音效] 已加载 wish_unlucky，5.51 秒，44100 Hz，循环 false
+[2026-11-26 23_03_21_413][61][Script] [音效] 已加载 wish_worthless，3.92 秒，44100 Hz，循环 false
+[2026-11-26 23_03_21_419][61][Script] [音效] 已加载 loot_small_gold，0.57 秒，44100 Hz，循环 false
+[2026-11-26 23_03_21_424][61][Script] [音效] 已加载 loot_bullion，0.57 秒，44100 Hz，循环 false
+[2026-11-26 23_03_21_429][61][Script] [音效] 已加载 safe_select，0.42 秒，44100 Hz，循环 false
+[2026-11-26 23_03_21_436][61][Script] [音效] 已加载 loot_six_slot_red，1.07 秒，44100 Hz，循环 false
+[2026-11-26 23_03_21_444][61][Script] [音效] 已加载 loot_pickup，0.60 秒，48000 Hz，循环 false
+[2026-11-26 23_03_21_451][61][Script] [音效] 已加载 loot_four_slot_red，1.23 秒，44100 Hz，循环 false
+[2026-11-26 23_03_21_457][61][Script] [音效] 已加载 loot_claudius_bust，1.88 秒，44100 Hz，循环 false
+[2026-11-26 23_03_21_458][61][Script] [财富榜] 云变量不可用，仅本地展示，本周 11-25 ~ 12-01（第 2969 周）
+[2026-11-26 23_03_21_463][61][Script] [昵称] 已载入本地昵称：截图测试
+[2026-11-26 23_03_21_463][61][Script] [成就] 当前环境没有成就 SDK，上报将跳过（仅 TapTap 手机端与 PC 客户端生效）
+[2026-11-26 23_03_21_468][61][Script] [资源预加载] 启动：247 张图片，每帧最多 2 张，预算 4 ms
+[2026-11-26 23_03_21_468][61][Script] [保险箱] 界面启动：原保险箱滚轮破解，坝顶联锁行动柜墙同步解锁；F 交互、空格开锁、Esc 退出
+[2026-11-26 23_03_21_468][61] WARNING: SubscribeToEvent("Update") in "_proc/_shot_entry" replaced the handler from "/workspace/scripts/main.lua"; only one global handler per event is kept; to keep both, dispatch to the module from the entry script's handler, or give the module its own receiver (e.g. a ScriptObject). If intended, call UnsubscribeFromEvent("Update") first.
+[2026-11-26 23_03_27_150][302][Script] [音效] 已释放全部声源

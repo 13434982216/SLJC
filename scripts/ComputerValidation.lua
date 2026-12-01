@@ -3,6 +3,7 @@ local UI = require("urhox-libs/UI")
 local Computer = require("ComputerUI")
 local Rewards = require("ComputerRewardsUI")
 local Supply = require("SupplyLootConfig")
+local Catalog = require("LootCatalog")
 local Roll = require("LootRoll")
 local Morse = require("MorseGame")
 local Session = require("ActionSession")
@@ -54,6 +55,9 @@ for _, context in ipairs({ { "鹰嘴坝区", "普通" }, { "鹰嘴坝区", "机�
     local profile = assert(Supply.GetProfile(context[1], context[2], "computer"))
     assert(profile.itemWeights.gold_reis_music_book == nil and profile.itemWeights.red_africa_heart == nil,
         "电脑混入非电子收藏物")
+    for id in pairs(profile.itemWeights) do
+        assert(Catalog.KindOf(id) == "electronics", "电脑混入非电子物资：" .. id)
+    end
     for _, id in ipairs({ "blue_memory_card", "purple_ssd", "purple_motherboard", "gold_cpu", "gold_ssd", "red_gpu" }) do
         assert((profile.itemWeights[id] or 0) > 0, "电脑漏掉已有电子物资：" .. id)
     end

@@ -1,0 +1,70 @@
+[2026-11-27 21_47_17_225][0] ERROR: Could not initialize audio output
+[2026-11-27 21_47_17_270][1] ERROR: Failed to compile vertex shader UI(DIFFMAP GAMMA_IN_SHADERING MIXCOLOR VERTEXCOLOR):
+shader compile skipped (graphics headless)
+[2026-11-27 21_47_17_270][1] ERROR: Failed to compile pixel shader UI(DIFFMAP GAMMA_IN_SHADERING MIXCOLOR OPACITY VERTEXCOLOR):
+shader compile skipped (graphics headless)
+[2026-11-27 21_47_17_270][1] ERROR: Failed to compile vertex shader UI(DIFFMAP):
+shader compile skipped (graphics headless)
+[2026-11-27 21_47_17_270][1] ERROR: Failed to compile pixel shader UI(DIFFMAP OPACITY):
+shader compile skipped (graphics headless)
+[2026-11-27 21_47_17_603][21] ERROR: Failed to compile vertex shader NanoVGFill():
+shader compile skipped (graphics headless)
+[2026-11-27 21_47_17_603][21] ERROR: Failed to compile pixel shader NanoVGFill(HIGH_PRECISION_OUTPUT=1):
+shader compile skipped (graphics headless)
+[2026-11-27 21_47_17_603][21] ERROR: Failed to compile pixel shader NanoVGFill(GAUSSIAN_GLOW HIGH_PRECISION_OUTPUT=1):
+shader compile skipped (graphics headless)
+[2026-11-27 21_47_16_908][0] INFO: DownloadManager initialized
+[2026-11-27 21_47_16_910][0] INFO: a couple of Subsystems registered finish.
+[2026-11-27 21_47_16_910][0] INFO: Engine construct finish.
+[2026-11-27 21_47_17_212][0] WARNING: Graphics::SetMode called with zero dimensions: 0x0 (will maximize window)
+[2026-11-27 21_47_17_226][0] WARNING: Directory[/resources/runtime/cli/AgentProject] not exists.
+[2026-11-27 21_47_17_228][0] WARNING: Shader cache package not found: shadercache_glsl.pak
+[2026-11-27 21_47_17_586][21] WARNING: DownloadManager: no resources resolved for batch download
+[2026-11-27 21_47_18_088][43]INFO[i18n] loadConfig: uuid='Q4M3GntfTmiNZCdTeiz5Kg' engine='Q4M3GntfTmiNZCdTeiz5Kg' match=true
+[2026-11-27 21_47_18_092][43]INFO[i18n] loadConfig: engine fallback, support_langs='zh_CN'
+[2026-11-27 21_47_18_092][43]INFO[i18n] PreloadI18nStep: resolved='zh_CN'
+[2026-11-27 21_47_18_092][43] WARNING: DownloadManager: no resources resolved for batch download
+[2026-11-27 21_47_18_569][72] WARNING: Shader cache package not found: shadercache_glsl.pak
+[2026-11-27 21_47_18_573][72][Script] IsNetworkMode:    false
+[2026-11-27 21_47_18_587][72][Script] [InputAdaptor] Loading input event adaptor...
+[2026-11-27 21_47_18_587][72][Script] [InputAdaptor] Hooked SubscribeToEvent for event mapping.
+[2026-11-27 21_47_18_587][72][Script] [InputAdaptor] Platform: Linux, isTouchPlatform: false
+[2026-11-27 21_47_18_587][72][Script] [InputAdaptor] Hooked Input methods for touch emulation fallback.
+[2026-11-27 21_47_18_590][72][Script] Check Transition.lua SimpleGrid.lua
+[2026-11-27 21_47_19_235][72][Script] [胸挂目录] 已加载 17 款胸挂与 17 款皮肤
+[2026-11-27 21_47_19_247][72][Script] [背包目录] 已加载 15 款背包与 15 款皮肤，旧型号保留存档兼容
+[2026-11-27 21_47_19_260][72][Script] [物资目录] 已加载 30 件原有物资与 89 件用户截图物资；旧补给 ID 仅保留存档兼容
+[2026-11-27 21_47_19_711][72][Script] [交易库存] 已恢复账户，余额：286,500
+[2026-11-27 21_47_19_729][72][Script] [音效] 已加载 wish_rich，6.09 秒，44100 Hz，循环 false
+[2026-11-27 21_47_19_736][72][Script] [音效] 已加载 loot_small_gold，0.57 秒，44100 Hz，循环 false
+[2026-11-27 21_47_19_749][72][Script] [音效] 已加载 loot_gpu，0.52 秒，44100 Hz，循环 false
+[2026-11-27 21_47_19_765][72][Script] [音效] 已加载 loot_six_slot_red，1.07 秒，44100 Hz，循环 false
+[2026-11-27 21_47_19_779][72][Script] [音效] 已加载 safe_open，1.83 秒，44100 Hz，循环 false
+[2026-11-27 21_47_19_788][72][Script] [音效] 已加载 wish_worthless，3.92 秒，44100 Hz，循环 false
+[2026-11-27 21_47_19_798][72][Script] [音效] 已加载 wish_wait，3.60 秒，44100 Hz，循环 false
+[2026-11-27 21_47_19_808][72][Script] [音效] 已加载 safe_unlock，3.76 秒，44100 Hz，循环 true
+[2026-11-27 21_47_19_856][72][Script] [音效] 已加载 loot_search，3.00 秒，48000 Hz，循环 true
+[2026-11-27 21_47_19_872][72][Script] [音效] 已加载 wish_jackpot，5.67 秒，44100 Hz，循环 false
+[2026-11-27 21_47_19_878][72][Script] [音效] 已加载 loot_rocket_fuel，0.91 秒，44100 Hz，循环 false
+[2026-11-27 21_47_19_887][72][Script] [音效] 已加载 wish_unlucky，5.51 秒，44100 Hz，循环 false
+[2026-11-27 21_47_19_897][72][Script] [音效] 已加载 coin_sell，1.03 秒，48000 Hz，循环 false
+[2026-11-27 21_47_19_903][72][Script] [音效] 已加载 safe_select，0.42 秒，44100 Hz，循环 false
+[2026-11-27 21_47_19_911][72][Script] [音效] 已加载 wish_congrats，6.77 秒，44100 Hz，循环 false
+[2026-11-27 21_47_19_919][72][Script] [音效] 已加载 loot_pickup，0.60 秒，48000 Hz，循环 false
+[2026-11-27 21_47_19_925][72][Script] [音效] 已加载 loot_small_red，0.94 秒，44100 Hz，循环 false
+[2026-11-27 21_47_19_932][72][Script] [音效] 已加载 loot_claudius_bust，1.88 秒，44100 Hz，循环 false
+[2026-11-27 21_47_19_938][72][Script] [音效] 已加载 loot_bullion，0.57 秒，44100 Hz，循环 false
+[2026-11-27 21_47_19_945][72][Script] [音效] 已加载 loot_watch，0.63 秒，44100 Hz，循环 false
+[2026-11-27 21_47_19_952][72][Script] [音效] 已加载 loot_four_slot_red，1.23 秒，44100 Hz，循环 false
+[2026-11-27 21_47_19_952][72][Script] [财富榜] 云变量可用，余额将自动同步，本周 11-25 ~ 12-01（第 2969 周）
+[2026-11-27 21_47_19_953][72][Script] [昵称] 已载入本地昵称：截图测试
+[2026-11-27 21_47_19_954][72][Script] [成就] 当前环境没有成就 SDK，上报将跳过（仅 TapTap 手机端与 PC 客户端生效）
+[2026-11-27 21_47_19_959][72][Script] [资源预加载] 启动：247 张图片，每帧最多 2 张，预算 4 ms
+[2026-11-27 21_47_19_959][72][Script] [保险箱] 界面启动：原保险箱滚轮破解，坝顶联锁行动柜墙同步解锁；F 交互、空格开锁、Esc 退出
+[2026-11-27 21_47_20_214][74][Script] [资源预加载] 下载游戏图片 / 0% / 共 247 张图片，0 张需要下载
+[2026-11-27 21_47_20_214][74][Script] [资源预加载] 图片已在本地，跳过网络下载
+[2026-11-27 21_47_20_215][75][Script] [资源预加载] 预热图片缓存 / 70% / 0 / 247 张
+[2026-11-27 21_47_21_091][120][Script] [资源预加载] 预热图片缓存 / 80% / 90 / 247 张 · 分帧处理，避免集中解码卡顿
+[2026-11-27 21_47_21_956][164][Script] [资源预加载] 预热图片缓存 / 90% / 178 / 247 张 · 分帧处理，避免集中解码卡顿
+[2026-11-27 21_47_22_512][192]INFO__VALIDATE_UPDATE__:false
+[2026-11-27 21_47_22_534][192][Script] [音效] 已释放全部声源

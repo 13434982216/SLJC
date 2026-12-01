@@ -187,18 +187,22 @@ function Service.PullCloud()
     local token = generation_
     local called = pcall(function()
         clientCloud:Get(CLOUD_KEY, {
+            -- 真机回调由原生层异步触发，外层 pcall 兜不住；回调体自身异常会直接闪退。
             ok = function(values)
-                if token ~= generation_ then return end
-                local remote = values and values[CLOUD_KEY]
-                if type(remote) ~= "string" then return end
-                local nickname = Service.Validate(remote)
-                if not nickname or nickname == nickname_ then return end
-                -- 本地未设置时才采用云端昵称；已有本地昵称以本地为准。
-                if not Service.HasNickname() then
-                    nickname_ = nickname
-                    WriteSave(nickname)
-                    print("[昵称] 已从云端恢复昵称：" .. nickname)
-                end
+                local handled, err = pcall(function()
+                    if token ~= generation_ then return end
+                    local remote = type(values) == "table" and values[CLOUD_KEY] or nil
+                    if type(remote) ~= "string" then return end
+                    local nickname = Service.Validate(remote)
+                    if not nickname or nickname == nickname_ then return end
+                    -- 本地未设置时才采用云端昵称；已有本地昵称以本地为准。
+                    if not Service.HasNickname() then
+                        nickname_ = nickname
+                        WriteSave(nickname)
+                        print("[昵称] 已从云端恢复昵称：" .. nickname)
+                    end
+                end)
+                if not handled then print("[昵称] 云端回调异常，已忽略：" .. tostring(err)) end
             end,
             error = function() end,
             timeout = function() end,

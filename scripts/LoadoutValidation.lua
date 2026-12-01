@@ -380,7 +380,9 @@ local function CheckRigData()
     local test = Inventory.New(1000000)
     local total = 0
     for _, item in ipairs(Inventory.Items) do
-        if item.category == "rig" and item.purchasable ~= false then
+        -- 旧版胸挂只有存档兼容，没有本地图与分袋；红级胸挂有图有分袋，必须一起校验。
+        if item.category == "rig" and not item.skinKey
+            and (item.purchasable ~= false or item.adUnlock == true) then
             total = total + 1
             assert(item.image and cache:GetResource("Texture2D", item.image), "胸挂本地图片未加载：" .. item.id)
             assert(item.compartments and #item.compartments > 0)
@@ -434,7 +436,7 @@ local function CheckRigData()
             end
         end
     end
-    assert(total == 15, "完整图片应对应 15 种胸挂")
+    assert(total == 17, "完整图片应对应 17 种胸挂")
     -- 旧型号仍可恢复并装备，退市不改变旧资产或原矩形容量。
     for _, id in ipairs({ "rig_light", "rig_assault", "rig_heavy" }) do
         assert(not test:Buy(id, 1), "旧型号仍可购买")
@@ -471,7 +473,7 @@ local function CheckRigData()
     assert(test:Restore(fixture) and test:Equip("validation_rig_split"))
     assert(test:GetWarehouseCount("documents") == 1 and test:GetCount("documents") == 1, "换袋型不兼容的胸挂丢物")
     table.remove(items)
-    print("[整备验证] 15 种胸挂本地图、分袋容量、边界、金条旋转、旧存档兼容与换装守恒通过")
+    print("[整备验证] 17 种胸挂本地图、分袋容量、边界、金条旋转、旧存档兼容与换装守恒通过")
 end
 
 V.atFrame(15, function()
@@ -679,7 +681,14 @@ end)
 V.atFrame(115, function()
     local fixture = Inventory.New(Money.Balance):GetSnapshot()
     for _, item in ipairs(Inventory.Items) do
-        if item.category == "rig" and item.purchasable ~= false then fixture.counts[item.id] = 1 end
+        -- 红级胸挂只能看广告获得，验收时按已解锁状态直接入库。
+        if item.category == "rig" and (item.purchasable ~= false or item.adUnlock == true) then
+            fixture.counts[item.id] = 1
+            if item.adSeconds then
+                fixture.adExpires = fixture.adExpires or {}
+                fixture.adExpires[item.id] = 4000000000
+            end
+        end
     end
     fixture.counts.pack_field, fixture.equipped.backpack = 1, "pack_field"
     fixture.equipped.rig = "rig_gir"
@@ -715,7 +724,7 @@ end)
 
 V.atFrame(120, function()
     for _, item in ipairs(Inventory.Items) do
-        if item.category == "rig" and item.purchasable ~= false then
+        if item.category == "rig" and (item.purchasable ~= false or item.adUnlock == true) then
             assert(Inventory:Equip(item.id) or Inventory:GetEquipped("rig").id == item.id)
             Loadout.Refresh(); UI.Layout()
             local cells = 0
@@ -744,7 +753,7 @@ V.atFrame(120, function()
     assert(Inventory:Equip("rig_gir")); Loadout.Refresh()
     local scroll = Widget("loadoutCarryScroll") --[[@as ScrollView]]
     scroll:ScrollToTop()
-    print("[整备验证] 15 种胸挂逐款装备、真实有效格数量及横向布局通过")
+    print("[整备验证] 17 种胸挂逐款装备、真实有效格数量及横向布局通过")
 end)
 
 V.atFrame(130, function()

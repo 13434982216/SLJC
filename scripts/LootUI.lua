@@ -6,6 +6,7 @@ local TradeUI = require("TradeUI")
 local Money = require("DeploymentConfig")
 local CarryInteraction = require("CarryInteraction")
 local GameAudio = require("GameAudio")
+local ItemTip = require("ItemTip")
 local LootUI = {}
 local C = {
     white = { 221, 230, 228, 255 }, muted = { 137, 156, 159, 255 },
@@ -52,6 +53,7 @@ local inventoryMode_ = false
 local feedback_, feedbackTime_ = "", 0
 local suppressClick_ = false
 local refreshPending_ = false
+local searchRefreshPending_ = false
 local onClose_ = function() end
 ---@class LootPointer
 ---@field pointerId number
@@ -251,6 +253,7 @@ local function MakeDraggable(card, id, from, token, sourceIndex, cellSize)
     local tapRevision = Inventory:GetRevision()
     card.props.onPointerDown = function(event)
         if from ~= "chest" and (refreshPending_ or tapRevision ~= Inventory:GetRevision()) then return end
+        ItemTip.Hide()
         primaryTap = event:IsPrimaryAction() and not pointer_
         if not primaryTap then return end
         tapPointerId = event.pointerId
@@ -268,7 +271,7 @@ local function MakeDraggable(card, id, from, token, sourceIndex, cellSize)
         if placement then pointer_.rotated = placement.width ~= width end
         if selectedToken_ == token and selectedFrom_ == from and from == "chest" then pointer_.rotated = selectedRotated_ end
         suppressClick_ = false
-        GameAudio.SetLoop("loot_search", false)
+        -- 理包拖拽不打断搜索，循环音由 SyncSearchAudio 每帧按真实条件维持。
     end
     card.props.onClick = function(_, event)
         if from ~= "chest" and refreshPending_ then return end
@@ -300,6 +303,9 @@ local function MakeDraggable(card, id, from, token, sourceIndex, cellSize)
     end
     card.OnPanMove = function() end
     card.OnPanEnd = function(self) self.state.isDragging = false end
+    -- 详情挂在 onClick 上，必须在上面设置完卡片自身 onClick 之后再包一层，否则会被覆盖。
+    local tip = Inventory:GetItem(id)
+    if tip then ItemTip.Attach(card, tip) end
 end
 
 local function ItemCard(item, width, height, id, rotated)
@@ -438,13 +444,14 @@ local function RefreshCarry()
 end
 
 -- 以单件参考价决定搜索时长，连续递增而不按品质封顶；旋转、占格和数量不改变等待时间。
--- 本项目手感配置，不是官方数值：十万约 2.4 秒，百万约 6.2 秒。
+-- 本项目手感配置，不是官方数值：价格每涨十倍多 0.75 秒，十万约 2.1 秒，千万级大红约 4.0 秒。
+-- 用对数而非开方压缩，避免千万级大红把单件搜索拖到十秒以上。
 ---@param id string
 ---@return number
 function LootUI.GetSearchDuration(id)
     local item = Inventory:GetItem(id)
     local price = item and item.price or 0
-    return 0.65 + 0.55 * math.sqrt(math.max(0, price) / 10000)
+    return 0.85 + 0.75 * math.log10(1 + math.max(0, price) / 1000)
 end
 
 local function SearchIndicator(token, width, height)
@@ -463,7 +470,7 @@ local function SearchIndicator(token, width, height)
         } }
 end
 
--- 只有当前正在识别的物资格显示放大镜；用已消耗搜索时间驱动轻扫，暂停/拖拽时原地停住。
+-- 只有当前正在识别的物资格显示放大镜；用已消耗搜索时间驱动轻扫，暂停时原地停住。
 local function UpdateSearchIndicators()
     ---@type LootEntry?
     local current = nil
@@ -527,6 +534,8 @@ local function RefreshChest()
                         if event and not event:IsPrimaryAction() then return end
                         LootUI.Select(entry.token)
                     end }
+                -- 未搜索的物资同样可以单击查看详情，方便决定先开哪个。
+                if item then ItemTip.Attach(card, item) end
                 unknownLabels_[entry.token], searchIndicators_[entry.token] = label, indicator
             end
             card:SetStyle({ left = (entry.column - 1) * cell_ + 1, top = (entry.row - 1) * cell_ + 1 })
@@ -572,7 +581,7 @@ function LootUI.Refresh()
     RefreshCarry()
     RefreshChest()
     revision_ = Inventory:GetRevision()
-    refreshPending_ = false
+    refreshPending_, searchRefreshPending_ = false, false
     UpdateSummary()
     UpdateSelection()
 end
@@ -593,10 +602,10 @@ function LootUI.IsInventoryVisible()
     return LootUI.IsVisible() and inventoryMode_
 end
 
--- 搜索音严格跟随真实搜索条件；背包模式、暂停、拖拽和搜索完成均保持安静。
+-- 搜索音严格跟随真实搜索条件；背包模式、暂停和搜索完成保持安静，拖拽整理不影响搜索。
 local function SyncSearchAudio()
     local active = false
-    if LootUI.IsLootVisible() and Session.IsActive() and loot_ and searching_ and not pointer_ then
+    if LootUI.IsLootVisible() and Session.IsActive() and loot_ and searching_ then
         for _, entry in ipairs(loot_.entries) do
             if not entry.found and not entry.taken then active = true; break end
         end
@@ -616,7 +625,7 @@ local function ShowMode(inventory)
     inventoryMode_ = inventory
     selectedToken_, selectedId_, selectedFrom_, selectedIndex_ = "", "", "", nil
     feedback_, feedbackTime_ = "", 0
-    suppressClick_, refreshPending_ = false, false
+    suppressClick_, refreshPending_, searchRefreshPending_ = false, false, false
     entryCards_, searchIndicators_, unknownLabels_ = {}, {}, {}
     searching_ = not inventory
     if right_ then right_:SetVisible(not inventory) end
@@ -650,6 +659,7 @@ end
 
 function LootUI.Hide()
     GameAudio.SetLoop("loot_search", false)
+    ItemTip.Hide()
     ResetPointer()
     if root_ then root_:Hide() end
     loot_, inventoryMode_ = nil, false
@@ -773,7 +783,8 @@ function LootUI.Update(dt)
     feedbackTime_ = math.max(0, feedbackTime_ - math.max(0, dt))
     LootUI.UpdateLayout(false)
     if refreshPending_ or revision_ ~= Inventory:GetRevision() then LootUI.Refresh() end
-    if not inventoryMode_ and loot_ and searching_ and not pointer_ then
+    -- 拖拽整理期间搜索照常推进；发现物资时延后重建箱体，避免销毁正在拖动的卡片。
+    if not inventoryMode_ and loot_ and searching_ then
         for _, entry in ipairs(loot_.entries) do
             if not entry.found and not entry.taken then
                 local duration = LootUI.GetSearchDuration(entry.id)
@@ -781,8 +792,9 @@ function LootUI.Update(dt)
                 if entry.searchProgress >= 1 then
                     entry.found = true
                     GameAudio.Play("loot_pickup", 0.45)
-                    RefreshChest()
-                    UpdateSelection()
+                    GameAudio.PlayLoot(entry.id, entry.width, entry.height, 0.82)
+                    if pointer_ then searchRefreshPending_ = true
+                    else RefreshChest(); UpdateSelection() end
                     local item = Inventory:GetItem(entry.id)
                     print(string.format("[物资搜刮] 搜索发现：%s，参考价 %s，搜索时长 %.2f 秒",
                         item and item.name or entry.id, Money.FormatMoney(item and item.price or 0), duration))
@@ -790,6 +802,10 @@ function LootUI.Update(dt)
                 break
             end
         end
+    end
+    if searchRefreshPending_ and not pointer_ then
+        searchRefreshPending_ = false
+        if LootUI.IsLootVisible() then RefreshChest(); UpdateSelection() end
     end
     SyncSearchAudio()
     UpdateSearchIndicators()

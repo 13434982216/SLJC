@@ -143,7 +143,7 @@ local function CheckMap(name)
     local children = mapWidget:GetChildren()
     local safeCount = definition.id == "dam" and 5 or 4
     assert(#definition.supplies == 22 and #Map.SupplyPoints == 22 and #definition.safes == safeCount
-        and #children == 23 + safeCount,
+        and #children == 24 + safeCount,
         "[核电验证] 物资、保险箱或撤离标记数量不完整")
     local seen = {}
     for index, point in ipairs(definition.supplies) do
@@ -176,11 +176,15 @@ local function CheckMap(name)
             and math.abs(marker.y + marker.h / 2 - r.y - point.y * r.h) <= tolerance,
             "[核电验证] 保险箱未随底图缩放/平移")
     end
-    assert(children[#children].props.id == "fixedExitPoint1", "[核电验证] 撤离标记不在最后一个子控件")
+    assert(children[#children].props.id == "dropExitPoint1", "[核电验证] 丢包撤离标记不在最后一个子控件")
     local exit = Widget("fixedExitPoint1"):GetAbsoluteLayout()
     assert(math.abs(exit.x + exit.w / 2 - r.x - definition.exit.x * r.w) <= tolerance
         and math.abs(exit.y + exit.h / 2 - r.y - definition.exit.y * r.h) <= tolerance,
         "[核电验证] 撤离点残留其他地图坐标")
+    local dropExit = Widget("dropExitPoint1"):GetAbsoluteLayout()
+    assert(math.abs(dropExit.x + dropExit.w / 2 - r.x - definition.dropExit.x * r.w) <= tolerance
+        and math.abs(dropExit.y + dropExit.h / 2 - r.y - definition.dropExit.y * r.h) <= tolerance,
+        "[核电验证] 丢包撤离点坐标错误")
 end
 
 local function ExitRound(name)
@@ -229,7 +233,13 @@ AtFrame(15, function()
     Click("deployButton")
     assert(Session.GetContext().map == "碧流能源站" and Session.GetContext().mode == "机密",
         "[核电验证] 核电机密没有通过真实部署按钮进入行动")
-    assert(SameSnapshot(before, Inventory:GetSnapshot()), "[核电验证] 核电部署改变原有不扣币规则")
+    local afterDeploy = Inventory:GetSnapshot()
+    assert(afterDeploy.balance == before.balance - nuclear.fees[1],
+        "[核电验证] 核电机密入场费用未按配置扣除")
+    assert(SameSnapshot(before.counts, afterDeploy.counts)
+        and SameSnapshot(before.carry, afterDeploy.carry)
+        and SameSnapshot(before.equipped, afterDeploy.equipped),
+        "[核电验证] 入场扣费以外改变了库存")
     firstRound = Session.GetContext().round
     CheckMap("碧流能源站")
     CheckExitAccess()
@@ -344,7 +354,13 @@ AtFrame(35, function()
     assert(Session.GetContext().map == "碧流能源站" and Session.GetContext().mode == "绝密"
         and Session.GetContext().round > firstRound and Map.GetView().zoom == 1,
         "[核电验证] 核电绝密新局没有重置局号/视图")
-    assert(SameSnapshot(before, Inventory:GetSnapshot()), "[核电验证] 绝密部署改变原有不扣币规则")
+    local afterDeploy = Inventory:GetSnapshot()
+    assert(afterDeploy.balance == before.balance - DeploymentData.Maps[2].fees[2],
+        "[核电验证] 核电绝密入场费用未按配置扣除")
+    assert(SameSnapshot(before.counts, afterDeploy.counts)
+        and SameSnapshot(before.carry, afterDeploy.carry)
+        and SameSnapshot(before.equipped, afterDeploy.equipped),
+        "[核电验证] 入场扣费以外改变了库存")
     CheckMap("碧流能源站")
     for index = 1, 4 do
         Click("highValuePoint" .. index)
@@ -443,10 +459,10 @@ AtFrame(55, function()
         "[核电验证] 航天切回后原搜刮失效")
     Key(KEY_ESCAPE)
     ExitRound("苍穹发射场")
-    assert(Inventory:GetBalance() == 286500 and not Inventory.storageEnabled
+    assert(Inventory:GetBalance() == 286500 - 35000 - 90000 - 50000 and not Inventory.storageEnabled
         and Inventory.activeSlot == savedSlot and Inventory.generation == savedGeneration,
-        "[核电验证] 导航/破解/部署/撤离改变余额或触及真实存档")
-    -- 最终截图仍展示碧流能源站：先用隔离装备真实部署，再恢复玩家库存，不再执行收取/扣币动作。
+        "[核电验证] 入场费用或真实存档状态错误")
+    -- 最终截图仍展示碧流能源站：先用隔离装备真实部署并支付入场费，再恢复玩家库存。
     Deployment.SelectMap(2)
     Deployment.SelectMode(1)
     Click("deployButton")

@@ -183,7 +183,7 @@ V.atFrame(8, function()
     Map.Show()
     local definition = assert(Maps.Get("鹰嘴坝区"))
     assert(#definition.safes == 5 and definition.safes[5].chest == BREACH_CHEST and definition.safes[5].doors == DOORS)
-    assert(#Widget("actionMapImage"):GetChildren() == 28)
+    assert(#Widget("actionMapImage"):GetChildren() == 29)
     for i = 1, 4 do
         Map.OpenPoint(i)
         assert(not Dam.IsVisible() and Widget("chestViewport"):IsVisible(), "原四个保险箱被替换成柜墙")
@@ -376,11 +376,11 @@ V.atFrame(200, function()
     assert(not Dam.IsDecoding(), "超时后仍能连接未开柜门终端")
     assert(not Dam.OpenDoor(lockedIndex), "超时后仍能直接开启未开柜门")
     assert(wall:GetLocker(Dam.DoorChestBase + 3).stage == "expired", "超时柜门状态被改写")
-    -- 已开启柜门在超时后仍可取走剩余物资。
-    assert(Session.HasLootRemaining(secondChest), "第二个柜门物资已提前取空，无法验证超时后搜刮")
+    -- 整墙超时即结束保管区任务：已开启柜门也不能再进入搜刮。
+    assert(Session.HasLootRemaining(secondChest), "第二个柜门物资已提前取空，无法验证超时锁定")
     Click("damSafeDoor" .. secondIndex, true)
-    assert(Loot.IsLootVisible() and Session.GetLoot(secondChest), "超时后已开启柜门无法继续搜刮")
-    Click("lootClose")
+    assert(not Loot.IsLootVisible(), "超时后仍能搜刮已开启柜门")
+    assert(not Dam.OpenDoor(secondIndex), "超时后仍能打开已开启柜门的搜刮页")
     local openedAtExpire = wall:CountOpened()
     assert(openedAtExpire == 2, "已开启计数错误：" .. openedAtExpire)
     Key(KEY_ESCAPE)
@@ -417,7 +417,7 @@ V.atFrame(200, function()
         Map.Show(); UI.Layout()
         local definition = assert(Maps.Get(name))
         local children = Widget("actionMapImage"):GetChildren()
-        assert(#children == 23 + #definition.safes and children[#children].props.id == "fixedExitPoint1",
+        assert(#children == 24 + #definition.safes and children[#children].props.id == "dropExitPoint1",
             "切图遗留柜墙点位或改变撤离标记顺序")
         if name ~= "鹰嘴坝区" then
             assert(not UI.GetRoot():FindById("highValuePoint5") and not Session.GetContainerInfo(BREACH_CHEST)

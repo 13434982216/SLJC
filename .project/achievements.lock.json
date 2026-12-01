@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "managedBy": "taptap-achievement-mcp",
+  "appId": 982218,
+  "developerId": 259984,
+  "clientId": "zgkpe37bjjs9gehbsz",
+  "syncedAt": "2026-11-10T00:47:29.491Z",
+  "achievements": {
+    "first_extract": {
+      "managementId": 33892,
+      "title": "第一次说再见",
+      "totalSteps": 1,
+      "status": "published",
+      "listOrder": 1
+    },
+    "extract_10": {
+      "managementId": 33898,
+      "title": "熟门熟路",
+      "totalSteps": 10,
+      "status": "published",
+      "listOrder": 2
+    },
+    "extract_25": {
+      "managementId": 33899,
+      "title": "撤离老手",
+      "totalSteps": 25,
+      "status": "published",
+      "listOrder": 3
+    },
+    "open_100": {
+      "managementId": 33900,
+      "title": "开箱达人",
+      "totalSteps": 100,
+      "status": "published",
+      "listOrder": 4
+    },
+    "first_red": {
+      "managementId": 33901,
+      "title": "红得发亮",
+      "totalSteps": 1,
+      "status": "published",
+      "listOrder": 5
+    },
+    "big_haul": {
+      "managementId": 33902,
+      "title": "满载而归",
+      "totalSteps": 1,
+      "status": "published",
+      "listOrder": 6
+    },
+    "wall_doors": {
+      "managementId": 33903,
+      "title": "十门齐开",
+      "totalSteps": 1,
+      "status": "published",
+      "listOrder": 7
+    },
+    "safe_no_miss": {
+      "managementId": 33904,
+      "title": "一次就中",
+      "totalSteps": 1,
+      "status": "published",
+      "listOrder": 8
+    },
+    "first_wish": {
+      "managementId": 34609,
+      "title": "有求于鸟",
+      "totalSteps": 1,
+      "status": "published",
+      "listOrder": 9
+    },
+    "wish_20": {
+      "managementId": 34610,
+      "title": "许愿成瘾",
+      "totalSteps": 1,
+      "status": "published",
+      "listOrder": 10
+    },
+    "wish_jackpot": {
+      "managementId": 34611,
+      "title": "咕咕嘎嘎",
+      "totalSteps": 1,
+      "status": "published",
+      "listOrder": 11
+    },
+    "wish_stolen_5": {
+      "managementId": 34613,
+      "title": "与鸟有缘",
+      "totalSteps": 1,
+      "status": "published",
+      "listOrder": 12
+    },
+    "wish_red_dupe": {
+      "managementId": 34614,
+      "title": "空手套白狼",
+      "totalSteps": 1,
+      "status": "published",
+      "listOrder": 13
+    }
+  }
+}

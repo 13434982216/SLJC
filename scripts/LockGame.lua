@@ -21,6 +21,7 @@ LockGame.RequiredHits = 4
 ---@field stage string
 ---@field remaining number
 ---@field mistakes integer
+---@field totalMistakes integer 本局累计失误，跨重试不清零，供成就判定
 ---@field cooldown number
 ---@field openingTime number
 ---@field feedback string
@@ -45,6 +46,7 @@ function LockGame:Init()
     self.duration = 40
     self.remaining = self.duration
     self.mistakes = 0
+    self.totalMistakes = 0
     self.maxMistakes = 3
     self.tolerance = 0.42
     self.cooldown = 0
@@ -148,6 +150,7 @@ function LockGame:Select()
         return "hit"
     end
     self.mistakes = self.mistakes + 1
+    self.totalMistakes = self.totalMistakes + 1
     self.cooldown = 0.65
     self.remaining = math.max(0, self.remaining - 2)
     self.feedback = "未对准绿色字符，解码时间 -2 秒"

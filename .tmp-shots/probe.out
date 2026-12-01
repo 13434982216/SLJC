@@ -1,0 +1,24 @@
+[2026-11-26 23_24_57_366][0] INFO: DownloadManager initialized
+[2026-11-26 23_24_57_370][0] INFO: a couple of Subsystems registered finish.
+[2026-11-26 23_24_57_371][0] INFO: Engine construct finish.
+[2026-11-26 23_24_57_378][0] WARNING: -graphicsheadless ignored: -graphicssurfaceless takes precedence (real GLES rendering vs Noop); the two are mutually exclusive.
+/workspace/engine/Source/ThirdParty/bgfx-all/bgfx/src/renderer_gl.cpp (2734): LOG GLES render pass: supported=1 inputs=1 transient=1 sampleDepth=0 noncoherent=0
+/workspace/engine/Source/ThirdParty/bgfx-all/bgfx/src/renderer_gl.cpp (2743): LOG Support Color buffer fetch.
+[2026-11-26 23_24_58_147][0] ERROR: Could not initialize audio output
+[2026-11-26 23_24_58_152][0] WARNING: Directory[/resources/runtime/cli/AgentProject] not exists.
+[2026-11-26 23_24_58_752][25] WARNING: DownloadManager: no resources resolved for batch download
+[2026-11-26 23_24_59_946][31]INFO[i18n] loadConfig: uuid='Q4M3GntfTmiNZCdTeiz5Kg' engine='Q4M3GntfTmiNZCdTeiz5Kg' match=true
+[2026-11-26 23_24_59_951][31]INFO[i18n] loadConfig: engine fallback, support_langs='zh_CN'
+[2026-11-26 23_24_59_951][31]INFO[i18n] PreloadI18nStep: resolved='zh_CN'
+[2026-11-26 23_24_59_953][31] WARNING: DownloadManager: no resources resolved for batch download
+[2026-11-26 23_25_02_150][61][Script] IsNetworkMode:    false
+[2026-11-26 23_25_02_173][61][Script] [InputAdaptor] Loading input event adaptor...
+[2026-11-26 23_25_02_173][61][Script] [InputAdaptor] Hooked SubscribeToEvent for event mapping.
+[2026-11-26 23_25_02_173][61][Script] [InputAdaptor] Platform: Linux, isTouchPlatform: false
+[2026-11-26 23_25_02_173][61][Script] [InputAdaptor] Hooked Input methods for touch emulation fallback.
+[2026-11-26 23_25_02_177][61][Script] Check Transition.lua SimpleGrid.lua
+[2026-11-26 23_25_02_181][61][Script] [probe-post] Start
+[2026-11-26 23_25_03_145][120][Script] [probe-post] PostUpdate n=60
+[2026-11-26 23_25_03_162][121][Script] [probe-post] Update m=60
+[2026-11-26 23_25_04_158][180][Script] [probe-post] PostUpdate n=120
+[2026-11-26 23_25_04_175][181][Script] [probe-post] Update m=120

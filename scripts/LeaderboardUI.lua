@@ -9,6 +9,11 @@ local NicknameUI = require("NicknameUI")
 
 local Page = {}
 
+-- 榜首专属勋章；加入预加载清单，避免首次打开榜单时才解码。
+Page.Images = {
+    medal = "image/runner_king_medal.png",
+}
+
 local C = {
     text = { 236, 242, 240, 255 },
     dim = { 130, 148, 146, 255 },
@@ -40,6 +45,8 @@ local myRank_ = nil
 local myBalance_ = nil
 ---@type Label?
 local total_ = nil
+---@type Panel?
+local myTitleRow_ = nil
 
 ---@type LeaderboardRow[]
 local rows_ = {}
@@ -55,6 +62,8 @@ local scroll_ = nil
 ---@field rank Label
 ---@field name Label
 ---@field money Label
+---@field medal Panel
+---@field titleBadge Label
 ---@field bar Panel
 ---@field row Panel
 ---@field wrap Panel
@@ -91,8 +100,9 @@ local function ApplyResult(result)
             myRank_:SetFontColor(C.faint)
         end
     end
+    if myTitleRow_ then myTitleRow_:SetVisible(result.myRank == 1) end
     if feedback_ then
-        feedback_:SetText(#result.entries > 0 and "榜单按信用点余额排序，每局结束自动更新"
+        feedback_:SetText(#result.entries > 0 and "榜首获得「跑刀王」称号 · 榜单每局结束自动更新"
             or "榜单暂无数据，完成一局行动后即可上榜")
         feedback_:SetFontColor(#result.entries > 0 and C.dim or C.faint)
     end
@@ -103,17 +113,28 @@ local function ApplyResult(result)
     for index, row in ipairs(rows_) do
         local entry = result.entries[index]
         if entry then
+            -- 名次按行号显示：entries 已在 Service 里按清洗后的余额重排，
+            -- 不能再依赖云端原始顺序。
+            local rank = index
             row.wrap:SetVisible(true)
             if entry.isMe then selfIndex_ = index end
-            local color = MEDALS[index] or (entry.isMe and C.accent or C.dim)
-            row.rank:SetText(tostring(index))
+            -- 榜首佩戴「跑刀王」称号与专属勋章，排名变化时随名次自动转移。
+            row.medal:SetVisible(rank == 1)
+            row.titleBadge:SetVisible(rank == 1)
+            local color = MEDALS[rank] or (entry.isMe and C.accent or C.dim)
+            row.rank:SetText(tostring(rank))
             row.rank:SetFontColor(color)
             row.name:SetText(entry.nickname .. (entry.isMe and "  (我)" or ""))
             row.name:SetFontColor(entry.isMe and C.accent or C.text)
             row.money:SetText(Money.FormatMoney(entry.balance))
-            row.money:SetFontColor(index <= 3 and C.gold or C.text)
-            row.bar:SetStyle({ width = string.format("%.0f%%", math.max(3, entry.balance / maxBalance * 100)),
-                backgroundColor = entry.isMe and C.accent or (MEDALS[index] or C.accentDim) })
+            row.money:SetFontColor(rank <= 3 and C.gold or C.text)
+            -- 云端脏值可能让比例算出 inf/nan，进而在 UI 样式里产生巨大宽度撑爆布局，
+            -- 这里把比例夹在合理区间，异常一律按最小宽度处理。
+            local ratio = maxBalance > 0 and entry.balance / maxBalance or 0
+            if ratio ~= ratio or ratio == math.huge or ratio < 0 then ratio = 0 end
+            ratio = math.min(1, ratio)
+            row.bar:SetStyle({ width = string.format("%.0f%%", math.max(3, ratio * 100)),
+                backgroundColor = entry.isMe and C.accent or (MEDALS[rank] or C.accentDim) })
             row.row:SetStyle({ borderColor = entry.isMe and C.accent or { 0, 0, 0, 0 },
                 backgroundColor = entry.isMe and C.surfaceHi or C.surface })
         else
@@ -141,7 +162,7 @@ function Load()
             feedback_:SetFontColor(C.warn)
         end
         if not loaded_ then
-            for _, row in ipairs(rows_) do row.row:SetVisible(false) end
+            for _, row in ipairs(rows_) do row.wrap:SetVisible(false) end
         end
         if pendingReload_ then
             pendingReload_ = false
@@ -232,20 +253,33 @@ local function Row(index)
     local rank = Text("leaderboardRank" .. index, tostring(index), 14, C.dim,
         { width = 30, flexShrink = 0, fontWeight = "bold", textAlign = "center" })
     local name = Text("leaderboardName" .. index, "", 13, C.text,
-        { flexGrow = 1, flexBasis = 0, minWidth = 0, maxLines = 1 })
+        { flexShrink = 1, minWidth = 0, maxLines = 1 })
     local money = Text("leaderboardMoney" .. index, "", 14, C.text,
         { flexShrink = 0, fontWeight = "bold", textAlign = "right", minWidth = 96 })
+    local medal = UI.Panel { id = "leaderboardMedal" .. index, width = 18, height = 18, flexShrink = 0,
+        backgroundImage = Page.Images.medal, backgroundFit = "contain", pointerEvents = "none" }
+    local titleBadge = Text("leaderboardTitleBadge" .. index, "跑刀王", 9, C.gold,
+        { flexShrink = 0, fontWeight = "bold", height = 18, lineHeight = 1.2, verticalAlign = "middle",
+            paddingHorizontal = 5, borderRadius = 2, letterSpacing = 1,
+            backgroundColor = { 64, 50, 20, 255 }, borderWidth = 1, borderColor = C.gold })
+    medal:Hide()
+    titleBadge:Hide()
+    -- 名字与称号同组，避免称号被 flexGrow 推到金额列旁边。
+    local identity = UI.Panel { id = "leaderboardIdentity" .. index, flexGrow = 1, flexBasis = 0,
+        minWidth = 0, flexDirection = "row", alignItems = "center", gap = 8,
+        children = { medal, name, titleBadge } }
     local bar = UI.Panel { width = "3%", height = 3, backgroundColor = C.accentDim, borderRadius = 0 }
     local row = UI.Panel { id = "leaderboardRow" .. index, width = "100%", height = 54, paddingHorizontal = 12,
         flexShrink = 0, flexDirection = "row", alignItems = "center", gap = 12,
         backgroundColor = C.surface, borderWidth = 1, borderColor = { 0, 0, 0, 0 }, children = {
-            rank, name, money,
+            rank, identity, money,
         } }
     -- 进度条贴在行底部，直观反映与榜首的差距。
     local wrap = UI.Panel { id = "leaderboardWrap" .. index, width = "100%", flexShrink = 0,
         children = { row, bar } }
     bar:SetStyle({ position = "absolute", left = 0, bottom = 0 })
-    rows_[index] = { row = row, wrap = wrap, rank = rank, name = name, money = money, bar = bar }
+    rows_[index] = { row = row, wrap = wrap, rank = rank, name = name, money = money,
+        medal = medal, titleBadge = titleBadge, bar = bar }
     return wrap
 end
 
@@ -261,6 +295,13 @@ function Page.Build(onBack)
     myBalance_ = Text("leaderboardMyBalance", "0", 18, C.text,
         { fontWeight = "bold", height = 24, verticalAlign = "middle" })
     total_ = Text("leaderboardTotal", "0", 16, C.dim, { fontWeight = "bold" })
+    -- 只有当前榜首才在摘要卡展示称号，其余玩家保持隐藏。
+    myTitleRow_ = UI.Panel { id = "leaderboardMyTitle", flexDirection = "row", alignItems = "center",
+        gap = 5, height = 18, visible = false, children = {
+            UI.Panel { width = 16, height = 16, flexShrink = 0, backgroundImage = Page.Images.medal,
+                backgroundFit = "contain", pointerEvents = "none" },
+            Text(nil, "跑刀王", 9, C.gold, { fontWeight = "bold", letterSpacing = 1 }),
+        } }
 
     local header = UI.Panel { id = "leaderboardHeader", width = "100%", height = 60, flexShrink = 0,
         flexDirection = "row", alignItems = "center", gap = 14, children = {
@@ -276,7 +317,9 @@ function Page.Build(onBack)
         UI.Panel { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2, children = {
             Text("leaderboardTitle", "财富榜", 22, C.text,
                 { fontWeight = "bold", letterSpacing = 4, height = 36, lineHeight = 1.1, verticalAlign = "middle" }),
-            Text(nil, "CREDIT LEADERBOARD / 全服信用点排行", 8, C.faint, { letterSpacing = 2, height = 14 }),
+            Text("leaderboardSubtitle",
+                "CREDIT LEADERBOARD / 全服信用点排行 · 本周 " .. Service.WeekRangeText() .. " 重置",
+                8, C.faint, { letterSpacing = 2, height = 14 }),
         } },
         UI.Button { id = "leaderboardNickname", text = "修改昵称", variant = "secondary",
             width = 96, height = 34, fontSize = 10, borderRadius = 0, boxShadow = false,
@@ -316,6 +359,7 @@ function Page.Build(onBack)
             backgroundColor = C.surface, children = {
             Text(nil, "我的排名", 9, C.faint),
             myRank_,
+            myTitleRow_,
         } },
         UI.Panel { flexGrow = 1, flexBasis = 0, padding = 14, gap = 2, borderWidth = 1, borderColor = C.line,
             backgroundColor = C.surface, children = {
@@ -365,6 +409,18 @@ function Page.Build(onBack)
         } }
 
     print("[财富榜] 页面已创建")
+    -- 跨周后榜单换成新键：清掉已加载标记并立即重拉，打开着也不会残留上周名次。
+    Service.OnWeekChange(function()
+        loaded_ = false
+        if root_ then
+            local subtitle = root_:FindById("leaderboardSubtitle") --[[@as Label?]]
+            if subtitle then
+                subtitle:SetText("CREDIT LEADERBOARD / 全服信用点排行 · 本周 "
+                    .. Service.WeekRangeText() .. " 重置")
+            end
+            if root_:IsVisible() then Load() end
+        end
+    end)
     return root_
 end
 

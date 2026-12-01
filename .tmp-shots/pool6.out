@@ -1,0 +1,98 @@
+[2026-11-26 23_30_51_147][0] INFO: DownloadManager initialized
+[2026-11-26 23_30_51_150][0] INFO: a couple of Subsystems registered finish.
+[2026-11-26 23_30_51_152][0] INFO: Engine construct finish.
+[2026-11-26 23_30_51_160][0] WARNING: -graphicsheadless ignored: -graphicssurfaceless takes precedence (real GLES rendering vs Noop); the two are mutually exclusive.
+/workspace/engine/Source/ThirdParty/bgfx-all/bgfx/src/renderer_gl.cpp (2734): LOG GLES render pass: supported=1 inputs=1 transient=1 sampleDepth=0 noncoherent=0
+/workspace/engine/Source/ThirdParty/bgfx-all/bgfx/src/renderer_gl.cpp (2743): LOG Support Color buffer fetch.
+[2026-11-26 23_30_51_937][0] ERROR: Could not initialize audio output
+[2026-11-26 23_30_51_941][0] WARNING: Directory[/resources/runtime/cli/AgentProject] not exists.
+[2026-11-26 23_30_52_580][28] WARNING: DownloadManager: no resources resolved for batch download
+[2026-11-26 23_30_55_384][34]INFO[i18n] loadConfig: uuid='Q4M3GntfTmiNZCdTeiz5Kg' engine='Q4M3GntfTmiNZCdTeiz5Kg' match=true
+[2026-11-26 23_30_55_389][34]INFO[i18n] loadConfig: engine fallback, support_langs='zh_CN'
+[2026-11-26 23_30_55_389][34]INFO[i18n] PreloadI18nStep: resolved='zh_CN'
+[2026-11-26 23_30_55_391][34] WARNING: DownloadManager: no resources resolved for batch download
+[2026-11-26 23_30_57_283][63][Script] IsNetworkMode:    false
+[2026-11-26 23_30_57_305][63][Script] [InputAdaptor] Loading input event adaptor...
+[2026-11-26 23_30_57_305][63][Script] [InputAdaptor] Hooked SubscribeToEvent for event mapping.
+[2026-11-26 23_30_57_305][63][Script] [InputAdaptor] Platform: Linux, isTouchPlatform: false
+[2026-11-26 23_30_57_305][63][Script] [InputAdaptor] Hooked Input methods for touch emulation fallback.
+[2026-11-26 23_30_57_309][63][Script] Check Transition.lua SimpleGrid.lua
+[2026-11-26 23_30_57_461][63][Script] [胸挂目录] 已加载 17 款胸挂与 17 款皮肤
+[2026-11-26 23_30_57_462][63][Script] [背包目录] 已加载 15 款背包与 15 款皮肤，旧型号保留存档兼容
+[2026-11-26 23_30_57_464][63][Script] [物资目录] 已加载 30 件原有物资与 89 件用户截图物资；旧补给 ID 仅保留存档兼容
+[2026-11-26 23_30_57_526][63][Script] [每日安全箱] 已清理到期后遗留的广告满额进度
+[2026-11-26 23_30_57_526][63][Script] [每日安全箱] 已清理到期后遗留的广告满额进度
+[2026-11-26 23_30_57_528][63][Script] [交易库存] 已恢复账户，余额：286,500
+[2026-11-26 23_30_57_536][63][Script] [音效] 已加载 loot_rocket_fuel，0.91 秒，44100 Hz，循环 false
+[2026-11-26 23_30_57_547][63][Script] [音效] 已加载 loot_search，3.00 秒，48000 Hz，循环 true
+[2026-11-26 23_30_57_554][63][Script] [音效] 已加载 loot_claudius_bust，1.88 秒，44100 Hz，循环 false
+[2026-11-26 23_30_57_561][63][Script] [音效] 已加载 loot_pickup，0.60 秒，48000 Hz，循环 false
+[2026-11-26 23_30_57_568][63][Script] [音效] 已加载 loot_four_slot_red，1.23 秒，44100 Hz，循环 false
+[2026-11-26 23_30_57_575][63][Script] [音效] 已加载 loot_six_slot_red，1.07 秒，44100 Hz，循环 false
+[2026-11-26 23_30_57_583][63][Script] [音效] 已加载 safe_open，1.83 秒，44100 Hz，循环 false
+[2026-11-26 23_30_57_593][63][Script] [音效] 已加载 wish_jackpot，5.67 秒，44100 Hz，循环 false
+[2026-11-26 23_30_57_600][63][Script] [音效] 已加载 wish_wait，3.60 秒，44100 Hz，循环 false
+[2026-11-26 23_30_57_605][63][Script] [音效] 已加载 loot_gpu，0.52 秒，44100 Hz，循环 false
+[2026-11-26 23_30_57_610][63][Script] [音效] 已加载 loot_bullion，0.57 秒，44100 Hz，循环 false
+[2026-11-26 23_30_57_616][63][Script] [音效] 已加载 loot_small_red，0.94 秒，44100 Hz，循环 false
+[2026-11-26 23_30_57_625][63][Script] [音效] 已加载 wish_congrats，6.77 秒，44100 Hz，循环 false
+[2026-11-26 23_30_57_634][63][Script] [音效] 已加载 wish_unlucky，5.51 秒，44100 Hz，循环 false
+[2026-11-26 23_30_57_641][63][Script] [音效] 已加载 wish_worthless，3.92 秒，44100 Hz，循环 false
+[2026-11-26 23_30_57_650][63][Script] [音效] 已加载 wish_rich，6.09 秒，44100 Hz，循环 false
+[2026-11-26 23_30_57_658][63][Script] [音效] 已加载 safe_unlock，3.76 秒，44100 Hz，循环 true
+[2026-11-26 23_30_57_663][63][Script] [音效] 已加载 loot_small_gold，0.57 秒，44100 Hz，循环 false
+[2026-11-26 23_30_57_672][63][Script] [音效] 已加载 coin_sell，1.03 秒，48000 Hz，循环 false
+[2026-11-26 23_30_57_677][63][Script] [音效] 已加载 loot_watch，0.63 秒，44100 Hz，循环 false
+[2026-11-26 23_30_57_682][63][Script] [音效] 已加载 safe_select，0.42 秒，44100 Hz，循环 false
+[2026-11-26 23_30_57_682][63][Script] [财富榜] 云变量不可用，仅本地展示，本周 11-25 ~ 12-01（第 2969 周）
+[2026-11-26 23_30_57_683][63][Script] [昵称] 已载入本地昵称：截图测试
+[2026-11-26 23_30_57_683][63][Script] [成就] 当前环境没有成就 SDK，上报将跳过（仅 TapTap 手机端与 PC 客户端生效）
+[2026-11-26 23_30_57_688][63][Script] [资源预加载] 启动：247 张图片，每帧最多 2 张，预算 4 ms
+[2026-11-26 23_30_57_688][63][Script] [保险箱] 界面启动：原保险箱滚轮破解，坝顶联锁行动柜墙同步解锁；F 交互、空格开锁、Esc 退出
+[2026-11-26 23_30_57_840][65][Script] [资源预加载] 下载游戏图片 / 0% / 共 247 张图片，0 张需要下载
+[2026-11-26 23_30_57_840][65][Script] [资源预加载] 图片已在本地，跳过网络下载
+[2026-11-26 23_30_57_841][66][Script] [资源预加载] 预热图片缓存 / 70% / 0 / 247 张
+[2026-11-26 23_31_00_904][130][Script] [资源预加载] 预热图片缓存 / 80% / 89 / 247 张 · 分帧处理，避免集中解码卡顿
+[2026-11-26 23_31_02_998][204][Script] [资源预加载] 预热图片缓存 / 90% / 177 / 247 张 · 分帧处理，避免集中解码卡顿
+[2026-11-26 23_31_05_099][269][Script] [行动地图] 22 个可搜刮点、5 个独立保险箱，缩放范围 1–4 倍
+[2026-11-26 23_31_05_208][269][Script] [物资搜刮] 左玩家携行、右物资容器网格界面已创建
+[2026-11-26 23_31_05_277][269][Script] [交易UI] 交易行已创建，商品使用本地胸挂素材和分隔收纳定义
+[2026-11-26 23_31_05_284][269][Script] [行动整备] 界面已创建，复用本地参考素材与交易账户
+[2026-11-26 23_31_05_302][269][Script] [部署UI] 概念界面创建：5 张地图，模式按地图配置，进入行动时扣除对应费用
+[2026-11-26 23_31_05_310][269][Script] [安全箱] 双栏页面已创建
+[2026-11-26 23_31_05_331][269][Script] [财富榜] 页面已创建
+[2026-11-26 23_31_05_371][269][Script] [许愿池] 布局 1600×900，仓库 12 列 × 54 px（12/12 行），许愿池 4×4 × 64 px
+[2026-11-26 23_31_05_371][269][Script] [许愿池] 界面已创建：仓库物资拖入许愿池兑换，奖品需手动拖回仓库领取
+[2026-11-26 23_31_05_497][269][Script] [物资图鉴] 页面已创建，左侧 6 个分类
+[2026-11-26 23_31_05_498][269][Script] [资源预加载] 完成：247 / 247 张，耗时 6.69 s，已开放游戏输入
+[2026-11-26 23_31_05_500][269][Script] [shot] 进入许愿池
+[2026-11-26 23_31_05_502][269][Script] [Layout Warning] Overflow in 'deploymentHeader': children=1544x62, container=1544x58. Consider: flexShrink=1 on children, or increase container size.
+[2026-11-26 23_31_05_503][269][Script] [Layout Warning] Overflow in 'Panel': children=228x32, container=228x25. Consider: flexShrink=1 on children, or increase container size.
+[2026-11-26 23_31_05_503][269][Script] [Layout Warning] Overflow in 'Panel': children=228x32, container=228x25. Consider: flexShrink=1 on children, or increase container size.
+[2026-11-26 23_31_05_509][270][Script] [ScrollView Warning] Zero width (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-26 23_31_05_509][270][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-26 23_31_05_509][270][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-26 23_31_05_509][270][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-26 23_31_05_509][270][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-26 23_31_05_510][270][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-26 23_31_05_510][270][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-26 23_31_05_510][270][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-26 23_31_05_511][270][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-26 23_31_05_512][270][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-26 23_31_05_512][270][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-26 23_31_05_512][270] WARNING: Next log has been output too many times and will not be output again.
+[2026-11-26 23_31_05_512][270][Script] [ScrollView Warning] Zero height (0) with flex/flexGrow=1. Parent may be using maxHeight/maxWidth instead of height/width. flexGrow needs a parent with definite size (height/width, not maxHeight/maxWidth).
+[2026-11-26 23_31_05_517][270][Script] [Layout Warning] Overflow in 'Panel': children=962x104, container=962x102. Consider: flexShrink=1 on children, or increase container size.
+[2026-11-26 23_31_06_849][309][Script] [shot] tick phase=pool frames=40 screen=table: 0x565265e587e0 visible=false
+[2026-11-26 23_31_07_764][349][Script] [shot] tick phase=pool frames=80 screen=table: 0x565265e587e0 visible=false
+[2026-11-26 23_31_08_897][389][Script] [shot] tick phase=pool frames=120 screen=table: 0x565265e587e0 visible=false
+[2026-11-26 23_31_09_835][429][Script] [shot] tick phase=pool frames=160 screen=table: 0x565265e587e0 visible=false
+[2026-11-26 23_31_10_814][469][Script] [shot] tick phase=pool frames=200 screen=table: 0x565265e587e0 visible=false
+[2026-11-26 23_31_11_985][509][Script] [shot] tick phase=pool frames=240 screen=table: 0x565265e587e0 visible=false
+[2026-11-26 23_31_13_140][549][Script] [shot] tick phase=pool frames=280 screen=table: 0x565265e587e0 visible=false
+[2026-11-26 23_31_14_136][589][Script] [shot] tick phase=pool frames=320 screen=table: 0x565265e587e0 visible=false
+[2026-11-26 23_31_15_279][629][Script] [shot] tick phase=pool frames=360 screen=table: 0x565265e587e0 visible=false
+[2026-11-26 23_31_44_886][669][Script] [shot] tick phase=pool frames=400 screen=table: 0x565265e587e0 visible=false
+[2026-11-26 23_31_49_109][709][Script] [shot] tick phase=pool frames=440 screen=table: 0x565265e587e0 visible=false
+[2026-11-26 23_31_53_365][749][Script] [shot] tick phase=pool frames=480 screen=table: 0x565265e587e0 visible=false
+[2026-11-26 23_31_57_086][782][Script] [音效] 已释放全部声源

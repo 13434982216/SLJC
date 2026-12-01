@@ -1,10 +1,31 @@
 -- 保险箱与搜刮共用的音效资源；沿用 scaffold-2d 的 Start/Stop 生命周期。
 local GameAudio = {}
 local EFFECTS = {
-    safe_unlock = { path = "audio/sfx/safe_unlock_loop.wav", gain = 0.42, looped = true },
-    safe_open = { path = "audio/sfx/safe_open.wav", gain = 0.75, looped = false },
+    -- 三段保险箱素材：破解期间循环、普通密码命中、最后一位密码命中。
+    safe_unlock = { path = "audio/开保险音效bgm.mp3", gain = 0.42, looped = true },
+    safe_select = { path = "audio/点击密码时音效.mp3", gain = 0.65, looped = false },
+    safe_open = { path = "audio/选中最后一个密码时音效.mp3", gain = 0.75, looped = false },
     loot_search = { path = "audio/sfx/loot_search_loop.wav", gain = 0.48, looped = true },
     loot_pickup = { path = "audio/sfx/loot_pickup.wav", gain = 0.65, looped = false },
+    -- 物资专属播报：名称能直接对应的图标物资，在搜索揭晓时播放。
+    loot_rocket_fuel = { path = "audio/物资音效/火箭燃料音效.mp3", gain = 0.82, looped = false },
+    loot_claudius_bust = { path = "audio/物资音效/半身像音效.mp3", gain = 0.82, looped = false },
+    loot_gpu = { path = "audio/物资音效/显卡音效.mp3", gain = 0.82, looped = false },
+    loot_bullion = { path = "audio/物资音效/金条音效.mp3", gain = 0.82, looped = false },
+    loot_watch = { path = "audio/物资音效/劳力士.mp3", gain = 0.82, looped = false },
+    loot_small_red = { path = "audio/物资音效/一格小红音效.mp3", gain = 0.82, looped = false },
+    loot_four_slot_red = { path = "audio/物资音效/4格大红音效.mp3", gain = 0.82, looped = false },
+    loot_six_slot_red = { path = "audio/物资音效/六格大红音效.mp3", gain = 0.82, looped = false },
+    loot_small_gold = { path = "audio/物资音效/小金.mp3", gain = 0.82, looped = false },
+    -- 交易行卖出结算时的金币到手声。
+    coin_sell = { path = "audio/sfx/coin_sell.wav", gain = 0.55, looped = false },
+    -- 八哥许愿池语音：投入被拒、贬值、三档升值与被叼走。
+    wish_worthless = { path = "audio/BaGe/一文不值.mp3", gain = 0.85, looped = false },
+    wish_unlucky = { path = "audio/BaGe/倒霉蛋.mp3", gain = 0.85, looped = false },
+    wish_congrats = { path = "audio/BaGe/恭喜发财.mp3", gain = 0.85, looped = false },
+    wish_rich = { path = "audio/BaGe/发大财.mp3", gain = 0.85, looped = false },
+    wish_jackpot = { path = "audio/BaGe/咕咕嘎嘎-发财咯.mp3", gain = 0.85, looped = false },
+    wish_wait = { path = "audio/BaGe/等我回来.mp3", gain = 0.85, looped = false },
 }
 
 -- 纯 UI 游戏也需保活声音场景，不能只保留节点而让局部 Scene 被回收。
@@ -17,6 +38,43 @@ local sources_ = {}
 ---@type table<string, boolean>
 local loops_ = {}
 local generation_ = 0
+
+local Catalog = require("LootCatalog")
+
+---@type table<string, string>
+local LOOT_GRADE_BY_ITEM = {}
+for _, item in ipairs(Catalog.Items) do LOOT_GRADE_BY_ITEM[item.id] = item.grade end
+for _, item in ipairs(Catalog.SupplyItems) do LOOT_GRADE_BY_ITEM[item.id] = item.grade end
+
+---@type table<string, string>
+local LOOT_EFFECT_BY_ITEM = {
+    red_rocket_fuel = "loot_rocket_fuel",
+    red_claudius_bust = "loot_claudius_bust",
+    red_gpu = "loot_gpu",
+    gold_bullion = "loot_bullion",
+    gold_luxury_watch = "loot_watch",
+}
+
+---@param itemId string
+---@param gridWidth number
+---@param gridHeight number
+---@return string?
+function GameAudio.GetLootEffect(itemId, gridWidth, gridHeight)
+    local grade = LOOT_GRADE_BY_ITEM[itemId] or (itemId == "gold" and "gold") or itemId:match("^([^_]+)_")
+    local named = LOOT_EFFECT_BY_ITEM[itemId]
+    if named ~= nil and grade == "red" then return named end
+    if grade == "gold" then return "loot_small_gold" end
+    local area = gridWidth * gridHeight
+    if area == 1 and grade == "red" then return "loot_small_red" end
+    if area == 4 and grade == "red" then return "loot_four_slot_red" end
+    if area == 6 and grade == "red" then return "loot_six_slot_red" end
+    return nil
+end
+
+function GameAudio.PlayLoot(itemId, gridWidth, gridHeight, volume)
+    local effect = GameAudio.GetLootEffect(itemId, gridWidth, gridHeight)
+    return effect and GameAudio.Play(effect, volume) or false
+end
 
 function GameAudio.Start()
     if scene_ then return end
@@ -74,7 +132,6 @@ function GameAudio.Stop()
     generation_ = generation_ + 1
     for _, source in pairs(sources_) do
         source:StopImmediate()
-        audio:RemoveSoundSource(source)
         source:Dispose()
     end
     if scene_ then scene_:RemoveAllChildren(); scene_:Dispose(); scene_ = nil end

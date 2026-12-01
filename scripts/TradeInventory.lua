@@ -2,6 +2,7 @@
 local Data = require("DeploymentConfig")
 local CarryLayout = require("CarryLayout")
 local SafeConfig = require("SafeCaseConfig")
+local TreasureVault = require("TreasureVault")
 local Inventory = {}
 Inventory.__index = Inventory
 
@@ -30,6 +31,13 @@ Inventory.__index = Inventory
 ---@field compartments TradeCompartment[]? 独立收纳袋，不允许物品跨袋
 ---@field layoutPending boolean? true 表示仅确认容量，临时收纳区不是实际袋型
 ---@field layoutNote string? 袋型证据与展示排列核实状态
+---@field baseId string? 皮肤对应的原版背包 ID
+---@field skinKey string? 皮肤标识
+---@field skinName string? 皮肤风格名
+---@field pink boolean? true 表示粉色款皮肤
+---@field adUnlock boolean? true 表示只能完整观看激励视频后解锁
+---@field adSeconds number? 广告获得后的有效期秒数，nil 表示解锁后长期有效
+---@field kind string? 物资类型键，仅物资使用，对应 LootCatalog.KindList
 
 ---@class TradeCompartment
 ---@field column number
@@ -84,14 +92,15 @@ for level, tier in ipairs(SafeConfig.Tiers) do
     local existing
     for _, item in ipairs(Inventory.Items) do if item.id == tier.id then existing = item; break end end
     if existing then
-        existing.name, existing.image, existing.description = tier.name, tier.image,
-            "每日领取的限时安全箱，当天有效，次日北京时间零点重置。"
+        existing.name, existing.image = tier.name, tier.image
+        existing.weight, existing.description = "限时 24 小时",
+            "限时安全箱，从领取时刻起算 24 小时有效；到期后箱内物资自动回库。"
     else
         Inventory.Items[#Inventory.Items + 1] = { id = tier.id, name = tier.name, category = "safe", grade = "green",
             rarity = "绿色", gridWidth = tier.columns, gridHeight = tier.rows, color = { 72, 225, 172, 255 },
-            price = 0, slots = tier.slots, columns = tier.columns, rows = tier.rows, weight = "限时 1 天",
+            price = 0, slots = tier.slots, columns = tier.columns, rows = tier.rows, weight = "限时 24 小时",
             code = "SAFE / 0" .. level, purchasable = false, image = tier.image,
-            description = "每日领取的限时安全箱，当天有效，次日北京时间零点重置。" }
+            description = "限时安全箱，从领取时刻起算 24 小时有效；到期后箱内物资自动回库。" }
     end
 end
 
@@ -99,11 +108,20 @@ local RigCatalog = require("RigCatalog")
 for index = #RigCatalog.Items, 1, -1 do
     table.insert(Inventory.Items, 1, RigCatalog.Items[index])
 end
+for _, item in ipairs(RigCatalog.SkinItems) do
+    Inventory.Items[#Inventory.Items + 1] = item
+end
+print("[胸挂目录] 已加载 " .. #RigCatalog.Items .. " 款胸挂与 "
+    .. #RigCatalog.SkinItems .. " 款皮肤")
 local BackpackCatalog = require("BackpackCatalog")
 for _, item in ipairs(BackpackCatalog.Items) do
     Inventory.Items[#Inventory.Items + 1] = item
 end
-print("[背包目录] 已加载 " .. #BackpackCatalog.Items .. " 款背包，旧型号保留存档兼容")
+for _, item in ipairs(BackpackCatalog.SkinItems) do
+    Inventory.Items[#Inventory.Items + 1] = item
+end
+print("[背包目录] 已加载 " .. #BackpackCatalog.Items .. " 款背包与 "
+    .. #BackpackCatalog.SkinItems .. " 款皮肤，旧型号保留存档兼容")
 local LootCatalog = require("LootCatalog")
 for _, item in ipairs(LootCatalog.Items) do
     Inventory.Items[#Inventory.Items + 1] = item
@@ -120,8 +138,10 @@ print("[物资目录] 已加载 " .. #LootCatalog.Items .. " 件原有物资与 
 local SAVE_PATH = "trade_inventory_v1.json"
 local SAVE_SLOTS = { "trade_inventory_a.json", "trade_inventory_b.json" }
 local MAX_BALANCE = 1000000000000
+-- 对外暴露：财富榜需要按它的量级选择云变量单位，避免写入 int32 溢出。
+Inventory.MaxBalance = MAX_BALANCE
 local MAX_COUNT = 1000000
-local MAX_CARRY_COUNT = 40 -- 最大装备容量为 40 格；单格物资也必须能完整恢复。
+local MAX_CARRY_COUNT = 80 -- 最大装备容量为 80 格（白色重型登山包）；单格物资也必须能完整恢复。
 local WAREHOUSE_COLUMNS = 8
 -- 仓库容量等级：整备仓库（8 列）与交易行物资仓库（12 列）共用同一等级，各自按行数扩容。
 -- 最高级 64 行与旧版上限一致，旧存档迁移时逐级提升到能容纳现有内容，绝不因扩容丢物。
@@ -183,6 +203,21 @@ local function IsWhole(value, maximum)
         and value <= maximum and value == math.floor(value)
 end
 
+-- 只保留仍持有的限时广告奖励到期时间；卖掉或已回收的条目随快照自然消失。
+---@param counts table<string, number>
+---@param adExpires table<string, number>
+---@return table<string, number>?
+local function TimedAdExpiries(counts, adExpires)
+    local result
+    for id, expiresAt in pairs(adExpires) do
+        if (counts[id] or 0) > 0 then
+            result = result or {}
+            result[id] = expiresAt
+        end
+    end
+    return result
+end
+
 function Inventory.New(balance)
     local self = setmetatable({}, Inventory)
     self:init(balance)
@@ -206,8 +241,14 @@ function Inventory:init(balance)
     self.generation = 0
     self.lastTrade = "暂无交易记录"
     self.revision = 0
-    ---@type DailySafeState?
+    ---@type SafeCaseState?
     self.dailySafe = nil
+    -- 限时广告奖励：物品 id → 到期时间戳。只记录 adSeconds 类物品，其余广告解锁仍长期有效。
+    ---@type table<string, number>
+    self.adExpires = {}
+    -- 藏宝阁独立持有量与摆格，不计入 counts，也不参与常规仓库的整理、出售与撤离结算。
+    ---@type TreasureVault
+    self.vault = TreasureVault.New(self)
 end
 
 function Inventory:GetItem(id)
@@ -287,10 +328,17 @@ end
 
 -- [SSD][显卡显卡][雷达雷达雷达]：八列内按真实矩形检测，筛选隐藏的卡片也占格。
 -- 擦边允许；越界、交叠、非法坐标拒绝，重摆排除自身但不交换或挤走其他物资。
-local function WarehouseOccupied(inventory, layout, ignore)
+-- 只统计当前仓库里真正持有的物资：卖掉、投进许愿池或全数带走的物资会留下过期坐标，
+-- 若照样占格，玩家会看到一片空白却被告知"这里放不下"。
+-- counts/carry/equipped 可显式传入：Restore 校验布局时 self 上还是旧账户。
+local function WarehouseOccupied(inventory, layout, ignore, counts, carry, equipped)
     local occupied = {}
+    local useCounts, useCarry, useEquipped = counts or inventory.counts,
+        carry or inventory.carry, equipped or inventory.equipped
     for id, p in pairs(layout or {}) do
-        if id ~= ignore then
+        local item = inventory:GetItem(id)
+        local held = item ~= nil and WarehouseCount(id, useCounts, useCarry, useEquipped, item) > 0
+        if id ~= ignore and held then
             local w, h = inventory:GetWarehouseFootprint(id)
             occupied[#occupied + 1] = { id = id, column = p.column, row = p.row, compartment = 1,
                 width = p.rotated and h or w, height = p.rotated and w or h }
@@ -309,7 +357,8 @@ local function NormalizeWarehouse(inventory, layout, counts, carry, equipped)
             local p = type(layout) == "table" and layout[item.id] or nil
             local valid = false
             if type(p) == "table" and (p.rotated == nil or type(p.rotated) == "boolean") then
-                valid = CarryLayout.Add(adapter, "warehouse", WarehouseOccupied(inventory, result), item.id, nil,
+                valid = CarryLayout.Add(adapter, "warehouse",
+                    WarehouseOccupied(inventory, result, nil, counts, carry, equipped), item.id, nil,
                     { compartment = 1, column = p.column, row = p.row, rotated = p.rotated == true })
             end
             if valid then result[item.id] = { column = p.column, row = p.row, rotated = p.rotated == true }
@@ -317,7 +366,8 @@ local function NormalizeWarehouse(inventory, layout, counts, carry, equipped)
         end
     end
     for _, id in ipairs(pending) do
-        local ok, _, p = CarryLayout.Add(adapter, "warehouse", WarehouseOccupied(inventory, result), id)
+        local ok, _, p = CarryLayout.Add(adapter, "warehouse",
+            WarehouseOccupied(inventory, result, nil, counts, carry, equipped), id)
         if not ok then return nil end
         local w = inventory:GetWarehouseFootprint(id)
         result[id] = { column = p.column, row = p.row, rotated = p.width ~= w }
@@ -459,6 +509,34 @@ function Inventory:SortMaterialWarehouse()
     local snapshot = self:GetSnapshot()
     snapshot.materialWarehouseLayout = layout
     return self:Commit(snapshot, "物资仓库已按价值整理并保存，可继续自由拖拽摆放")
+end
+
+-- 藏宝阁取回前确认常规仓库还能放下同类物品：装备走 8 列整备仓库，物资走 12 列物资仓库。
+-- 只做试放，不修改布局；失败时由调用方给出「先整理或扩容」的提示。
+---@param id string
+---@return boolean room
+function Inventory:HasWarehouseRoomFor(id)
+    local item = self:GetItem(id)
+    if not item then return false end
+    local isMaterial = item.category == "material"
+    local columns = isMaterial and MATERIAL_WAREHOUSE_COLUMNS or WAREHOUSE_COLUMNS
+    local layout = isMaterial and self.materialWarehouseLayout or self.warehouseLayout
+    local occupied = {}
+    for other, p in pairs(layout) do
+        if other ~= id then
+            local w, h = self:GetWarehouseFootprint(other)
+            occupied[#occupied + 1] = { id = other, column = p.column, row = p.row, compartment = 1,
+                width = p.rotated and h or w, height = p.rotated and w or h }
+        end
+    end
+    local adapter = {
+        GetMaterialFootprint = function(_, itemId) return self:GetWarehouseFootprint(itemId) end,
+        GetCompartments = function()
+            return { { column = 1, row = 1, width = columns, height = self:GetWarehouseRows() } }
+        end,
+    }
+    local ok = CarryLayout.Add(adapter, isMaterial and "materialWarehouse" or "warehouse", occupied, id, nil)
+    return ok
 end
 
 function Inventory:IsReady()
@@ -606,6 +684,8 @@ function Inventory:GetSnapshot()
     return { version = 4, footprintVersion = FOOTPRINT_VERSION, pocketVersion = POCKET_VERSION,
         defaultSafeVersion = DEFAULT_SAFE_VERSION,
         dailySafe = self.dailySafe and SafeConfig.Copy(self.dailySafe) or nil,
+        adExpires = TimedAdExpiries(counts, self.adExpires),
+        vault = self.vault:Serialize(),
         balance = self.balance, counts = counts, carry = carry,
         warehouseLevel = self.warehouseLevel,
         warehouseLayout = self:GetWarehouseLayout(), materialWarehouseLayout = self:GetMaterialWarehouseLayout(), carryLayout = carryLayout,
@@ -638,7 +718,17 @@ function Inventory:Restore(snapshot)
     if snapshot.pocketVersion ~= nil and snapshot.pocketVersion ~= 1
         and snapshot.pocketVersion ~= POCKET_VERSION then return false end
     if snapshot.defaultSafeVersion ~= nil and snapshot.defaultSafeVersion ~= DEFAULT_SAFE_VERSION then return false end
-    if snapshot.dailySafe ~= nil and not SafeConfig.IsValid(snapshot.dailySafe) then return false end
+    -- 旧版按自然日记录的安全箱快照迁移为按领取时刻计时，玩家手中当天箱体不受影响。
+    local legacySafeState = nil
+    if snapshot.dailySafe ~= nil then
+        if SafeConfig.IsValid(snapshot.dailySafe) then
+            legacySafeState = SafeConfig.Copy(snapshot.dailySafe)
+        elseif SafeConfig.IsValidLegacy(snapshot.dailySafe) then
+            legacySafeState = SafeConfig.MigrateLegacy(snapshot.dailySafe)
+        else
+            return false
+        end
+    end
     local legacyDefaultSafe = snapshot.defaultSafeVersion == nil
     local legacyPockets = snapshot.pocketVersion == nil or snapshot.pocketVersion == 1
     local firstFootprint = snapshot.footprintVersion == nil or snapshot.footprintVersion == 1
@@ -649,6 +739,22 @@ function Inventory:Restore(snapshot)
         if not self:GetItem(id) or not IsWhole(count, MAX_COUNT) then return false end
         counts[id] = count
     end
+    -- 限时广告奖励的到期时间：只接受目录里声明了 adSeconds 且当前确实持有的物品。
+    -- 旧存档没有该字段时保持为空，由 EnsureAdRewards 在加载后统一开始计时。
+    ---@type table<string, number>
+    local adExpires = {}
+    if snapshot.adExpires ~= nil then
+        if type(snapshot.adExpires) ~= "table" then return false end
+        for id, expiresAt in pairs(snapshot.adExpires) do
+            local timed = self:GetItem(id)
+            if not timed or timed.adSeconds == nil or (counts[id] or 0) < 1
+                or not IsWhole(expiresAt, SafeConfig.MAX_TIMESTAMP) or expiresAt < 1 then return false end
+            adExpires[id] = expiresAt
+        end
+    end
+    -- 藏宝阁独立持有：只校验，不并入 counts，也不占用常规仓库容量。
+    local vaultState = TreasureVault.Load(self, snapshot.vault)
+    if not vaultState then return false end
     local equipped = { rig = snapshot.equipped.rig, backpack = snapshot.equipped.backpack, safe = snapshot.equipped.safe }
     -- 首版缺少安全箱字段：先按旧四格规则验证并回库内容，再执行基础箱补发。
     local legacySafe = snapshot.version == 1 and equipped.safe == nil
@@ -720,6 +826,10 @@ function Inventory:Restore(snapshot)
     if snapshot.version == 2 and equipped.safe == "safe_standard" then
         equipped.safe = ""
         carry.safe = {}
+    end
+    -- 旧版把上一轮的满额广告次数沿用到了新一轮，这里按当前时间清掉这份脏进度。
+    if legacySafeState then
+        SafeConfig.ResanitizeAds(legacySafeState, SafeConfig.Now())
     end
     local carryLayout = {}
     for category, contents in pairs(carry) do
@@ -836,7 +946,9 @@ function Inventory:Restore(snapshot)
     self.equipped, self.warehouseLayout = equipped, layout
     self.materialWarehouseLayout = materialLayout
     self.warehouseLevel = warehouseLevel
-    self.dailySafe = snapshot.dailySafe and SafeConfig.Copy(snapshot.dailySafe) or nil
+    self.dailySafe = legacySafeState and SafeConfig.Copy(legacySafeState) or nil
+    self.adExpires = adExpires
+    self.vault:Apply(vaultState)
     self.revision = self.revision + 1
     if grantDefaultSafe then print("[安全箱迁移] 已补发两格基础安全箱，保留已有装备、物资与余额") end
     return true
@@ -919,21 +1031,66 @@ function Inventory:Commit(snapshot, message)
     return true, message
 end
 
--- 次日只收回限时箱体与领取进度，箱内物资安全回库，总数量与余额不变。
+-- 只回收已经到期的箱体，箱内物资安全回库，总数量与余额不变。
+-- 各级独立计时：先领的箱子先到期，不影响仍在有效期内的其他等级。
 function Inventory:EnsureDailySafe(now)
     now = now or SafeConfig.Now()
-    local day = SafeConfig.Day(now)
-    if self.dailySafe and self.dailySafe.day == day then return true end
+    if self.dailySafe == nil then
+        -- 首次启用限时箱：手中已有的箱体从此刻开始计时，不追溯历史。
+        local snapshot = self:GetSnapshot()
+        local state = SafeConfig.NewState()
+        for level, tier in ipairs(SafeConfig.Tiers) do
+            local held = (snapshot.counts[tier.id] or 0) > 0 or snapshot.equipped.safe == tier.id
+            if held then
+                state.expiresAt[level] = math.min(SafeConfig.MAX_TIMESTAMP, now + SafeConfig.DAY_SECONDS)
+                state.ads[level] = tier.ads
+            end
+        end
+        snapshot.dailySafe = state
+        local ok, message = self:Commit(snapshot, "限时安全箱已就绪")
+        if not ok then return false, message end
+        return true
+    end
+    local expired = {}
+    for level = 1, SafeConfig.Count() do
+        local expiresAt = self.dailySafe.expiresAt[level] or 0
+        if expiresAt > 0 and expiresAt <= now then expired[level] = true end
+    end
+    if next(expired) == nil then return true end
     local snapshot = self:GetSnapshot()
-    for _, tier in ipairs(SafeConfig.Tiers) do snapshot.counts[tier.id] = nil end
-    snapshot.equipped.safe = ""
-    snapshot.carry.safe, snapshot.carryLayout.safe = {}, {}
-    snapshot.dailySafe = SafeConfig.NewState(now)
-    return self:Commit(snapshot, "每日安全箱已重置，原箱内物资安全回库，请重新领取")
+    local state = SafeConfig.Copy(self.dailySafe)
+    local messages = {}
+    for level = 1, SafeConfig.Count() do
+        if expired[level] then
+            local tier = SafeConfig.Tiers[level]
+            snapshot.counts[tier.id] = nil
+            state.expiresAt[level], state.ads[level] = 0, 0
+            messages[#messages + 1] = tier.name
+        end
+    end
+    -- 装备中的箱体自身到期才卸下；同等级箱体已回库，不能留下悬空装备。
+    if snapshot.equipped.safe ~= "" and expired[SafeConfig.Level(snapshot.equipped.safe)] then
+        snapshot.equipped.safe = ""
+        snapshot.carry.safe, snapshot.carryLayout.safe = {}, {}
+    end
+    snapshot.dailySafe = state
+    return self:Commit(snapshot, "安全箱已到期：" .. table.concat(messages, "、")
+        .. "，箱内物资已安全回库")
 end
 
 function Inventory:GetDailySafe()
-    return self.dailySafe and SafeConfig.Copy(self.dailySafe) or SafeConfig.NewState(SafeConfig.Now())
+    return self.dailySafe and SafeConfig.Copy(self.dailySafe) or SafeConfig.NewState()
+end
+
+-- 剩余有效期秒数；空或无效返回 0。
+---@param level number
+---@param now number?
+---@return number
+function Inventory:GetSafeRemaining(level, now)
+    if self.dailySafe == nil then return 0 end
+    local expiresAt = self.dailySafe.expiresAt[level] or 0
+    if expiresAt <= 0 then return 0 end
+    return math.max(0, expiresAt - (now or SafeConfig.Now()))
 end
 
 function Inventory:ClaimDailySafe(level, now)
@@ -943,10 +1100,11 @@ function Inventory:ClaimDailySafe(level, now)
     local ready, message = self:EnsureDailySafe(now)
     if not ready then return false, message end
     local state = self:GetDailySafe()
-    if state.claimed[level] then return false, "今日已领取，不可重复领取" end
+    if state.expiresAt[level] > now then return false, "该等级安全箱仍在有效期内，到期后才能再次领取" end
     if state.ads[level] < tier.ads then return false, "请先完整观看所需广告" end
     local snapshot = self:GetSnapshot()
-    state.claimed[level] = true
+    -- 有效期从领取时刻起算 24 小时，不按自然日重置。
+    state.expiresAt[level] = math.min(SafeConfig.MAX_TIMESTAMP, now + SafeConfig.DAY_SECONDS)
     snapshot.dailySafe = state
     snapshot.counts[tier.id] = 1
     local currentLevel = SafeConfig.Level(snapshot.equipped.safe)
@@ -958,52 +1116,75 @@ function Inventory:ClaimDailySafe(level, now)
         if placed then snapshot.carryLayout.safe = placed
         else snapshot.carry.safe, snapshot.carryLayout.safe = {}, {} end
     end
-    return self:Commit(snapshot, "已领取 " .. tier.name .. "（" .. tier.slots .. " 格），有效至次日 00:00")
+    return self:Commit(snapshot, "已领取 " .. tier.name .. "（" .. tier.slots .. " 格），有效至 "
+        .. SafeConfig.FormatTime(state.expiresAt[level]))
 end
 
--- 只供一次性广告成功回调调用；跨午夜的旧请求不能计入新一天。
-function Inventory:RecordDailySafeAd(level, requestDay, now)
+-- 只供一次性广告成功回调调用；请求发出前后箱体状态变化则不计入进度。
+function Inventory:RecordDailySafeAd(level, requestExpiresAt, now)
     local tier = SafeConfig.Tiers[level]
     now = now or SafeConfig.Now()
     if not tier or tier.ads == 0 then return false, "该等级无需广告" end
-    if SafeConfig.Day(now) ~= requestDay then return false, "已跨日重置，本次广告不计入新一天" end
     local ready, message = self:EnsureDailySafe(now)
     if not ready then return false, message end
     local state = self:GetDailySafe()
-    if state.claimed[level] or state.ads[level] >= tier.ads then return false, "今日进度已完成" end
+    -- 广告在途期间该等级可能已经领取或到期重置，此时旧回调不能改写新一轮进度。
+    if (state.expiresAt[level] or 0) ~= requestExpiresAt then
+        return false, "安全箱状态已变化，本次广告不计入进度"
+    end
+    if state.expiresAt[level] > 0 or state.ads[level] >= tier.ads then return false, "该等级进度已完成" end
     state.ads[level] = state.ads[level] + 1
     local snapshot = self:GetSnapshot()
     snapshot.dailySafe = state
     return self:Commit(snapshot, tier.name .. "：广告进度 " .. state.ads[level] .. "/" .. tier.ads)
 end
 
--- 网页刷新时由账号云变量恢复当天权益，不还原过期箱体。
+-- 刷新或换设备时由账号云变量恢复本轮权益；已到期的记录不会复活。
 function Inventory:MergeDailySafe(remote, now)
     now = now or SafeConfig.Now()
-    if not SafeConfig.IsValid(remote) or remote.day ~= SafeConfig.Day(now) then return true end
+    if not SafeConfig.IsValid(remote) then return true end
     local ready, message = self:EnsureDailySafe(now)
     if not ready then return false, message end
     local state = self:GetDailySafe()
+    -- 旧版云端快照可能带着到期后未清理的满额进度，先按当前时间纠正再参与合并。
+    local sanitizedRemote = SafeConfig.Copy(remote)
+    SafeConfig.ResanitizeAds(sanitizedRemote, now)
+    remote = sanitizedRemote
     local snapshot = self:GetSnapshot()
     local highest, changed = 0, false
     for level, tier in ipairs(SafeConfig.Tiers) do
-        local claimed = state.claimed[level] or remote.claimed[level]
-        local ads = math.max(state.ads[level], remote.ads[level])
-        if claimed ~= state.claimed[level] or ads ~= state.ads[level] then changed = true end
-        state.claimed[level], state.ads[level] = claimed, ads
-        if claimed then
+        local expiresAt = math.max(state.expiresAt[level] or 0, remote.expiresAt[level] or 0)
+        local ads = state.ads[level] or 0
+        if expiresAt > 0 then
+            if expiresAt <= now then
+                -- 远端是上一轮已经到期的领取：只丢弃它的到期时间。
+                -- 它的广告次数属于那一轮，若一并沿用，本轮就等于免看广告直接可领。
+                expiresAt = 0
+            else
+                ads = tier.ads
+            end
+        else
+            ads = math.max(ads, remote.ads[level] or 0)
+        end
+        if expiresAt ~= state.expiresAt[level] or ads ~= state.ads[level] then changed = true end
+        state.expiresAt[level], state.ads[level] = expiresAt, ads
+        if expiresAt > 0 then
             snapshot.counts[tier.id] = 1
             highest = level
         end
     end
     if not changed then return true end
     snapshot.dailySafe = state
-    if highest > SafeConfig.Level(snapshot.equipped.safe) then
+    local equippedLevel = SafeConfig.Level(snapshot.equipped.safe)
+    local currentExpiry = equippedLevel > 0 and (self.dailySafe and self.dailySafe.expiresAt[equippedLevel] or 0) or 0
+    -- 只在云端箱体剩余更久时替换装备，避免覆盖玩家更晚到期的选择。
+    if highest > 0 and (snapshot.equipped.safe == "" or currentExpiry <= now
+        or state.expiresAt[highest] > currentExpiry) then
         snapshot.equipped.safe = SafeConfig.Tiers[highest].id
         snapshot.carryLayout.safe = {}
         if not self:GetPlacements("safe", snapshot.carry.safe, snapshot.equipped) then snapshot.carry.safe = {} end
     end
-    return self:Commit(snapshot, "已恢复今日安全箱领取记录")
+    return self:Commit(snapshot, "已恢复安全箱领取记录")
 end
 
 function Inventory:GetSellPrice(id)
@@ -1011,6 +1192,8 @@ function Inventory:GetSellPrice(id)
     if not item then return nil end
     if item.category == "material" then return item.price end
     if item.category == "rig" or item.category == "backpack" then
+        -- 广告解锁皮肤不可出售，否则看一次广告就能按原价套现，绕开一次性解锁的设计。
+        if item.adUnlock == true then return nil end
         return math.floor(item.price * GEAR_SELL_RATE)
     end
     return nil
@@ -1019,6 +1202,20 @@ end
 -- 只有物资与可回收装备可出售；安全箱等不参与交易。
 function Inventory:IsSellable(id)
     return self:GetSellPrice(id) ~= nil
+end
+
+-- 通用信用点支出：整笔提交存档；金额为 0 时不写盘。
+---@param amount number
+---@param message string?
+---@return boolean ok
+---@return string message
+function Inventory:Spend(amount, message)
+    if not IsWhole(amount, MAX_BALANCE) or amount < 0 then return false, "费用无效" end
+    if amount == 0 then return true, message or "无需支付费用" end
+    if self.balance < amount then return false, "信用点不足" end
+    local snapshot = self:GetSnapshot()
+    snapshot.balance = self.balance - amount
+    return self:Commit(snapshot, message or ("支出 " .. Data.FormatMoney(amount) .. " 信用点"))
 end
 
 function Inventory:Buy(id, quantity)
@@ -1035,6 +1232,134 @@ function Inventory:Buy(id, quantity)
     if firstEquipment then snapshot.equipped[item.category] = id end
     return self:Commit(snapshot, "购买 " .. item.name .. " ×" .. quantity
         .. (firstEquipment and "，已入库并装备" or "，已入库"))
+end
+
+-- 广告发放：不消耗信用点，直接入库；只在完整观看广告后由调用方触发。
+-- 已持有时拒绝，避免重复播放广告后叠加多件。
+-- 声明了 adSeconds 的限时奖励从到手的这一刻开始计时，到期后由 EnsureAdRewards 回收。
+---@param id string
+---@param now number? 发放时刻，缺省取服务器时间
+---@return boolean ok
+---@return string message
+function Inventory:GrantAdReward(id, now)
+    local item = self:GetItem(id)
+    if not item then return false, "未知物品" end
+    if item.adUnlock ~= true then return false, "该物品不支持广告解锁" end
+    now = now or SafeConfig.Now()
+    -- 已到期但还没来得及被定时任务回收时先回库，否则会误判成"仍在使用期内"而拒绝新的广告。
+    local ready, reapMessage = self:EnsureAdRewards(now)
+    if not ready then return false, reapMessage or "限时广告奖励回收失败" end
+    if self:GetCount(id) > 0 then return false, item.adSeconds and "该物品仍在使用期内" or "该皮肤已经解锁" end
+    if self:GetCount(id) + 1 > MAX_COUNT then return false, "装备持有数量已达上限" end
+    local snapshot = self:GetSnapshot()
+    snapshot.counts[id] = self:GetCount(id) + 1
+    if item.adSeconds then
+        snapshot.adExpires = snapshot.adExpires or {}
+        snapshot.adExpires[id] = math.min(SafeConfig.MAX_TIMESTAMP, now + item.adSeconds)
+    end
+    local firstEquipment = snapshot.equipped[item.category] == ""
+    if firstEquipment then snapshot.equipped[item.category] = id end
+    return self:Commit(snapshot, "观看广告解锁 " .. item.name .. "，已入库"
+        .. (firstEquipment and "并装备" or "")
+        .. (item.adSeconds and "，有效至 " .. SafeConfig.FormatTime(now + item.adSeconds) or ""))
+end
+
+-- 广告奖励是否当前可用：持有且（无限时或仍在有效期内）。
+---@param id string
+---@return boolean
+function Inventory:IsAdUnlocked(id)
+    local item = self:GetItem(id)
+    if item == nil or item.adUnlock ~= true or self:GetCount(id) < 1 then return false end
+    if item.adSeconds == nil then return true end
+    return (self.adExpires[id] or 0) > SafeConfig.Now()
+end
+
+-- 限时广告奖励剩余秒数；长期有效或未持有返回 nil。
+---@param id string
+---@param now number?
+---@return number?
+function Inventory:GetAdRemaining(id, now)
+    local item = self:GetItem(id)
+    if item == nil or item.adSeconds == nil then return nil end
+    if self:GetCount(id) < 1 then return nil end
+    local expiresAt = self.adExpires[id]
+    if expiresAt == nil then return nil end
+    return math.max(0, expiresAt - (now or SafeConfig.Now()))
+end
+
+---@param id string
+---@return number 到期时间戳，无限时或未持有返回 0
+function Inventory:GetAdExpiry(id)
+    local expiresAt = self.adExpires[id]
+    if expiresAt == nil or self:GetCount(id) < 1 then return 0 end
+    return expiresAt
+end
+
+-- 回收已到期的限时广告奖励：卸下、移出持有并清空随身内容，物资全部安全回库。
+-- 旧存档里已持有的限时物品没有到期记录，从本次加载时刻开始计时，不追溯历史。
+-- 每次只提交一次，避免同帧内多个物品到期造成重复写盘。
+---@param now number?
+---@return boolean ok
+---@return string? message
+function Inventory:EnsureAdRewards(now)
+    now = now or SafeConfig.Now()
+    ---@type string[]
+    local expired, adopted = {}, {}
+    for id, expiresAt in pairs(self.adExpires) do
+        local item = self:GetItem(id)
+        -- 已被卖掉或已不在目录中的条目不再需要回收，直接丢弃记录。
+        if item == nil or item.adSeconds == nil or self:GetCount(id) < 1 then
+            expired[#expired + 1] = "!" .. id
+        elseif expiresAt <= now then
+            expired[#expired + 1] = id
+        end
+    end
+    for _, item in ipairs(Inventory.Items) do
+        if item.adSeconds and self:GetCount(item.id) > 0 and self.adExpires[item.id] == nil then
+            adopted[#adopted + 1] = item.id
+        end
+    end
+    if #expired == 0 and #adopted == 0 then return true end
+    local snapshot = self:GetSnapshot()
+    snapshot.adExpires = snapshot.adExpires or {}
+    local names, cleared = {}, false
+    for _, entry in ipairs(expired) do
+        local purge = entry:sub(1, 1) == "!"
+        local id = purge and entry:sub(2) or entry
+        if purge then
+            snapshot.adExpires[id] = nil
+        else
+            local item = self:GetItem(id) --[[@as TradeItem]]
+            snapshot.counts[id] = nil
+            snapshot.adExpires[id] = nil
+            -- 装备中才需要卸下并清空随身内容；未装备时物品只存在于仓库。
+            if snapshot.equipped[item.category] == id then
+                snapshot.equipped[item.category] = ""
+                snapshot.carry[item.category], snapshot.carryLayout[item.category] = {}, {}
+            end
+            names[#names + 1] = item.name
+            cleared = true
+        end
+    end
+    for _, id in ipairs(adopted) do
+        local item = self:GetItem(id) --[[@as TradeItem]]
+        snapshot.adExpires[id] = math.min(SafeConfig.MAX_TIMESTAMP, now + (item.adSeconds or 0))
+    end
+    if next(snapshot.adExpires) == nil then snapshot.adExpires = nil end
+    if not cleared then
+        -- 只有记录需要整理（旧存档补计时或清理失效条目），不动持有量、装备与随身物资。
+        if not self:Commit(snapshot, "限时广告奖励开始计时") then return false end
+        return true
+    end
+    return self:Commit(snapshot, "限时广告奖励已到期：" .. table.concat(names, "、")
+        .. "，已卸下并移出背包，内容物已安全回库")
+end
+
+---@param id string
+---@return boolean
+function Inventory:IsAdUnlockable(id)
+    local item = self:GetItem(id)
+    return item ~= nil and item.adUnlock == true
 end
 
 -- 在快照上按持有总量出售一件物资或装备；不提交，供单件与批量共用。
@@ -1165,6 +1490,10 @@ end
 function Inventory:Equip(id)
     local item = self:GetItem(id)
     if not item or item.category == "material" or self:GetCount(id) < 1 then return false, "请先购买该装备" end
+    -- 限时广告奖励到期后即便还没被定时任务回收，也不允许再装回身上。
+    if item.adUnlock == true and item.adSeconds ~= nil and not self:IsAdUnlocked(id) then
+        return false, "该物品的 24 小时使用期已结束，请重新观看广告获得"
+    end
     if self.equipped[item.category] == id then return false, "该装备已装备" end
     local snapshot = self:GetSnapshot()
     snapshot.equipped[item.category] = id
@@ -1322,6 +1651,50 @@ function Inventory:ApplyRaidFailure()
     table.sort(kept, function(a, b) return a.value == b.value and a.id < b.id or a.value > b.value end)
     local ok, message = self:Commit(snapshot, "撤离失败：随身物资已丢失，安全箱物资保留")
     return ok, message, lost, kept
+end
+
+-- 丢包撤离：清空背包容器并从总持有量扣减；胸挂、口袋与安全箱原样保留。
+---@return boolean ok
+---@return string message
+---@return CarryLossEntry[] dropped
+---@return CarryLossEntry[] kept
+function Inventory:DropRaidBackpack()
+    local snapshot = self:GetSnapshot()
+    local counts = snapshot.counts --[[@as table<string, number>]]
+    ---@type CarryLossEntry[]
+    local dropped = {}
+    for id, count in pairs(snapshot.carry.backpack or {}) do
+        if count > 0 then
+            local item = self:GetItem(id)
+            if item then
+                counts[id] = math.max(0, (counts[id] or 0) - count)
+                dropped[#dropped + 1] = { id = id, name = item.name, count = count,
+                    unitValue = item.price, value = count * item.price }
+            end
+        end
+    end
+    snapshot.carry.backpack = {}
+    snapshot.carryLayout.backpack = {}
+    table.sort(dropped, function(a, b) return a.value == b.value and a.id < b.id or a.value > b.value end)
+    ---@type table<string, number>
+    local aggregates = {}
+    for _, category in ipairs({ "rig", "pockets", "safe" }) do
+        for id, count in pairs(snapshot.carry[category] or {}) do
+            if count > 0 then aggregates[id] = (aggregates[id] or 0) + count end
+        end
+    end
+    ---@type CarryLossEntry[]
+    local kept = {}
+    for id, count in pairs(aggregates) do
+        local item = self:GetItem(id)
+        if item then
+            kept[#kept + 1] = { id = id, name = item.name, count = count,
+                unitValue = item.price, value = count * item.price }
+        end
+    end
+    table.sort(kept, function(a, b) return a.value == b.value and a.id < b.id or a.value > b.value end)
+    local ok, message = self:Commit(snapshot, "丢包撤离：背包物资已丢弃，其余随身与安全箱物资保留")
+    return ok, message, dropped, kept
 end
 
 -- 旧整批奖励接口仅保留存档/验证兼容，新搜刮必须改走 ReceiveLoot；撤离不重复发奖。

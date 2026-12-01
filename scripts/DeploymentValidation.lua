@@ -53,7 +53,13 @@ local function CheckSelection(index, modeIndex, tag)
     assert(Label("risk"):GetText() == "威胁  " .. map.risk[modeIndex], "威胁文字未联动")
     assert(Label("reward"):GetText() == mode.reward, "奖励文字未联动")
     assert(Label("mapDescription"):GetText() == map.description, "地图介绍未保留")
-    assert(Label("costNote"):GetText() == "UI 预览 · 不会扣币或开始匹配", "原有提示文案未保留")
+    -- 说明文案按模式与余额区分：免费模式讲免费，付费模式讲扣费。
+    local note = Label("costNote"):GetText()
+    if fee == 0 then
+        assert(note:find("免费", 1, true) ~= nil, "免费模式未提示免费进入")
+    else
+        assert(note:find("扣除对应费用", 1, true) ~= nil, "付费模式未提示扣除费用")
+    end
     local deploy = UI.GetRoot():FindById("deployButton") --[[@as Button]]
     assert(deploy and deploy.props.text == "开始行动  →", "主按钮文案未更新")
     for _, id in ipairs({ "safePreview", "inspectSafe", "cancelDeploy", "confirmSelection", "confirmFee" }) do
@@ -82,7 +88,7 @@ local function CheckSelection(index, modeIndex, tag)
     assert(c.y >= l.y - 1 and c.y + c.h <= l.y + l.h + 1, "选中的地图卡片未滚入可视区")
     local options = UI.GetRoot():FindById("deploymentOptions"):GetAbsoluteLayout()
     local footer = UI.GetRoot():FindById("deploymentFooter"):GetAbsoluteLayout()
-    for _, id in ipairs({ "actionSection", "deployButton", "modeIntel", "costNote" }) do
+    for _, id in ipairs({ "actionSection", "deployButton", "deployAdFreeButton", "modeIntel", "costNote" }) do
         local bounds = UI.GetRoot():FindById(id):GetAbsoluteLayout()
         assert(bounds.y >= options.y and bounds.y + bounds.h <= options.y + options.h + 1,
             "右侧控件超出面板：" .. id)
@@ -204,22 +210,71 @@ V.atFrame(40, function()
         assert(not DeploymentUI.IsVisible(), "免费模式点击开始行动后未进入保险箱交互")
         assert(not UI.GetRoot():FindById("decoderOverlay"):IsVisible(), "开始行动不应自动打开破解弹层")
         assert(Label("headerBalance"):GetText() == "0", "免费行动改变了余额")
+        -- 上一段已经开始了一局，先撤离结束，才能验证新开局的费用分支。
+        require("ActionSession").Extract()
+        require("ActionMapUI").Hide()
         DeploymentUI.Show()
         Click("modeCard2")
-        assert(deploy:IsDisabled(), "零余额不应允许机密模式部署")
-        assert(deploy.props.text == "信用点不足", "余额不足时按钮应保留提示")
-        Click("deployButton")
-        DeploymentUI.HandleKey(KEY_RETURN)
-        assert(DeploymentUI.IsVisible(), "余额不足时点击或回车不应开始行动")
+        -- 余额不足时主按钮不允许直接付费，免费路线交给常驻的广告入口。
+        local adFreeButton = UI.GetRoot():FindById("deployAdFreeButton") --[[@as Button]]
+        assert(deploy:IsDisabled(), "余额不足时主按钮不应直接开始行动")
+        assert(adFreeButton and adFreeButton:IsVisible(), "余额不足时缺少广告免费入口")
+        assert(tostring(adFreeButton.props.text):find("看广告", 1, true) ~= nil, "广告入口文案缺失")
+        assert(Label("costNote"):GetText():find("广告", 1, true) ~= nil, "余额不足时缺少广告说明")
+        local Ad = require("SafeCaseAd")
+        Ad.SetSdk({ ShowRewardVideoAd = function(_, callback) callback({ success = false }) return true end })
+        Click("deployAdFreeButton")
+        assert(DeploymentUI.IsVisible(), "广告未完成时不应进入行动")
+        assert(Label("headerBalance"):GetText() == "0", "观看失败的广告改变了余额")
+        Ad.SetSdk({ ShowRewardVideoAd = function(_, callback) callback({ success = true }) return true end })
+        Click("deployAdFreeButton")
+        Ad.SetSdk(nil)
+        assert(not DeploymentUI.IsVisible(), "完整观看广告后未免费进入行动")
+        -- 广告成功后预览余额会被清空并回到真实余额，断言真实余额未变。
+        assert(Inventory:GetBalance() == Data.Balance, "看广告进入行动扣除了信用点")
+        DeploymentUI.Show()
         DeploymentUI.SetPreviewBalance(20000)
         assert(not deploy:IsDisabled(), "余额恰好等于机密费用时应允许部署")
         assert(Label("headerBalance"):GetText() == "20,000", "顶部余额显示错误")
         DeploymentUI.SetPreviewBalance(Data.Balance)
     end
+    -- 有钱也能主动选免费：余额充足时广告入口仍然常驻可点。
+    do
+        require("ActionSession").Extract()
+        require("ActionMapUI").Hide()
+        DeploymentUI.Show()
+        DeploymentUI.SelectMap(1)
+        DeploymentUI.SelectMode(2)
+        DeploymentUI.SetPreviewBalance(Data.Balance)
+        local richDeploy = UI.GetRoot():FindById("deployButton") --[[@as Button]]
+        local richAdFree = UI.GetRoot():FindById("deployAdFreeButton") --[[@as Button]]
+        assert(not richDeploy:IsDisabled(), "余额充足时主按钮应可用")
+        assert(richAdFree:IsVisible() and not richAdFree:IsDisabled(), "余额充足时广告入口应仍可选")
+        local Ad = require("SafeCaseAd")
+        Ad.SetSdk({ ShowRewardVideoAd = function(_, callback) callback({ success = true }) return true end })
+        Click("deployAdFreeButton")
+        Ad.SetSdk(nil)
+        assert(not DeploymentUI.IsVisible(), "余额充足时选择看广告未进入行动")
+        assert(Inventory:GetBalance() == Data.Balance, "余额充足时看广告进入仍扣除了信用点")
+    end
+    -- 免费进入已开始一局，先撤离结束，才能验证新开局的余额不足分支。
+    require("ActionSession").Extract()
+    require("ActionMapUI").Hide()
+    DeploymentUI.Show()
+    -- 免费模式本来就不收费，不应出现看广告入口。
+    DeploymentUI.SelectMap(1)
+    DeploymentUI.SelectMode(1)
+    DeploymentUI.SetPreviewBalance(0)
+    local freeAd = UI.GetRoot():FindById("deployAdFreeButton") --[[@as Button]]
+    assert(freeAd == nil or not freeAd:IsVisible(), "免费模式不应显示看广告入口")
+    assert(Label("costNote"):GetText():find("免费", 1, true) ~= nil, "免费模式缺少免费说明")
     DeploymentUI.SelectMap(3)
     DeploymentUI.SelectMode(2)
     DeploymentUI.SetPreviewBalance(100000)
-    assert(deploy:IsDisabled(), "苍穹发射场绝密模式余额限制失效")
+    local skyDeploy = UI.GetRoot():FindById("deployButton") --[[@as Button]]
+    local skyAdFree = UI.GetRoot():FindById("deployAdFreeButton") --[[@as Button]]
+    assert(skyDeploy:IsDisabled(), "绝密模式余额不足时主按钮应禁用")
+    assert(skyAdFree:IsVisible() and not skyAdFree:IsDisabled(), "绝密模式余额不足时应可选看广告")
     DeploymentUI.SetPreviewBalance(Data.Balance)
     DeploymentUI.SelectMap(1)
     DeploymentUI.SelectMode(1)
@@ -267,7 +322,8 @@ V.atFrame(130, function()
     DeploymentUI.SelectMode(2)
     Click("deployButton")
     assert(not DeploymentUI.IsVisible(), "鹰嘴坝区机密没有进入行动")
-    assert(Label("headerBalance"):GetText() == Data.FormatMoney(Data.Balance), "本地行动发生真实扣币")
+    assert(Label("headerBalance"):GetText() == Data.FormatMoney(Data.Balance - Data.Maps[1].fees[2]),
+        "鹰嘴坝区机密没有按费用扣币")
     assert(UI.GetRoot():FindById("actionMapScreen"):IsVisible(), "开始行动未显示地图")
     assert(not UI.GetRoot():FindById("chestViewport"):IsVisible(), "未点击点位时不应显示保险箱")
     Click("supplyPoint_medical_bag")

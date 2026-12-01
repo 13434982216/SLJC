@@ -494,7 +494,8 @@ V.atFrame(10, function()
     CheckLayout()
     local count = 0
     for _, item in ipairs(Inventory.Items) do
-        if item.category == "rig" then
+        -- 皮肤在详情里切换，不单独占列表卡片。
+        if item.category == "rig" and not item.skinKey then
             local card = UI.GetRoot():FindById("tradeItem_" .. item.id)
             if item.purchasable == false then assert(not card, "旧型号出现在购买列表")
             else assert(card, "新型号未出现在购买列表"); count = count + 1 end

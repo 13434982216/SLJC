@@ -1,0 +1,24 @@
+[2026-11-26 22_59_38_176][0] INFO: DownloadManager initialized
+[2026-11-26 22_59_38_179][0] INFO: a couple of Subsystems registered finish.
+[2026-11-26 22_59_38_180][0] INFO: Engine construct finish.
+[2026-11-26 22_59_38_186][0] WARNING: -graphicsheadless ignored: -graphicssurfaceless takes precedence (real GLES rendering vs Noop); the two are mutually exclusive.
+/workspace/engine/Source/ThirdParty/bgfx-all/bgfx/src/renderer_gl.cpp (2734): LOG GLES render pass: supported=1 inputs=1 transient=1 sampleDepth=0 noncoherent=0
+/workspace/engine/Source/ThirdParty/bgfx-all/bgfx/src/renderer_gl.cpp (2743): LOG Support Color buffer fetch.
+[2026-11-26 22_59_41_089][0] ERROR: Could not initialize audio output
+[2026-11-26 22_59_41_092][0] WARNING: Directory[/resources/runtime/cli/AgentProject] not exists.
+[2026-11-26 22_59_42_002][27] WARNING: DownloadManager: no resources resolved for batch download
+[2026-11-26 22_59_45_088][31]INFO[i18n] loadConfig: uuid='Q4M3GntfTmiNZCdTeiz5Kg' engine='Q4M3GntfTmiNZCdTeiz5Kg' match=true
+[2026-11-26 22_59_45_093][31]INFO[i18n] loadConfig: engine fallback, support_langs='zh_CN'
+[2026-11-26 22_59_45_093][31]INFO[i18n] PreloadI18nStep: resolved='zh_CN'
+[2026-11-26 22_59_45_094][31] WARNING: DownloadManager: no resources resolved for batch download
+[2026-11-26 22_59_46_865][60][Script] IsNetworkMode:    false
+[2026-11-26 22_59_46_887][60][Script] [InputAdaptor] Loading input event adaptor...
+[2026-11-26 22_59_46_887][60][Script] [InputAdaptor] Hooked SubscribeToEvent for event mapping.
+[2026-11-26 22_59_46_887][60][Script] [InputAdaptor] Platform: Linux, isTouchPlatform: false
+[2026-11-26 22_59_46_887][60][Script] [InputAdaptor] Hooked Input methods for touch emulation fallback.
+[2026-11-26 22_59_46_891][60][Script] Check Transition.lua SimpleGrid.lua
+[2026-11-26 22_59_46_951][60][Script] [胸挂目录] 已加载 17 款胸挂与 17 款皮肤
+[2026-11-26 22_59_46_959][60][Script] [背包目录] 已加载 15 款背包与 15 款皮肤，旧型号保留存档兼容
+[2026-11-26 22_59_46_972][60][Script] [物资目录] 已加载 30 件原有物资与 89 件用户截图物资；旧补给 ID 仅保留存档兼容
+[2026-11-26 22_59_47_201][60][Script] [shot] 已投入 4 条记录，a=机密文件 b=金条 c=固态硬盘
+[2026-11-26 22_59_48_016][110][Script] [shot] 明细已打开

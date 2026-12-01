@@ -4,6 +4,7 @@ local Inventory = require("TradeInventory")
 local TradeUI = require("TradeUI")
 local Money = require("DeploymentConfig")
 local CarryInteraction = require("CarryInteraction")
+local ItemTip = require("ItemTip")
 local LoadoutUI = {}
 LoadoutUI.Images = {
     warehouse = "image/loadout/warehouse-background.png",
@@ -218,6 +219,7 @@ end
 local function MakeDraggable(panel, id, from, sourceIndex, cellSize)
     panel.props.onPointerDown = function(event)
         if not event:IsPrimaryAction() or pointer_ then return end
+        ItemTip.Hide()
         local r = panel:GetAbsoluteLayoutForHitTest()
         suppressClick_ = false
         local placement = sourceIndex and (Inventory:GetPlacements(from) or {})[sourceIndex]
@@ -246,6 +248,9 @@ local function MakeDraggable(panel, id, from, sourceIndex, cellSize)
     end
     panel.OnPanMove = function() end
     panel.OnPanEnd = function(self) self.state.isDragging = false end
+    -- 详情挂在 onClick 上，必须在设置完自身 onClick 之后包一层，否则会被覆盖。
+    local tip = Inventory:GetItem(id)
+    if tip then ItemTip.Attach(panel, tip) end
 end
 
 local function PointerMove(event)
@@ -493,7 +498,7 @@ local function RefreshCarry()
     equipSlots_.safe = safeSlot
     local safeChildren = {
         Header("safe", safeCase and "安全箱：" .. safeUsed .. "/" .. Inventory:GetContainerCapacity("safe") or "安全箱",
-            "每日安全箱当天有效，次日 00:00 重置；到期箱内物资自动回库。"),
+            "安全箱从领取时刻起算 24 小时有效，到期后箱内物资自动回库。"),
         UI.Panel { width = "100%", flexDirection = "row", alignItems = "flex-start", gap = 10, children = {
             safeSlot,
             UI.Panel { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 6, children = {
@@ -528,17 +533,16 @@ local function RefreshWarehouse()
     local size = cellSizes_.pockets or 45
     warehouseCellSize_ = size
     local layout = Inventory:GetWarehouseLayout()
-    local items, bottom = {}, 0
+    local items = {}
     for _, item in ipairs(Inventory.Items) do
         local position = layout[item.id]
         if position then
-            local w, h = Inventory:GetWarehouseFootprint(item.id)
-            bottom = math.max(bottom, position.row + (position.rotated and w or h) - 1)
             if filter_ == "all" or filter_ == item.category then items[#items + 1] = item end
         end
     end
-    local viewportRows = math.ceil(warehouseScroll_:GetAbsoluteLayout().h / size)
-    local rows = math.min(maxRows, math.max(9, viewportRows, bottom + 2))
+    -- 必须渲染仓库真实容量：按可视高度截断会让低行物资既看不到也够不着，
+    -- 等级越高被截掉的行越多，玩家会以为仓库卡住。视口不足时由 ScrollView 滚动。
+    local rows = maxRows
     warehouseRows_ = rows
     warehouse_:SetStyle({ width = columns * size, height = rows * size, alignSelf = "flex-start" })
     CarryInteraction.Configure(warehouse_, "warehouse", 1,
@@ -673,12 +677,13 @@ function LoadoutUI.Refresh()
     local value = 0
     for _, category in ipairs({ "rig", "backpack", "safe" }) do
         local item = Inventory:GetEquipped(category)
-        if item then value = value + item.price end
+        -- 广告解锁的装备不花信用点，计入价值会虚报身家。
+        if item and not item.adUnlock then value = value + item.price end
     end
     for _, contents in pairs(Inventory.carry) do
         for id, count in pairs(contents) do
             local item = Inventory:GetItem(id)
-            if item then value = value + item.price * count end
+            if item and not item.adUnlock then value = value + item.price * count end
         end
     end
     SetText("loadoutValue", "装备价值  ◉ " .. Money.FormatMoney(value))
@@ -725,6 +730,7 @@ function LoadoutUI.Show()
 end
 
 function LoadoutUI.Hide()
+    ItemTip.Hide()
     ResetPointer()
     if drag_ then drag_:CancelDrag() end
     if dragGhost_ then dragGhost_:Hide() end

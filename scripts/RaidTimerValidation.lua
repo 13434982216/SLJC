@@ -1,4 +1,4 @@
--- 仅通过 -validate-test 运行：3 分钟行动倒计时与超时失败结算的纯逻辑回归。
+-- 仅通过 -validate-test 运行：按模式区分的行动倒计时与超时失败结算的纯逻辑回归。
 -- 使用内存账户与 V.assert，不写玩家真实存档。
 local Inventory = require("TradeInventory")
 local Session = require("ActionSession")
@@ -33,14 +33,14 @@ V.atFrame(30, function()
     local documents = Inventory:GetItem("documents")
     local sensor = Inventory:GetItem("red_sensor")
     Check(Session.Begin("鹰嘴坝区", "普通", 424242), "无法开始测试行动")
-    Check(Session.GetRaidDuration() == 180 and Session.GetRemainingTime() == 180, "行动时限不是 3 分钟")
+    Check(Session.GetRaidDuration() == 240 and Session.GetRemainingTime() == 240, "普通行动时限不是 4 分钟")
     Check(not Session.IsTimeUp(), "刚开局就判定超时")
-    Session.Update(160)
+    Session.Update(220)
     Check(math.abs(Session.GetRemainingTime() - 20) < 1e-6 and not Session.IsTimeUp(), "剩余时间扣减错误")
     Session.Update(19.5)
     Check(math.abs(Session.GetRemainingTime() - 0.5) < 1e-6 and not Session.IsTimeUp(), "临近归零提前超时")
     Session.Update(0.6)
-    Check(Session.IsTimeUp(), "超过 180 秒仍未判定撤离失败")
+    Check(Session.IsTimeUp(), "超过 240 秒仍未判定撤离失败")
     local report = Session.Fail("行动超时")
     Check(report ~= nil and report.failed == true and report.reason == "行动超时", "超时没有生成失败报告")
     Check(report.cash == 0 and report.opened == 0, "失败报告不应带现金或开启数")
@@ -61,6 +61,19 @@ V.atFrame(30, function()
     report.lostItems[1].count = 99
     Check(Session.GetReport().lostItems[1].count == original, "失败报告不是冻结副本")
     Check(Session.Fail("行动超时") == nil, "重复失败结算")
-    print("[行动倒计时] 180 秒归零、随身物资丢失、安全箱保留与报告冻结通过")
+
+    -- 时限按模式区分：普通 4 分钟、机密 5 分钟、绝密 6 分钟。
+    local durations = { { "普通", 240 }, { "机密", 300 }, { "绝密", 360 }, { "confidential", 300 }, { "topSecret", 360 } }
+    for _, case in ipairs(durations) do
+        Check(Session.Begin("鹰嘴坝区", case[1], 424243), "无法按模式开始行动：" .. case[1])
+        Check(Session.GetRaidDuration() == case[2], case[1] .. " 行动时限不是 " .. case[2] .. " 秒")
+        Session.Update(case[2] - 1)
+        Check(not Session.IsTimeUp(), case[1] .. " 提前判定超时")
+        Session.Update(1)
+        Check(Session.IsTimeUp(), case[1] .. " 到达时限仍未判定超时")
+        Session.Fail("行动超时")
+    end
+
+    print("[行动倒计时] 普通 240 秒归零、随身物资丢失、安全箱保留与报告冻结通过")
     V.finish()
 end)

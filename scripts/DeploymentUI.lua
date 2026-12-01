@@ -2,6 +2,7 @@
 local UI = require("urhox-libs/UI")
 local Data = require("DeploymentConfig")
 local Inventory = require("TradeInventory")
+local Ad = require("SafeCaseAd")
 local DeploymentUI = {}
 
 local C = {
@@ -33,6 +34,8 @@ local info_ = nil
 local footer_ = nil
 ---@type Button?
 local deploy_ = nil
+---@type Button?
+local adFree_ = nil
 ---@type Panel[]
 local mapCards_ = {}
 ---@type Panel[]
@@ -55,6 +58,11 @@ local height_ = -1
 local compact_ = false
 local startAction_ = function() end
 local prepareAction_ = function() end
+---@type fun(): boolean
+local isActionActive_ = function() return false end
+-- 当前进行中的激励视频请求；同一时间只允许一个，避免连点重复播放。
+---@type SafeCaseAdRequest?
+local adRequest_ = nil
 
 local function Text(id, text, size, color, props)
     local p = props or {}
@@ -224,7 +232,7 @@ local function CreateHero()
         backgroundColor = C.surface, borderWidth = 1, borderColor = C.border, gap = 10,
         children = {
             UI.Panel { flexDirection = "row", height = 22, gap = 12, alignItems = "center",
-                children = { Text("duration", "行动时长  25 分钟", 10, C.white),
+                children = { Text("duration", "行动时长  4 分钟", 10, C.white),
                     UI.Spacer(), Text("weather", "黄昏 · 晴", 9, C.muted) } },
             Text("mapDescription", "", 10, C.muted, { width = "100%", whiteSpace = "normal", maxLines = 2 }),
             Text("lootInfo", "", 9, C.green),
@@ -268,10 +276,17 @@ local function CreateModes()
         hoverBackgroundColor = { 105, 244, 193, 255 }, pressedBackgroundColor = { 41, 167, 130, 255 },
         borderWidth = 0, textColor = { 8, 30, 26, 255 },
     })
+    -- 付费行动才需要免费替代方案；免费模式本来就免费，不显示广告入口。
+    -- 按钮随可见性自动收起，保证窄屏下也不挤占底部说明。
+    adFree_ = Button("deployAdFreeButton", "看广告免费进入  →", function() DeploymentUI.StartAdFreeAction() end, {
+        width = "100%", height = 34, fontSize = 11, backgroundColor = C.surface,
+        hoverBackgroundColor = { 39, 55, 59, 255 }, pressedBackgroundColor = { 26, 39, 43, 255 },
+        borderWidth = 1, borderColor = C.amber, textColor = C.amber,
+    })
     local action = UI.Panel {
         id = "actionSection", width = "100%", paddingTop = 13,
-        borderTopWidth = 1, borderTopColor = C.border,
-        children = { deploy_ },
+        borderTopWidth = 1, borderTopColor = C.border, gap = 8,
+        children = { deploy_, adFree_ },
     }
     right_ = UI.Panel {
         id = "deploymentOptions", width = 284, height = "100%", backgroundColor = { 15, 25, 29, 244 },
@@ -283,9 +298,9 @@ local function CreateModes()
                 alignItems = "center", children = {
                     Text("risk", "威胁  中等", 9, C.amber), UI.Spacer(), Text("reward", "进阶物资", 9, C.green),
                 } },
-            action,
-            Text("costNote", "UI 预览 · 不会扣币或开始匹配", 8, C.dim, { width = "100%", textAlign = "center" }),
-            UI.Spacer(),
+            UI.Spacer(), action,
+            Text("costNote", "进入行动即扣除对应费用 · 撤离失败不返还", 8, C.dim,
+                { width = "100%", textAlign = "center", whiteSpace = "normal", maxLines = 2 }),
         },
     }
     return right_
@@ -297,9 +312,13 @@ end
 ---@return Panel
 ---@param onSafeCases? function
 ---@param onLeaderboard? function
-function DeploymentUI.Build(onStartAction, onOpenTrade, onPrepare, onSafeCases, onLeaderboard)
+---@param isActionActive? fun(): boolean
+---@param onWishPool? function
+---@param onTreasureVault? function
+function DeploymentUI.Build(onStartAction, onOpenTrade, onPrepare, onSafeCases, onLeaderboard, isActionActive, onWishPool, onTreasureVault)
     startAction_ = onStartAction
     prepareAction_ = onPrepare or function() end
+    isActionActive_ = isActionActive or function() return false end
     backdrop_ = UI.Panel {
         position = "absolute", top = 0, left = 0, right = 0, bottom = 0,
         backgroundImage = Data.Maps[1].image, backgroundFit = "cover", imageTint = { 73, 95, 96, 255 },
@@ -344,10 +363,17 @@ function DeploymentUI.Build(onStartAction, onOpenTrade, onPrepare, onSafeCases, 
                             Button("openSafeCases", "每日安全箱", function()
                                 if onSafeCases then onSafeCases() end
                             end, { width = 108, height = 34, fontSize = 10, borderColor = C.green, textColor = C.green }),
+                            Button("openWishPool", "八哥许愿池", function()
+                                if onWishPool then onWishPool() end
+                            end, { width = 108, height = 34, fontSize = 10, borderColor = C.amber, textColor = C.amber }),
                             Button("openLoadout", "装备整备", function()
                                 DeploymentUI.Hide()
                                 prepareAction_()
                             end, { width = 95, height = 34, fontSize = 10 }),
+                            Button("openTreasureVault", "藏宝阁", function()
+                                if onTreasureVault then onTreasureVault() end
+                            end, { width = 88, height = 34, fontSize = 10,
+                                borderColor = C.amber, textColor = C.amber }),
                             Button("openTrade", "交易行  ⇄", function()
                                 if onOpenTrade then onOpenTrade() end
                             end, { width = 105, height = 34, fontSize = 10,
@@ -364,7 +390,7 @@ function DeploymentUI.Build(onStartAction, onOpenTrade, onPrepare, onSafeCases, 
         },
     }
     DeploymentUI.Refresh()
-    print(string.format("[部署UI] 概念界面创建：%d 张地图，模式按地图配置，仅展示费用，不扣币", #Data.Maps))
+    print(string.format("[部署UI] 概念界面创建：%d 张地图，模式按地图配置，进入行动时扣除对应费用", #Data.Maps))
     return root_
 end
 
@@ -408,7 +434,7 @@ function DeploymentUI.Refresh()
     SetText("heroEnglish", map.english .. " / " .. map.code, mode.color)
     SetText("heroTerrain", map.terrain)
     SetText("heroCoordinates", map.coordinates)
-    SetText("duration", "行动时长  " .. map.duration)
+    SetText("duration", "行动时长  " .. Data.FormatDuration(Data.GetModeId(mapIndex_, modeIndex_)))
     SetText("weather", map.weather)
     SetText("mapDescription", map.description)
     SetText("lootInfo", "区域资源  /  " .. map.loot, mode.color)
@@ -416,10 +442,44 @@ function DeploymentUI.Refresh()
     SetText("reward", mode.reward, mode.color)
     SetText("headerBalance", Data.FormatMoney(balance_))
     if deploy_ then
-        deploy_:SetText(enough and "开始行动  →" or "信用点不足")
-        deploy_:SetDisabled(not enough)
+        -- 主按钮始终是正常流程：续用则不收费，新开一局按余额判断能否直接付费。
+        local resuming = isActionActive_()
+        local busy = adRequest_ ~= nil
+        if resuming then
+            deploy_:SetText("继续行动  →")
+        else
+            deploy_:SetText("开始行动  →")
+        end
+        deploy_:SetDisabled(busy or (not resuming and not enough))
         deploy_:SetStyle({ backgroundColor = mode.color, hoverBackgroundColor = mode.color,
             pressedBackgroundColor = mode.dark, disabledBackgroundColor = { 42, 51, 53, 255 } })
+    end
+    if adFree_ then
+        -- 免费模式本身不收钱，不需要广告入口；其余付费行动有钱没钱都能选。
+        local resuming = isActionActive_()
+        local busy = adRequest_ ~= nil
+        local showAdFree = not resuming and fee > 0
+        adFree_.props.text = busy and "广告播放中…" or "看广告免费进入  →"
+        adFree_.props.borderColor = enough and C.border or C.amber
+        adFree_.props.textColor = enough and C.muted or C.amber
+        adFree_:SetDisabled(busy)
+        adFree_:SetVisible(showAdFree)
+    end
+    if root_ then
+        local note = root_:FindById("costNote") --[[@as Label?]]
+        if note then
+            local text
+            if isActionActive_() then
+                text = "继续当前行动不重复扣费"
+            elseif fee <= 0 then
+                text = "本模式免费进入 · 撤离失败不返还战利品"
+            elseif not enough then
+                text = "信用点不足：完整观看广告即可免费进入本次行动"
+            else
+                text = "进入行动即扣除对应费用 · 撤离失败不返还"
+            end
+            note:SetText(text)
+        end
     end
 end
 
@@ -460,20 +520,86 @@ function DeploymentUI.SelectMode(index)
     print("[部署UI] 模式切换：" .. Data.GetMode(mapIndex_, index).name)
 end
 
-function DeploymentUI.StartAction()
-    if not DeploymentUI.IsVisible() then return end
+-- 真正进入行动：关闭部署页并把地图/模式交给主流程。
+---@param map DeploymentMap
+---@param mode DeploymentMode
+---@param fee number 实际扣除的费用，0 表示免费
+local function EnterAction(map, mode, fee)
+    DeploymentUI.Hide()
+    print("[部署UI] 开始本地行动：" .. map.name .. " / " .. mode.name
+        .. (fee > 0 and ("，已扣除 " .. fee .. " 信用点") or "，本次免费进入"))
+    startAction_(map.name, mode.name)
+end
+
+-- 免费入口：完整观看一次激励视频后免扣费用直接进图，余额是否充足都可以选。
+---@return boolean ok
+function DeploymentUI.StartAdFreeAction()
+    if not DeploymentUI.IsVisible() or adRequest_ then return false end
+    if isActionActive_() then return false end
     local map = Data.Maps[mapIndex_]
     local mode = Data.GetMode(mapIndex_, modeIndex_)
-    if balance_ < map.fees[modeIndex_] then return end
+    if not Data.IsImplemented(mapIndex_) then
+        UI.Toast.Show(map.name .. "尚未开放，敬请期待", { duration = 2, variant = "info" })
+        return false
+    end
+    local request
+    request = Ad.Show(function(result)
+        if adRequest_ == request then adRequest_ = nil end
+        if not (result and result.success == true) then
+            UI.Toast.Show(Ad.Describe(result), { duration = 2, variant = "error" })
+            DeploymentUI.Refresh()
+            return
+        end
+        UI.Toast.Show("广告已完整观看，本次行动免费", { duration = 2, variant = "success" })
+        DeploymentUI.UseInventoryBalance()
+        EnterAction(map, mode, 0)
+    end)
+    adRequest_ = request
+    -- 回调可能同步触发：先按完成态清锁，再刷新，避免按钮被误锁成「播放中」。
+    if request:IsCompleted() then adRequest_ = nil end
+    DeploymentUI.Refresh()
+    return true
+end
+
+function DeploymentUI.StartAction()
+    if not DeploymentUI.IsVisible() then return end
+    if adRequest_ then return end
+    local map = Data.Maps[mapIndex_]
+    local mode = Data.GetMode(mapIndex_, modeIndex_)
+    local fee = map.fees[modeIndex_] --[[@as number]]
     -- 未实现地图即使被绕过选中也不进入行动，避免用错误的底图开局。
     if not Data.IsImplemented(mapIndex_) then
         UI.Toast.Show(map.name .. "尚未开放，敬请期待", { duration = 2, variant = "info" })
         return
     end
+    -- 续用已进行的同一局不重复收费；新开一局按所选地图/模式先行扣费。
+    local resuming = isActionActive_()
+    if resuming then
+        DeploymentUI.Hide()
+        print("[部署UI] 继续本地行动：" .. map.name .. " / " .. mode.name .. "，不重复扣费")
+        startAction_(map.name, mode.name)
+        return
+    end
+    -- 以界面上展示的余额为准：交易行/存档回写后由 UseInventoryBalance 归零重取。
+    local balance = previewBalance_ or Inventory:GetBalance()
+    if balance < fee then
+        -- 余额不足时主按钮不可用，免费路线交给下面的广告入口。
+        UI.Toast.Show("信用点不足，请选择「看广告免费进入」", { duration = 2, variant = "error" })
+        DeploymentUI.Refresh()
+        return
+    end
+    if fee > 0 then
+        local ok, message = Inventory:Spend(fee, "进入 " .. map.name .. " · " .. mode.name
+            .. "，支付行动费用 " .. Data.FormatMoney(fee) .. " 信用点")
+        if not ok then
+            UI.Toast.Show(message or "信用点不足", { duration = 2, variant = "error" })
+            DeploymentUI.Refresh()
+            return
+        end
+        DeploymentUI.UseInventoryBalance()
+    end
     -- 未装备胸挂/背包也能进入行动：空手进局是允许的，搜刮时按容器容量自然受限。
-    DeploymentUI.Hide()
-    print("[部署UI] 开始本地行动：" .. map.name .. " / " .. mode.name .. "，不扣币、不发起匹配")
-    startAction_(map.name, mode.name)
+    EnterAction(map, mode, fee)
 end
 
 function DeploymentUI.Show()
@@ -500,6 +626,12 @@ function DeploymentUI.UseInventoryBalance()
     DeploymentUI.Refresh()
 end
 
+-- 页面关闭时也要继续驱动广告超时，不能把请求锁永远留着。
+---@param dt number
+function DeploymentUI.Update(dt)
+    if adRequest_ then adRequest_:Update(dt or 0) end
+end
+
 function DeploymentUI.UpdateLayout()
     if not root_ then return end
     local w, h = UI.GetViewportSize()
@@ -514,12 +646,13 @@ function DeploymentUI.UpdateLayout()
     end
     if right_ then right_:SetStyle({ width = compact_ and 240 or 284,
         paddingHorizontal = compact_ and 12 or 16, paddingVertical = compact_ and 8 or 12,
-        gap = compact_ and 5 or 10 }) end
+        gap = compact_ and 4 or 8 }) end
     if content_ then content_:SetStyle({ gap = compact_ and 12 or 18 }) end
     if info_ then info_:SetHeight(110) end
-    for _, card in ipairs(modeCards_) do card:SetStyle({ height = 112, padding = compact_ and 7 or 12, gap = compact_ and 2 or 5 }) end
+    for _, card in ipairs(modeCards_) do card:SetStyle({ height = compact_ and 92 or 106,
+        padding = compact_ and 7 or 12, gap = compact_ and 2 or 4 }) end
     local action = root_:FindById("actionSection")
-    if action then action:SetStyle({ paddingTop = compact_ and 6 or 13 }) end
+    if action then action:SetStyle({ paddingTop = compact_ and 6 or 13, gap = compact_ and 6 or 8 }) end
     for i, modeId in ipairs(Data.Maps[mapIndex_].modes) do
         SetText("modeDescription" .. i, Data.Modes[modeId].description)
     end
@@ -530,6 +663,7 @@ function DeploymentUI.UpdateLayout()
     local header = root_:FindById("deploymentHeader")
     if header then header:SetHeight(compact_ and 48 or 58) end
     if deploy_ then deploy_:SetHeight(compact_ and 42 or 52) end
+    if adFree_ then adFree_:SetHeight(compact_ and 30 or 34) end
     EnsureMapVisible()
 end
 
