@@ -98,6 +98,8 @@ local poolInfo_ = nil
 ---@field voice string? 结算语音，兑换揭晓时播放
 ---@field sourceId string? 投入时的物资 id（揭晓后 itemId 会变成奖品，成就判定要用原始物资）
 ---@field elapsed number
+---@field markTimer number? 被叼走标记的剩余显示时长；每件实例各自计时，
+---  不能共用一个全局定时器，否则连续被叼走时后一批会覆盖前一批，先前的 ✕ 标记永久残留。
 
 ---@type PoolPlacement[]
 local placements_ = {}
@@ -169,9 +171,6 @@ local warehouseCellsSize_ = 0
 local hoverColumn_, hoverRow_ = 0, 0
 local hoverWarehouse_ = false
 local overflowPending_ = false
----@type PoolPlacement[]?
-local pendingClear_ = nil
-local clearTimer_ = 0
 local onBack_ = function() end
 
 local function Text(id, text, size, color, props)
@@ -381,7 +380,8 @@ end
 ---@return Panel
 local function BuildMarkCard(columns, rows, size, color, caption, id)
     return UI.Panel {
-        id = id, position = "absolute", zIndex = 2, overflow = "hidden",
+        -- ✕ 标记层级低于奖品卡（zIndex=2）：万一两者位置重叠，奖品也必须还能被点到、拖走。
+        id = id, position = "absolute", zIndex = 1, overflow = "hidden",
         left = 0, top = 0, width = size * columns - 2, height = size * rows - 2,
         borderWidth = 1, borderColor = color, backgroundColor = { 14, 22, 24, 200 },
         children = {
@@ -412,13 +412,18 @@ local function HasOccupant()
     return false
 end
 
---- 已被占用的格子；被叼走的空标记不占位。
+--- 已被占用的格子。
+--- 被叼走的 ✕ 标记在显示期间同样占格：它是一块盖在网格上的实体，若判为空格，
+--- 下一件奖品会被排到它下面、被压住取不出来；标记到点消失后格子才真正空出来。
 ---@param ignoreUid number?
 ---@return table<number, boolean>
 local function OccupiedMap(ignoreUid)
     local map = {}
     for _, p in ipairs(placements_) do
-        if p.uid ~= ignoreUid and p.state ~= "stolen" then
+        local counts = p.uid ~= ignoreUid
+        -- stolen 只有在倒计时结束后才不占格；仍在显示的标记必须挡住这块区域。
+        if counts and p.state == "stolen" and (p.markTimer or 0) <= 0 then counts = false end
+        if counts then
             for row = p.row, p.row + p.height - 1 do
                 for column = p.column, p.column + p.width - 1 do
                     map[row * OCCUPY_STRIDE + column] = true
@@ -1177,6 +1182,11 @@ local function AdvanceCells(dt)
         end
     end
     if not revealed then return end
+    -- 标记的计时必须在任何 RefreshPool 之前写好：RefreshPool 里的 FindSpot 会把
+    -- markTimer 为 nil 的 stolen 实例当成已过期、不占格，下一件奖品就会落进 ✕ 标记里。
+    if stale and #stale > 0 then
+        for _, p in ipairs(stale) do p.markTimer = Config.StolenDisplaySeconds end
+    end
     Page.RefreshPool()
     if revealedVoice then GameAudio.Play(revealedVoice) end
     -- 必须等刷新完再加粒子：RefreshPool 会清空网格子节点。
@@ -1184,11 +1194,6 @@ local function AdvanceCells(dt)
         for _, p in ipairs(smokeQueue) do
             SpawnSmoke(p.column, p.row, p.width, p.height, { 196, 206, 202 })
         end
-    end
-    if stale and #stale > 0 then
-        -- 被叼走的标记只短暂停留，随后清出网格，避免永久挡住可投放的格子。
-        pendingClear_ = stale
-        clearTimer_ = Config.StolenDisplaySeconds
     end
     for _, p in ipairs(placements_) do
         if p.state == "ready" then
@@ -1518,7 +1523,6 @@ end
 function Page.Show()
     if not root_ then return end
     selectedId_ = ""
-    pendingClear_ = nil
     Service.Load()
     -- 每次点进许愿池开一局新的盈亏记录，上一局就此封账。
     Ledger.BeginSession()
@@ -1536,7 +1540,10 @@ end
 function Page.Hide()
     ResetPointer()
     if drag_ and drag_:IsDragging() then drag_:CancelDrag() end
-    pendingClear_ = nil
+    -- 被叼走的 ✕ 只是短暂的展示标记：离场时直接丢弃，重进页面不该再看到上一局的残留。
+    for index = #placements_, 1, -1 do
+        if placements_[index].state == "stolen" then table.remove(placements_, index) end
+    end
     LedgerView.Reset()
     -- 一局都没投放就关掉时，这条空记录会被丢弃，不占历史。
     Ledger.EndSession()
@@ -1552,18 +1559,19 @@ function Page.Update(dt)
     if not Page.IsVisible() then return end
     Page.UpdateLayout(false)
     AdvanceCells(dt)
-    if pendingClear_ then
-        clearTimer_ = clearTimer_ - dt
-        if clearTimer_ <= 0 then
-            for _, target in ipairs(pendingClear_) do
-                for index = #placements_, 1, -1 do
-                    if placements_[index] == target then table.remove(placements_, index) end
-                end
+    -- 被叼走的 ✕ 标记逐个倒计时并清理：多个标记互不影响，不会互相覆盖计时。
+    local expired = false
+    for index = #placements_, 1, -1 do
+        local p = placements_[index]
+        if p.state == "stolen" then
+            p.markTimer = (p.markTimer or Config.StolenDisplaySeconds) - dt
+            if p.markTimer <= 0 then
+                table.remove(placements_, index)
+                expired = true
             end
-            pendingClear_ = nil
-            Page.RefreshPool()
         end
     end
+    if expired then Page.RefreshPool() end
     if warehouseLayoutDirty_ then
         warehouseLayoutDirty_ = false
         Page.RefreshWarehouse()
