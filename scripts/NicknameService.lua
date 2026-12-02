@@ -187,24 +187,41 @@ end
 -- CheckText 只在客户端运行时存在，且会挂起协程，因此用 coroutine.start 包裹。
 -- ============================================================================
 
+-- 归一化审核码：兼容大小写与空白差异，避免内容违规被误判成服务故障。
+local function NormalizeReason(reason)
+    return (tostring(reason or ""):lower():gsub("%s+", ""))
+end
+
+-- 审核服务明确判定为内容不合规的码：reject / review 及常见同义写法。
+local function IsContentRejection(r)
+    if r == "reject" or r == "rejected" or r == "review" or r == "reviewing" then return true end
+    return r:find("reject", 1, true) ~= nil
+        or r:find("review", 1, true) ~= nil
+        or r:find("sensitive", 1, true) ~= nil
+        or r:find("forbidden", 1, true) ~= nil
+        or r:find("illegal", 1, true) ~= nil
+        or r:find("violat", 1, true) ~= nil
+end
+
 local function ModerationMessage(reason)
-    if reason == "reject" or reason == "review" then
-        return "昵称包含敏感词，请修改后再试"
-    elseif reason == "BUSY" then
+    local r = NormalizeReason(reason)
+    if IsContentRejection(r) then
+        return "昵称不符合规范，请修改后再试"
+    elseif r == "busy" then
         return "正在审核上一个昵称，请稍候"
-    elseif reason == "RATE_LIMITED" then
+    elseif r == "rate_limited" then
         return "操作过于频繁，请稍后再试"
-    elseif reason == "EMPTY_TEXT" or reason == "INVALID_TEXT" then
-        return "昵称格式无效，请修改后再试"
-    elseif reason == "TEXT_TOO_LARGE" then
+    elseif r == "empty_text" or r == "invalid_text" then
+        return "昵称不符合规范，请修改后再试"
+    elseif r == "text_too_large" then
         return "昵称过长，请缩短后再试"
-    elseif reason == "NOT_LOGGED_IN" or reason == "NO_PROJECT_ID" or reason == "UNAUTHORIZED" then
+    elseif r == "not_logged_in" or r == "no_project_id" or r == "unauthorized" then
         return "登录状态异常，请重新登录后再试"
-    elseif reason == "UNSUPPORTED_ENVIRONMENT" then
+    elseif r == "unsupported_environment" then
         return "当前环境不支持文本审核，暂时无法设置昵称"
-    elseif reason == "UNAVAILABLE" or reason == "TIMEOUT"
-        or reason == "NETWORK_ERROR" or reason == "INVALID_RESPONSE" then
-        return "审核服务暂时不可用，请稍后重试"
+    elseif r == "unavailable" or r == "timeout"
+        or r == "network_error" or r == "invalid_response" then
+        return "昵称审核服务暂时不可用，请稍后重试"
     end
     return "昵称审核失败，请稍后重试"
 end
