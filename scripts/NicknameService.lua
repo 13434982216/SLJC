@@ -14,6 +14,7 @@ local generation_ = 0
 local writing_ = false
 local dirty_ = false
 local cloudAvailable_ = false
+local randomSeeded_ = false
 
 -- 去掉首尾空白，昵称内部保留；空白包含 ASCII 空白与全角空格（U+3000）。
 local function Trim(text)
@@ -235,14 +236,43 @@ function Service.Submit(text, callback)
     end)
 end
 
+-- 新玩家不再强制自定义昵称：本地没有昵称时分配一个随机默认昵称并落盘/尽力同步云端。
+---@return string nickname
+function Service.EnsureDefault()
+    if Service.HasNickname() and nickname_ then return nickname_ end
+    if not randomSeeded_ then
+        math.randomseed(os.time())
+        randomSeeded_ = true
+    end
+    local name = "见习法师" .. string.format("%04d", math.random(0, 9999))
+    local ok = Service.Set(name)
+    if not ok then
+        -- 落盘失败也保证本次会话有可用昵称，避免玩家卡在无昵称状态。
+        nickname_ = name
+        dirty_ = true
+        if CloudReady() then PushCloud(name) end
+    end
+    print("[昵称] 已为玩家分配默认昵称：" .. tostring(nickname_))
+    return nickname_ or name
+end
+
 -- 首次进入时从云端拉取昵称（换设备/清缓存后恢复），本地已有则不覆盖。
-function Service.PullCloud()
-    if not CloudReady() then return end
+-- onDone(restored) 在拉取结束后回调一次：restored 表示是否采用了云端昵称。
+---@param onDone fun(restored: boolean)?
+function Service.PullCloud(onDone)
+    local finished = false
+    local function Finish(restored)
+        if finished then return end
+        finished = true
+        if onDone then onDone(restored == true) end
+    end
+    if not CloudReady() then Finish(false); return end
     local token = generation_
     local called = pcall(function()
         clientCloud:Get(CLOUD_KEY, {
             -- 真机回调由原生层异步触发，外层 pcall 兜不住；回调体自身异常会直接闪退。
             ok = function(values)
+                local restored = false
                 local handled, err = pcall(function()
                     if token ~= generation_ then return end
                     local remote = type(values) == "table" and values[CLOUD_KEY] or nil
@@ -253,16 +283,18 @@ function Service.PullCloud()
                     if not Service.HasNickname() then
                         nickname_ = nickname
                         WriteSave(nickname)
+                        restored = true
                         print("[昵称] 已从云端恢复昵称：" .. nickname)
                     end
                 end)
                 if not handled then print("[昵称] 云端回调异常，已忽略：" .. tostring(err)) end
+                if token == generation_ then Finish(restored) end
             end,
-            error = function() end,
-            timeout = function() end,
+            error = function() if token == generation_ then Finish(false) end end,
+            timeout = function() if token == generation_ then Finish(false) end end,
         })
     end)
-    if not called then return end
+    if not called then Finish(false) end
 end
 
 function Service.Update()

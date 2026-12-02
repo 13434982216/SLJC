@@ -450,13 +450,16 @@ function CreateUI()
     uiRoot_:AddChild(raidHud_)
     -- 换加载页但保留同一个 UI context，复用已预热图片。
     UI.SetRoot(uiRoot_, true)
-    -- 未设置昵称的玩家进入游戏前强制设置；已设置则尝试从云端恢复换设备后的昵称。
-    if not NicknameService.HasNickname() then
-        NicknameUI.Open(true, function(ok, message)
-            if ok then UI.Toast.Show(message or "昵称已设置", { variant = "success" }) end
-        end)
-    else
+    -- 新玩家不再强制自定义昵称：先尝试云端恢复历史昵称，没有则分配随机默认昵称直接开始游戏；
+    -- 想改名的仍可在财富榜里修改。
+    if NicknameService.HasNickname() then
         NicknameService.PullCloud()
+    else
+        NicknameService.PullCloud(function(restored)
+            if restored then return end
+            local name = NicknameService.EnsureDefault()
+            UI.Toast.Show("已为你分配昵称：" .. name, { variant = "success" })
+        end)
     end
 end
 
