@@ -21,10 +21,10 @@ function Start()
     local mat = Material:new()
     mat:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffSkybox.xml"))
     local tex = cache:GetResource("TextureCube", "Textures/panorama_dam.dds")
-    print("[test] cubemap loaded: " .. tostring(tex ~= nil) .. ", srgb=" .. tostring(tex and tex:GetSRGB()))
-    if tex then tex:SetSRGB(true) end
+    print("[test] cubemap loaded: " .. tostring(tex ~= nil))
     mat:SetTexture(TU_DIFFUSE, tex)
-    print("[test] version 4, srgb=true")
+    mat:SetShaderParameter("MatDiffColor", Variant(Vector4(0.5, 0.5, 0.5, 1.0)))
+    print("[test] version 5, brightness=0.5")
 
     local skyNode = scene:CreateChild("Sky")
     local skybox = skyNode:CreateComponent("Skybox")
@@ -35,5 +35,6 @@ function Start()
     renderer:SetViewport(0, viewport)
 
     TestScene = scene
+    TestYawNode = yawNode
     print("[test] panorama scene started")
 end
