@@ -26,9 +26,7 @@ local hintPanel_ = nil
 ---@type Scene?
 local scene_ = nil
 ---@type Node?
-local yawNode_ = nil
----@type Node?
-local pitchNode_ = nil
+local cameraNode_ = nil
 ---@type Camera?
 local camera_ = nil
 
@@ -66,10 +64,8 @@ local function EnsureScene()
     zone.backgroundColor = Color(0, 0, 0)
     zone.ambientColor = Color(0.35, 0.35, 0.35)
 
-    yawNode_ = scene_:CreateChild("PanoramaYaw")
-    pitchNode_ = yawNode_:CreateChild("PanoramaPitch")
-    local cameraNode = pitchNode_:CreateChild("PanoramaCamera")
-    camera_ = cameraNode:CreateComponent("Camera")
+    cameraNode_ = scene_:CreateChild("PanoramaCamera")
+    camera_ = cameraNode_:CreateComponent("Camera")
     camera_.fov = 80.0
     camera_.nearClip = 0.05
     camera_.farClip = 100.0
@@ -77,6 +73,8 @@ local function EnsureScene()
     local mat = Material:new()
     mat:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffSkybox.xml"))
     mat:SetTexture(TU_DIFFUSE, cache:GetResource("TextureCube", PANORAMA_TEXTURE))
+    -- Skybox 走 ACES 色调映射，LDR 全景图直接显示会过曝，压到 0.5 接近原片。
+    mat:SetShaderParameter("MatDiffColor", Variant(Vector4(0.5, 0.5, 0.5, 1.0)))
 
     local skyNode = scene_:CreateChild("PanoramaSky")
     local skybox = skyNode:CreateComponent("Skybox")
@@ -86,10 +84,10 @@ local function EnsureScene()
     print("[全景] 3D 天空球已创建，贴图 " .. PANORAMA_TEXTURE)
 end
 
+-- Quaternion 的欧拉角参数按“度”解释（实测 90 才是 90°），与脚手架写法一致。
 local function ApplyRotation()
-    if not yawNode_ or not pitchNode_ then return end
-    yawNode_.rotation = Quaternion(yaw_, Vector3(0, 1, 0))
-    pitchNode_.rotation = Quaternion(pitch_, Vector3(1, 0, 0))
+    if not cameraNode_ then return end
+    cameraNode_.rotation = Quaternion(pitch_, yaw_, 0.0)
 end
 
 local function ResetView()

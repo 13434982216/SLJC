@@ -11,14 +11,12 @@ function Start()
     zone.backgroundColor = Color(0, 0, 0)
     zone.ambientColor = Color(0.4, 0.4, 0.4)
 
-    local yawNode = scene:CreateChild("Yaw")
-    local camNode = yawNode:CreateChild("Cam")
-    camNode:SetRotation(Quaternion(0.0, 90.0, 0.0))
-    print("[test] camNode rot = " .. tostring(camNode.rotation))
+    local camNode = scene:CreateChild("Cam")
     local cam = camNode:CreateComponent("Camera")
     cam.fov = 80.0
     cam.nearClip = 0.05
     cam.farClip = 100.0
+    camNode.rotation = Quaternion(0.0, 0.0, 0.0)
 
     local mat = Material:new()
     mat:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffSkybox.xml"))
@@ -26,7 +24,6 @@ function Start()
     print("[test] cubemap loaded: " .. tostring(tex ~= nil))
     mat:SetTexture(TU_DIFFUSE, tex)
     mat:SetShaderParameter("MatDiffColor", Variant(Vector4(0.5, 0.5, 0.5, 1.0)))
-    print("[test] version 5, brightness=0.5")
 
     local skyNode = scene:CreateChild("Sky")
     local skybox = skyNode:CreateComponent("Skybox")
@@ -37,6 +34,5 @@ function Start()
     renderer:SetViewport(0, viewport)
 
     TestScene = scene
-    TestYawNode = yawNode
     print("[test] panorama scene started")
 end
