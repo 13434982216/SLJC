@@ -23,6 +23,7 @@ function Start()
     local tex = cache:GetResource("TextureCube", "Textures/panorama_dam.dds")
     print("[test] cubemap loaded: " .. tostring(tex ~= nil))
     mat:SetTexture(TU_DIFFUSE, tex)
+    mat:SetShaderParameter("MatDiffColor", Variant(Vector4(0.6, 0.6, 0.6, 1.0)))
 
     local skyNode = scene:CreateChild("Sky")
     local skybox = skyNode:CreateComponent("Skybox")
