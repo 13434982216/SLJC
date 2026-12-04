@@ -36,7 +36,7 @@ local velocityYaw_ = 0.0
 local velocityPitch_ = 0.0
 
 local dragging_ = false
-local dragPointer_ = -1
+local dragPointer_ = -1.0
 local lastX_ = 0.0
 local lastY_ = 0.0
 local movedSinceDown_ = 0.0
@@ -216,7 +216,9 @@ function PanoramaView.Show()
     visible_ = true
 
     EnsureScene()
-    local viewport = Viewport:new(scene_, camera_)
+    local scene = scene_ --[[@as Scene]]
+    local cam = camera_ --[[@as Camera]]
+    local viewport = Viewport:new(scene, cam)
     renderer:SetViewport(0, viewport)
 
     local uiRoot = UI.GetRoot()
