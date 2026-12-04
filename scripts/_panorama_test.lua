@@ -12,8 +12,9 @@ function Start()
     zone.ambientColor = Color(0.4, 0.4, 0.4)
 
     local yawNode = scene:CreateChild("Yaw")
-    yawNode.rotation = Quaternion(1.6, Vector3(0, 1, 0))
     local camNode = yawNode:CreateChild("Cam")
+    camNode:SetRotation(Quaternion(0.0, 1.6, 0.0))
+    print("[test] camNode rot = " .. tostring(camNode.rotation))
     local cam = camNode:CreateComponent("Camera")
     cam.fov = 80.0
     cam.nearClip = 0.05
