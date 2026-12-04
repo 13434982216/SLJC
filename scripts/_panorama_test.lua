@@ -13,7 +13,7 @@ function Start()
 
     local yawNode = scene:CreateChild("Yaw")
     local camNode = yawNode:CreateChild("Cam")
-    camNode:SetRotation(Quaternion(0.0, 1.6, 0.0))
+    camNode:SetRotation(Quaternion(0.0, 90.0, 0.0))
     print("[test] camNode rot = " .. tostring(camNode.rotation))
     local cam = camNode:CreateComponent("Camera")
     cam.fov = 80.0
