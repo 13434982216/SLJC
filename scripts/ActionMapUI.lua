@@ -65,6 +65,11 @@ end
 local POINTS = currentMap_.safes
 local FIXED_EXIT = currentMap_.exit
 local DROP_EXIT = currentMap_.dropExit
+-- 行政楼建筑群上方的全景入口；独立于保险箱/物资点位，不占用容器编号。
+local PANORAMA_POINT = { x = 0.545, y = 0.185 }
+local onPanorama_ = function() end
+---@type Panel?
+local panoramaMarker_ = nil
 ---@type Panel?
 local root_ = nil
 ---@type Panel?
@@ -279,6 +284,20 @@ local function CreateMarker(index)
     return marker
 end
 
+local function CreatePanoramaMarker()
+    local marker = UI.Panel { id = "panoramaPoint", position = "absolute", width = 44, height = 44,
+        pointerEvents = "box-only", backgroundColor = { 0, 0, 0, 0 } }
+    SetPointerHandlers(marker, function() onPanorama_() end, GREEN)
+    local icon = UI.Panel { id = "panoramaIcon", position = "absolute", left = 4, top = 4, width = 36, height = 36,
+        borderRadius = 18, borderWidth = 2, borderColor = GREEN, backgroundColor = { 10, 22, 25, 235 },
+        justifyContent = "center", alignItems = "center", pointerEvents = "none", transformOrigin = "center",
+        children = {
+            UI.Label { text = "360", fontSize = 10, fontColor = GREEN, fontWeight = "bold", pointerEvents = "none" },
+        } }
+    marker:AddChild(icon)
+    return marker
+end
+
 -- 地图切换时同步保险箱标记数量；删除点位的命中候选与动画引用必须一起清理。
 local function SyncSafeMarkers()
     if not map_ or #markers_ == #POINTS then return end
@@ -455,8 +474,9 @@ function ActionMapUI.HandleKey(key)
     return true
 end
 
-function ActionMapUI.Build(onOpen, onExtract, onInventory, onDropExtract)
+function ActionMapUI.Build(onOpen, onExtract, onInventory, onDropExtract, onPanorama)
     onOpen_, onExtract_, onDropExtract_ = onOpen, onExtract, onDropExtract or function() end
+    onPanorama_ = onPanorama or function() end
     effects_, markers_, supplyMarkers_, markerActions_ = {}, {}, {}, {}
     clearedStates_, clearedMarks_, searchedStates_, clearedRefreshTime_ = {}, {}, {}, 0
     supplyOutlines_ = {}
@@ -483,6 +503,8 @@ function ActionMapUI.Build(onOpen, onExtract, onInventory, onDropExtract)
         transformOrigin = "center" }
     AddEffects(dropExit_, dropIcon, "dropExitPoint1", AMBER)
     children[#children + 1] = dropExit_
+    panoramaMarker_ = CreatePanoramaMarker()
+    children[#children + 1] = panoramaMarker_
     map_ = UI.Panel { id = "actionMapImage", position = "absolute", backgroundImage = currentMap_.image,
         backgroundFit = "contain", pointerEvents = "auto", children = children }
     map_.OnWheel = function(_, _, dy)
@@ -571,6 +593,7 @@ function ActionMapUI.UpdateLayout(force)
     end
     if fixedExit_ then fixedExit_:SetStyle({ left = FIXED_EXIT.x * mapWidth - 22, top = FIXED_EXIT.y * mapHeight - 22 }) end
     if dropExit_ then dropExit_:SetStyle({ left = DROP_EXIT.x * mapWidth - 22, top = DROP_EXIT.y * mapHeight - 22 }) end
+    if panoramaMarker_ then panoramaMarker_:SetStyle({ left = PANORAMA_POINT.x * mapWidth - 22, top = PANORAMA_POINT.y * mapHeight - 22 }) end
     if zoomLabel_ then zoomLabel_:SetText(string.format("%.0f%%", zoom_ * 100)) end
 end
 

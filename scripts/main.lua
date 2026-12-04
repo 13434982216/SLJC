@@ -26,6 +26,7 @@ local NicknameService = require("NicknameService")
 local NicknameUI = require("NicknameUI")
 local GameAudio = require("GameAudio")
 local AchievementService = require("AchievementService")
+local PanoramaView = require("PanoramaView")
 
 local CONFIG = {
     Title = "箱中物",
@@ -342,6 +343,9 @@ function CreateUI()
         end
     end, function() ExtractAction() end, function() OpenInventory() end, function()
         DropPackExtractAction()
+    end, function()
+        ActionMapUI.Hide()
+        PanoramaView.Show()
     end))
     uiRoot_:AddChild(ComputerUI.Build(function()
         ActionMapUI.Show()
@@ -445,6 +449,10 @@ function CreateUI()
     end))
     uiRoot_:AddChild(CodexUI.Build(function()
         TradeUI.Show()
+    end))
+    uiRoot_:AddChild(PanoramaView.Build(function()
+        if ActionSession.HasEnded() then return end
+        ActionMapUI.Show()
     end))
     raidHud_ = CreateRaidHud()
     uiRoot_:AddChild(raidHud_)
@@ -892,6 +900,7 @@ function HandleUpdate(eventType, eventData)
     ComputerUI.Update(dt)
     WishPoolUI.Update(dt)
     TreasureVaultUI.Update(dt)
+    PanoramaView.Update(dt)
     local wasLootVisible = LootUI.IsVisible()
     -- 保管区倒计时属于整片柜墙：搜刮、背包期间照常走动，超时立即锁死剩余柜门。
     DamSafeUI.Update(dt)
@@ -932,6 +941,11 @@ function HandleKeyDown(eventType, eventData)
     if not ResourcePreloader.IsReady() then return end
     if eventData:GetBool("Repeat") then return end
     local key = eventData:GetInt("Key")
+    -- 全景界面独占输入：Esc 只退出全景，不穿透到地图或其它面板。
+    if PanoramaView.IsVisible() then
+        if key == KEY_ESCAPE then PanoramaView.Hide() end
+        return
+    end
     -- 丢包撤离弹窗优先吞掉按键：Esc 只关弹窗，不退出地图。
     if ActionMapUI.HandleKey(key) then return end
     if LeaderboardUI.HandleKey(key) then return end
