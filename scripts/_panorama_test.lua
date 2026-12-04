@@ -21,10 +21,10 @@ function Start()
     local mat = Material:new()
     mat:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffSkybox.xml"))
     local tex = cache:GetResource("TextureCube", "Textures/panorama_dam.dds")
-    print("[test] cubemap loaded: " .. tostring(tex ~= nil))
+    print("[test] cubemap loaded: " .. tostring(tex ~= nil) .. ", srgb=" .. tostring(tex and tex:GetSRGB()))
+    if tex then tex:SetSRGB(true) end
     mat:SetTexture(TU_DIFFUSE, tex)
-    mat:SetShaderParameter("MatDiffColor", Variant(Vector4(0.2, 0.2, 0.2, 1.0)))
-    print("[test] version 3, MatDiffColor=0.2")
+    print("[test] version 4, srgb=true")
 
     local skyNode = scene:CreateChild("Sky")
     local skybox = skyNode:CreateComponent("Skybox")
