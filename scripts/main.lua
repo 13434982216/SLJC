@@ -895,6 +895,8 @@ function HandleUpdate(eventType, eventData)
         ActionSession.Update(dt)
         if ActionSession.IsTimeUp() then FailAction() end
     end
+    -- 行动结束（超时/撤离）时自动收起全景，避免 3D 场景盖住结算界面。
+    if PanoramaView.IsVisible() and ActionSession.HasEnded() then PanoramaView.Hide() end
     UpdateRaidHud()
     ExtractionUI.UpdateLayout()
     ComputerUI.Update(dt)

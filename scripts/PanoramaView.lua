@@ -107,9 +107,10 @@ local function SetHintVisible(show)
 end
 
 ---@param onClose fun()|nil
+---@return Panel
 function PanoramaView.Build(onClose)
     onClose_ = onClose or function() end
-    if built_ then return root_ end
+    if built_ then return root_ --[[@as Panel]] end
     built_ = true
 
     title_ = UI.Label {
