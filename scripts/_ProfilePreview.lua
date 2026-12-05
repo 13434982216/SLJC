@@ -81,7 +81,8 @@ function Start()
         scale = UI.Scale.DEFAULT,
     })
     Inventory.storageEnabled = false
-    Inventory:Restore(Inventory.New(86000000):GetSnapshot())
+    Inventory:Restore(Inventory.New(96000000):GetSnapshot())
+    Inventory.vault:Activate()
     -- 只覆盖显示用昵称，不写玩家的昵称存档。
     NicknameService.Get = function() return "跑刀阿鼠" end
     ProfileService.Start()

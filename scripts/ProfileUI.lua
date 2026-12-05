@@ -201,7 +201,7 @@ local function AddSelfStats()
             Text(nil, "个人战绩", 14, C.text, { fontWeight = "bold" }),
             UI.Spacer(),
             Text(nil, "累计现金 " .. FormatMoney(stats.totalCash) .. " · 物资 " .. FormatMoney(stats.totalLoot),
-                8, C.faint),
+                8, C.faint, { flexShrink = 1, minWidth = 0, maxLines = 1, textAlign = "right" }),
         } },
         UI.Panel { id = "profileStatsGrid", width = "100%", flexShrink = 0,
             flexDirection = "row", flexWrap = "wrap", gap = 10, children = cards },
@@ -367,9 +367,10 @@ function Page.UpdateLayout(force)
         area:SetStyle({ paddingLeft = insets.left + pad, paddingRight = insets.right + pad,
             paddingTop = insets.top + pad, paddingBottom = insets.bottom + pad })
     end
-    local inner = w - insets.left - insets.right - pad * 2
+    -- 减去滚动条留白与取整余量，避免最后一列被挤到下一行。
+    local inner = w - insets.left - insets.right - pad * 2 - 12
     local columns = inner >= 980 and 4 or (inner >= 620 and 2 or 1)
-    local cardWidth = math.max(160, math.floor((inner - (columns - 1) * 10) / columns))
+    local cardWidth = math.max(160, math.floor((inner - (columns - 1) * 10) / columns) - 2)
     for _, card in ipairs(statCards_) do card:SetWidth(cardWidth) end
     -- 头像选择器：窄屏两列，宽屏四列。
     if pickerGrid_ then

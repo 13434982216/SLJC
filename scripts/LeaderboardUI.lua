@@ -444,6 +444,9 @@ function Page.Build(onBack)
     viewToggle_ = UI.Toggle { id = "leaderboardViewToggle", label = "列表模式", value = not cardMode_,
         labelFontSize = 10, trackWidth = 38, trackHeight = 20, thumbSize = 16, gap = 6,
         labelTextColor = C.dim, flexShrink = 0,
+        trackBg = { 31, 51, 54, 255 }, trackBorderColor = C.line,
+        thumbColor = { 206, 220, 216, 255 }, trackCheckedBgColor = C.accent,
+        thumbCheckedColor = { 8, 30, 26, 255 },
         onChange = function(_, value)
             cardMode_ = value ~= true
             ApplyViewMode()
