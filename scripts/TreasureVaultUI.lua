@@ -746,12 +746,14 @@ function TreasureVaultUI.Build(onBack)
     ResetPointer(false)
     selectedId_, selectedWarehouseId_ = "", ""
     vaultGrid_ = UI.Panel { id = "vaultGrid", position = "relative", flexShrink = 0 }
+    -- 藏宝阁面板比 8 列网格宽时把网格居中，避免右侧一大块空白。
     vaultScroll_ = UI.ScrollView { id = "vaultGridScroll", width = "100%", flexGrow = 1, flexBasis = 0,
         minHeight = 0, scrollY = true, scrollX = false, bounces = false, paddingRight = 4,
-        children = { vaultGrid_ } }
+        alignItems = "center", children = { vaultGrid_ } }
     warehouseGrid_ = UI.Panel { id = "vaultWarehouseGrid", position = "relative", flexShrink = 0 }
+    -- 仓库模块收窄后 12 列放不下，保留格子尺寸，改为横向滚动。
     warehouseScroll_ = UI.ScrollView { id = "vaultWarehouseScroll", width = "100%", flexGrow = 1, flexBasis = 0,
-        minHeight = 0, scrollY = true, scrollX = false, bounces = false, paddingRight = 4,
+        minHeight = 0, scrollY = true, scrollX = true, bounces = false, paddingRight = 4, paddingBottom = 6,
         children = { warehouseGrid_ } }
     GuardScroll(vaultScroll_)
     GuardScroll(warehouseScroll_)
@@ -862,26 +864,43 @@ function TreasureVaultUI.IsVisible()
     return root_ ~= nil and root_:IsVisible()
 end
 
--- 两个网格共用同一格尺寸：按可用宽度尽量放大（上限 72），并保证仓库 8 列完整放下，
--- 不出现横向滚动条，空间不足只做纵向滚动。
+-- 三列横排：藏宝阁 + 仓库 + 详情。格子尺寸沿用同一套放大公式（上限 72），
+-- 不随布局调整变化；宽度只重新分配：仓库模块收窄、详情栏加宽、藏宝阁拿剩余宽度。
 local VAULT_CHROME = 24
 local WAREHOUSE_CHROME = 24
-local MIN_DETAIL, MAX_DETAIL = 160, 270
+local BASE_DETAIL = 160 -- 旧版详情栏宽度，只用于保持格子尺寸与旧版一致
+local MIN_DETAIL, MAX_DETAIL = 240, 340
+local MIN_WAREHOUSE = 360
 local MAX_CELL = 72
 
 local function ComputeSizes()
     local w = UI.GetViewportSize()
-    -- 三列横排：藏宝阁 + 仓库 + 详情。安全边距 10×2、列间距 12×2 已收紧。
-    -- 格子按可用宽度尽量放大（上限 72），剩余宽度全部给藏宝阁，让它占比更大。
-    local fitCell = math.floor((w - 44 - MIN_DETAIL - VAULT_CHROME - WAREHOUSE_CHROME)
+    local content = w - 44
+    -- 格子尺寸公式与旧版完全一致，仓库 / 藏宝阁格子大小不变。
+    local fitCell = math.floor((w - 44 - BASE_DETAIL - VAULT_CHROME - WAREHOUSE_CHROME)
         / (COLUMNS + WAREHOUSE_COLUMNS))
     local cell = math.max(20, math.min(MAX_CELL, fitCell))
-    local warehousePanelWidth = WAREHOUSE_COLUMNS * cell + WAREHOUSE_CHROME
-    local detailWidth = math.max(MIN_DETAIL, math.min(MAX_DETAIL,
-        w - 44 - (COLUMNS + WAREHOUSE_COLUMNS) * cell - VAULT_CHROME - WAREHOUSE_CHROME))
-    local vaultPanelWidth = math.max(COLUMNS * cell + VAULT_CHROME,
-        w - 44 - warehousePanelWidth - detailWidth)
-    return cell, detailWidth, vaultPanelWidth, warehousePanelWidth
+    -- 详情栏优先给足可读宽度，差额从仓库模块宽度里让出来。
+    local detailWidth = math.max(MIN_DETAIL, math.min(MAX_DETAIL, math.floor(content * 0.2)))
+    local modules = content - detailWidth
+    local vaultMin = COLUMNS * cell + VAULT_CHROME
+    local warehouseFull = WAREHOUSE_COLUMNS * cell + WAREHOUSE_CHROME
+    local warehouseMin = math.min(warehouseFull, MIN_WAREHOUSE)
+    if modules < vaultMin + warehouseMin then
+        -- 窄屏退回旧行为：两列网格优先，详情栏压到最小宽度。
+        detailWidth = math.max(BASE_DETAIL, content - vaultMin - warehouseMin)
+        modules = content - detailWidth
+    end
+    local vaultWidth = math.max(vaultMin, math.floor(modules * 0.5))
+    local warehouseWidth = modules - vaultWidth
+    if warehouseWidth > warehouseFull then
+        warehouseWidth = warehouseFull
+        vaultWidth = modules - warehouseWidth
+    elseif warehouseWidth < warehouseMin then
+        warehouseWidth = warehouseMin
+        vaultWidth = modules - warehouseWidth
+    end
+    return cell, detailWidth, vaultWidth, warehouseWidth
 end
 
 function TreasureVaultUI.UpdateLayout(force)
@@ -894,38 +913,19 @@ function TreasureVaultUI.UpdateLayout(force)
     if not force and key == layoutKey_ then return end
     layoutKey_ = key
     local cell, detailWidth, vaultPanelWidth, warehousePanelWidth = ComputeSizes()
-    ---@param size number
-    ---@param vaultWidth number
-    ---@param warehouseWidth number
-    local function Apply(size, vaultWidth, warehouseWidth)
-        if size ~= vaultCellSize_ or size ~= warehouseCellSize_ then
-            vaultCellSize_, warehouseCellSize_ = size, size
-            refreshPending_ = true
-        end
-        local vaultColumn = root_:FindById("vaultColumn") --[[@as Panel?]]
-        if vaultColumn then vaultColumn:SetWidth(vaultWidth) end
-        local warehouseCol = root_:FindById("vaultWarehouseColumn") --[[@as Panel?]]
-        if warehouseCol then warehouseCol:SetWidth(warehouseWidth) end
-        local detailColumn = root_:FindById("vaultDetailColumn") --[[@as Panel?]]
-        if detailColumn then detailColumn:SetWidth(detailWidth) end
+    if cell ~= vaultCellSize_ or cell ~= warehouseCellSize_ then
+        vaultCellSize_, warehouseCellSize_ = cell, cell
+        refreshPending_ = true
     end
-    Apply(cell, vaultPanelWidth, warehousePanelWidth)
+    local vaultColumn = root_:FindById("vaultColumn") --[[@as Panel?]]
+    if vaultColumn then vaultColumn:SetWidth(vaultPanelWidth) end
+    local warehouseCol = root_:FindById("vaultWarehouseColumn") --[[@as Panel?]]
+    if warehouseCol then warehouseCol:SetWidth(warehousePanelWidth) end
+    local detailColumn = root_:FindById("vaultDetailColumn") --[[@as Panel?]]
+    if detailColumn then detailColumn:SetWidth(detailWidth) end
     if vaultScroll_ then vaultScroll_:UpdateContentSize() end
     if warehouseScroll_ then warehouseScroll_:UpdateContentSize() end
     UI.Layout()
-    -- 宽度估算有误差时按仓库实际可用宽度再收一格，确保 8 列完整放下、不出现横向滚动条。
-    if warehouseColumn_ then
-        local r = warehouseColumn_:GetAbsoluteLayout()
-        if r.w > 100 then
-            local fit = math.max(20, math.min(cell,
-                math.floor((r.w - WAREHOUSE_CHROME) / WAREHOUSE_COLUMNS)))
-            if fit ~= vaultCellSize_ then
-                local warehouseWidth = WAREHOUSE_COLUMNS * fit + WAREHOUSE_CHROME
-                Apply(fit, w - 44 - warehouseWidth - detailWidth, warehouseWidth)
-                UI.Layout()
-            end
-        end
-    end
 end
 
 function TreasureVaultUI.Update(dt)
