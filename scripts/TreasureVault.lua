@@ -17,7 +17,7 @@ TreasureVault.COLUMNS = 8
 TreasureVault.ROWS = 12 -- 一级行数
 
 -- 每级只增加行数，列数固定 8 列：已摆好的藏品不会因扩容而失效。
--- 升级费用从 800 万起逐级翻倍，满级后不再有下一档。
+-- 升级费用从 800 万起逐级递增，满级后不再有下一档。
 ---@class TreasureVaultTier
 ---@field rows number
 ---@field cost number? 升到本级需要的信用点
