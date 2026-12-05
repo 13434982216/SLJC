@@ -1,15 +1,17 @@
 -- 藏宝阁界面：左「藏宝阁」右「仓库」并排，直接拖拽存入 / 取回，1000 万信用点激活。
+-- 激活后右侧改为升级模块：显示总资产估值，可用信用点或激励视频逐级扩容。
 local UI = require("urhox-libs/UI")
 local Money = require("DeploymentConfig")
 local Inventory = require("TradeInventory")
 local TradeUI = require("TradeUI")
 local TreasureVault = require("TreasureVault")
+local Ad = require("SafeCaseAd")
 
 local TreasureVaultUI = {}
 ---@type TreasureVault
 local vault = Inventory.vault
 
-local COLUMNS, ROWS = TreasureVault.COLUMNS, TreasureVault.ROWS
+local COLUMNS = TreasureVault.COLUMNS
 local WAREHOUSE_COLUMNS = 12
 
 local C = {
@@ -54,6 +56,8 @@ local refreshPending_ = false
 local suppressClick_ = false
 local selectedId_, selectedWarehouseId_ = "", ""
 local dragActive_ = false
+---@type SafeCaseAdRequest?
+local adRequest_ = nil
 
 ---@class VaultPointer
 ---@field source string
@@ -332,7 +336,8 @@ local function RefreshVaultGrid()
     vaultCards_ = {}
     local locked = vaultGrid_:FindById("vaultLocked")
     if locked then locked:Destroy() end
-    LayoutCells(vaultGrid_, vaultCells_, COLUMNS, ROWS, vaultCellSize_, "vaultCell_")
+    local rows = vault:GetRows()
+    LayoutCells(vaultGrid_, vaultCells_, COLUMNS, rows, vaultCellSize_, "vaultCell_")
     local layout = vault:GetLayout()
     for _, item in ipairs(Inventory.Items) do
         local count = vault:GetCount(item.id)
@@ -346,7 +351,7 @@ local function RefreshVaultGrid()
     if not vault:IsActivated() then
         vaultGrid_:AddChild(UI.Panel {
             id = "vaultLocked", position = "absolute", left = 0, top = 0,
-            width = COLUMNS * vaultCellSize_, height = ROWS * vaultCellSize_, zIndex = 5,
+            width = COLUMNS * vaultCellSize_, height = rows * vaultCellSize_, zIndex = 5,
             backgroundColor = { 5, 10, 12, 150 }, pointerEvents = "none",
             justifyContent = "center", alignItems = "center",
             children = { Text(nil, "激活藏宝阁后即可收藏珍品", 12, C.gold, { fontWeight = "bold" }) },
@@ -388,11 +393,12 @@ end
 local function ResolveOnVault(id, x, y, pointer, check)
     local base = pointer.previewRotated
     if base == nil then base = pointer.rotated end
+    local rows = vault:GetRows()
     local function Candidate(turn, snap)
         local position, width, height = DropPosition(vaultGrid_, vaultCellSize_, id, x, y, pointer, turn)
         if snap then
             position.column = math.max(1, math.min(position.column, COLUMNS - width + 1))
-            position.row = math.max(1, math.min(position.row, ROWS - height + 1))
+            position.row = math.max(1, math.min(position.row, rows - height + 1))
         end
         return position, width, height, check(position, width, height)
     end
@@ -462,7 +468,7 @@ local function DepositCheck(id)
     return function(position, width, height)
         if not vault:IsActivated() then return false end
         if position.column < 1 or position.row < 1
-            or position.column + width - 1 > COLUMNS or position.row + height - 1 > ROWS then
+            or position.column + width - 1 > COLUMNS or position.row + height - 1 > vault:GetRows() then
             return false
         end
         if vault:GetCount(id) > 0 then return true end
@@ -621,7 +627,9 @@ local function RefreshStats()
     local kinds, total, value = vault:GetKinds(), vault:GetTotal(), vault:GetValue()
     SetText("vaultStats", string.format("藏品 %d 种 · %d 件 · 估值 %s 信用点", kinds, total, FormatCredits(value)))
     SetText("vaultBalance", FormatCredits(Inventory:GetBalance()))
-    SetText("vaultCapacity", vault:IsActivated() and string.format("%d × %d 独立仓储", COLUMNS, ROWS) or "独立仓储 · 未激活")
+    SetText("vaultCapacity", vault:IsActivated()
+        and string.format("Lv.%d · %d × %d 独立仓储", vault:GetLevel(), COLUMNS, vault:GetRows())
+        or "独立仓储 · 未激活")
     SetText("vaultUsage", string.format("已收藏 %d 件", total), C.green)
     local warehouseCount = 0
     for _, card in pairs(warehouseCards_) do
@@ -657,7 +665,7 @@ RefreshDetail = function()
                 .. "· 一键出售、整理仓库不会触及此处藏品\n"
                 .. "· 行动失败、撤离丢包只影响随身物资\n"
                 .. "· 激活后把仓库物资直接拖进来即可",
-            FormatCredits(TreasureVault.COST), COLUMNS, ROWS), 10, C.muted,
+            FormatCredits(TreasureVault.COST), COLUMNS, vault:GetRows()), 10, C.muted,
             { width = "100%", whiteSpace = "normal" }))
         opened:AddChild(UI.Panel { width = "100%", height = 1, backgroundColor = C.border })
         AddRow("当前可用余额", FormatCredits(Inventory:GetBalance()))
@@ -720,15 +728,72 @@ RefreshDetail = function()
             refreshPending_ = true
         end, { width = "100%", height = 42, fontSize = 11, borderColor = C.gold, textColor = C.gold }))
         opened:AddChild(Text(nil, "也可以直接把仓库卡片拖进左侧藏宝阁", 9, C.dim, { width = "100%", whiteSpace = "normal" }))
-    else
-        opened:AddChild(Text(nil, "直接拖拽", 16, C.white, { fontWeight = "bold" }))
-        opened:AddChild(Text(nil, vault:IsActivated()
-            and "把仓库物资拖进左侧藏宝阁即可收藏；把藏品拖回仓库即可取回。点击任一物品也能在这里操作。"
-            or "藏宝阁尚未激活。激活后即可把仓库物资直接拖进来收藏。",
-            9, C.dim, { width = "100%", whiteSpace = "normal" }))
+    end
+
+    -- 已激活：右侧固定为升级模块，显示藏宝阁资产总估值与扩容入口。
+    opened:AddChild(UI.Panel { width = "100%", height = 1, backgroundColor = C.border })
+    opened:AddChild(UI.Panel { flexDirection = "row", alignItems = "center", children = {
+        Text(nil, "藏宝阁升级", 15, C.white, { fontWeight = "bold" }),
+        UI.Spacer(),
+        Text(nil, "Lv." .. vault:GetLevel(), 12, C.gold, { fontWeight = "bold" }),
+    } })
+    local rows = vault:GetRows()
+    AddRow("当前容量", string.format("%d × %d · %d 格", COLUMNS, rows, COLUMNS * rows))
+    AddRow("总资产估值", FormatCredits(vault:GetValue()) .. " 信用点", C.gold)
+    AddRow("藏品数量", string.format("%d 种 · %d 件", vault:GetKinds(), vault:GetTotal()), C.green)
+    local cost, nextRows = vault:GetUpgradeCost()
+    if cost then
         opened:AddChild(UI.Panel { width = "100%", height = 1, backgroundColor = C.border })
-        AddRow("藏宝阁藏品", vault:GetTotal() .. " 件", C.green)
-        AddRow("藏品估值", FormatCredits(vault:GetValue()) .. " 信用点", C.gold)
+        AddRow("下一等级", string.format("Lv.%d · %d × %d · %d 格",
+            vault:GetLevel() + 1, COLUMNS, nextRows or rows, COLUMNS * (nextRows or rows)))
+        AddRow("升级费用", FormatCredits(cost) .. " 信用点", C.gold)
+        local busy = adRequest_ ~= nil
+        local upgradeButton = Button("vaultUpgrade", "支付 " .. FormatCredits(cost) .. " 升级 →", function()
+            local ok, message = vault:Upgrade(false)
+            SetStatus(message, ok and C.green or C.red)
+            if ok then
+                UI.Toast.Show(message, { duration = 3, variant = "success" })
+            else
+                UI.Toast.Show(message, { duration = 2.5, variant = "error" })
+            end
+            refreshPending_ = true
+        end, { width = "100%", height = 42, fontSize = 11, borderColor = C.gold, textColor = C.gold })
+        upgradeButton:SetDisabled(busy or Inventory:GetBalance() < cost)
+        opened:AddChild(upgradeButton)
+        local adButton = Button("vaultUpgradeAd", busy and "广告播放中…" or "看广告免费升级", function()
+            if adRequest_ or not TreasureVaultUI.IsVisible() then return end
+            local request
+            request = Ad.Show(function(result)
+                if adRequest_ == request then adRequest_ = nil end
+                if not (result and result.success == true) then
+                    UI.Toast.Show(Ad.Describe(result), { duration = 2.5, variant = "error" })
+                    refreshPending_ = true
+                    return
+                end
+                local ok, message = vault:Upgrade(true)
+                SetStatus(message, ok and C.green or C.red)
+                if ok then
+                    UI.Toast.Show(message, { duration = 3, variant = "success" })
+                else
+                    UI.Toast.Show(message, { duration = 2.5, variant = "error" })
+                end
+                refreshPending_ = true
+            end)
+            adRequest_ = request
+            if request:IsCompleted() then adRequest_ = nil end
+            refreshPending_ = true
+        end, { width = "100%", height = 40, fontSize = 10, borderColor = C.green, textColor = C.green })
+        adButton:SetDisabled(busy)
+        opened:AddChild(adButton)
+        opened:AddChild(Text(nil, Inventory:GetBalance() < cost
+            and "余额不足：出售物资或撤离收益可积攒信用点"
+            or ("可用余额 " .. FormatCredits(Inventory:GetBalance()) .. " 信用点"), 9, C.dim,
+            { width = "100%", whiteSpace = "normal" }))
+    else
+        opened:AddChild(UI.Panel { width = "100%", height = 1, backgroundColor = C.border })
+        opened:AddChild(Text(nil, "已达到最高等级", 12, C.gold, { fontWeight = "bold" }))
+        opened:AddChild(Text(nil, "容量已扩到最大，继续安心收藏吧。", 9, C.dim,
+            { width = "100%", whiteSpace = "normal" }))
     end
     detailBody_:AddChild(opened)
 end
@@ -929,6 +994,8 @@ function TreasureVaultUI.UpdateLayout(force)
 end
 
 function TreasureVaultUI.Update(dt)
+    -- 页面关闭时也要继续驱动广告超时，不能把请求锁永远留着。
+    if adRequest_ then adRequest_:Update(dt or 0) end
     if not root_ or not root_:IsVisible() then return end
     TreasureVaultUI.UpdateLayout(false)
     -- 操作后延后一帧刷新，避免在按钮自己的点击回调里销毁按钮树。

@@ -36,9 +36,20 @@ local function Run()
     Grant(first.id, 2)
     Grant(second.id, 1)
 
-    -- 激活前不允许存取。
+    -- 激活前不允许存取或升级。
     Check(vault:Deposit(first.id) == false, "未激活时存入应被拒绝")
     Check(vault:Withdraw(first.id) == false, "未激活时取出应被拒绝")
+    Check(vault:Upgrade(false) == false, "未激活时付费升级应被拒绝")
+    Check(vault:Upgrade(true) == false, "未激活时广告升级应被拒绝")
+
+    -- 升级费用至少 800 万且逐级递增。
+    local lastCost = 0
+    for level = 2, Vault.MAX_LEVEL do
+        local tierCost = Vault.TIERS[level].cost
+        Check(tierCost ~= nil and tierCost >= 8000000 and tierCost > lastCost,
+            "升级费用应至少 800 万且逐级递增")
+        lastCost = tierCost or 0
+    end
 
     -- 余额不足：激活失败且不扣钱。
     local poor = Inventory.New(Vault.COST - 1)
@@ -52,6 +63,24 @@ local function Run()
     Check(vault:Activate() == false, "重复激活应被拒绝，且不重复扣款")
     Check(Inventory:GetBalance() == 20000000 - Vault.COST, "重复激活不应扣款")
 
+    -- 升级：一级 8×12，首次升级 800 万，升到二级 8×18。
+    Check(vault:GetLevel() == 1 and vault:GetRows() == 12, "激活后应是一级 12 行")
+    local firstCost, firstNextRows = vault:GetUpgradeCost()
+    Check(firstCost == 8000000 and firstNextRows == 18, "首次升级应扣 800 万并扩到 18 行")
+    local balanceBeforeUpgrade = Inventory:GetBalance()
+    Check(vault:Upgrade(false), "信用点充足时应升级成功")
+    Check(vault:GetLevel() == 2 and vault:GetRows() == 18, "升级后应为二级 18 行")
+    Check(Inventory:GetBalance() == balanceBeforeUpgrade - firstCost, "升级应恰好扣除 800 万")
+
+    -- 余额不足时升级失败且不扣款；广告升级免费升一级。
+    Check(vault:GetUpgradeCost() == 20000000, "二级升三级费用应为 2000 万")
+    Check(vault:Upgrade(false) == false, "余额不足时升级应失败")
+    Check(vault:GetLevel() == 2, "升级失败后等级不应变化")
+    local balanceBeforeAd = Inventory:GetBalance()
+    Check(vault:Upgrade(true), "广告免费升级应成功")
+    Check(vault:GetLevel() == 3 and vault:GetRows() == 26, "广告升级后应为三级 26 行")
+    Check(Inventory:GetBalance() == balanceBeforeAd, "广告升级不应扣除信用点")
+
     -- 存入：常规仓库 -1，藏宝阁 +1，总持有量不包含藏品。
     local warehouseBefore = Inventory:GetWarehouseCount(first.id)
     Check(vault:Deposit(first.id), "激活后应可存入")
@@ -63,6 +92,7 @@ local function Run()
     local snapshot = Inventory:GetSnapshot()
     Check(Inventory:Restore(snapshot), "含藏宝阁的存档应可恢复")
     Check(vault:IsActivated(), "恢复后激活状态应保留")
+    Check(vault:GetLevel() == 3 and vault:GetRows() == 26, "恢复后等级与容量应保留")
     Check(vault:GetCount(first.id) == 1, "恢复后藏品数量应保留")
     local layout = vault:GetLayout()[first.id]
     Check(layout ~= nil, "恢复后藏品摆格应保留")
@@ -96,19 +126,35 @@ local function Run()
     Check(vault:GetCount(second.id) == 0, "取出后藏宝阁应清空该物品")
     Check(Inventory:GetWarehouseCount(second.id) == beforeWithdraw + 1, "取出后常规仓库应多 1 件")
 
-    -- 旧存档兼容：没有 vault 字段时按未激活处理。
+    -- 旧存档兼容：没有 vault 字段时按未激活的一级处理。
     local legacy = Inventory:GetSnapshot()
     legacy.vault = nil
     Check(Inventory:Restore(legacy), "旧存档应可恢复")
     Check(vault:IsActivated() == false, "旧存档应视为未激活")
+    Check(vault:GetLevel() == 1 and vault:GetRows() == 12, "旧存档应按一级 12 行处理")
 
-    -- 损坏数据：数量非法或摆格越界必须拒绝，不能产生负持有量。
+    -- 损坏数据：数量非法、摆格越界或等级非法必须拒绝。
     local broken = Inventory:GetSnapshot()
     broken.vault = { activated = true, counts = { [first.id] = 0 }, layout = {} }
     Check(Inventory:Restore(broken) == false, "数量为 0 的藏品存档应被拒绝")
     broken.vault = { activated = true, counts = { [first.id] = 1 },
         layout = { [first.id] = { column = 99, row = 99, rotated = false } } }
     Check(Inventory:Restore(broken), "非法摆格应自动补位而不是拒绝整份存档")
+    local badLevel = Inventory:GetSnapshot()
+    badLevel.vault.level = Vault.MAX_LEVEL + 1
+    Check(Inventory:Restore(badLevel) == false, "非法等级存档应被拒绝")
+
+    -- 满级：逐级广告升级到顶后不再允许升级。
+    Check(Inventory:Restore(snapshot), "满级测试前应恢复三级存档")
+    local level = vault:GetLevel()
+    while vault:GetUpgradeCost() do
+        Check(vault:Upgrade(true), "满级前广告升级应成功")
+        Check(vault:GetLevel() == level + 1, "广告升级应逐级增加")
+        level = level + 1
+    end
+    Check(level == Vault.MAX_LEVEL, "应能升到最高等级")
+    Check(vault:GetUpgradeCost() == nil, "满级后不应再有升级费用")
+    Check(vault:Upgrade(false) == false and vault:Upgrade(true) == false, "满级后升级应被拒绝")
 
     print("[藏宝阁自检] 数据层全部通过")
 end
