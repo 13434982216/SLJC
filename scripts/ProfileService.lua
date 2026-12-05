@@ -1,5 +1,6 @@
--- 玩家档案服务：头像选择（本地 + 云变量同步）与个人战绩（本地存档）。
--- 战绩由行动结算写入，主页只读展示；头像同步到云端后，排行榜卡片可以显示其他玩家的头像。
+-- 玩家档案服务：头像与个人战绩。
+-- 本地 JSON 存档为主；头像和公开战绩（含最近战绩、藏宝阁与仓库估值）同步到云变量，
+-- 其他玩家从财富榜读取后即可查看完整主页。
 local Inventory = require("TradeInventory")
 local Avatars = require("AvatarCatalog")
 
@@ -7,6 +8,7 @@ local Service = {}
 
 local SAVE_PATH = "player_profile.json"
 local CLOUD_KEY = "player_avatar_v1"
+local CLOUD_PROFILE_KEY = "player_profile_v1"
 local MAX_RECORDS = 12
 local MAX_COUNT = 1000000000000000
 
@@ -49,6 +51,8 @@ local running_ = false
 local generation_ = 0
 local writing_ = false
 local dirty_ = false
+local profileWriting_ = false
+local profileDirty_ = false
 local cloudAvailable_ = false
 local localSaveExisted_ = false
 
@@ -153,6 +157,124 @@ local function PushCloud(id)
         })
     end)
     if not called then Done(false) end
+end
+
+-- ============================================================================
+-- 公开档案：战绩 + 资产估值，写入云变量供其他玩家查看主页
+-- ============================================================================
+
+---@return number
+local function VaultValue()
+    return ClampCount(Inventory.vault:GetValue())
+end
+
+---@return number
+local function WarehouseValue()
+    local value = 0
+    for _, item in ipairs(Inventory.Items) do
+        if item.category == "material" then
+            local count = Inventory:GetWarehouseCount(item.id)
+            if count > 0 then value = value + count * item.price end
+        end
+    end
+    return ClampCount(value)
+end
+
+local function CopyStats(source)
+    local copy = NewStats()
+    copy.runs, copy.success, copy.fail, copy.drop = source.runs, source.success, source.fail, source.drop
+    copy.totalEarned, copy.totalCash, copy.totalLoot = source.totalEarned, source.totalCash, source.totalLoot
+    copy.bestRun, copy.bestBalance, copy.opened = source.bestRun, source.bestBalance, source.opened
+    return copy
+end
+
+local function CopyRecords(source)
+    local copy = {}
+    for index = 1, math.min(#source, MAX_RECORDS) do
+        local record = source[index]
+        copy[index] = { t = record.t, map = record.map, mode = record.mode, result = record.result,
+            total = record.total, lost = record.lost, opened = record.opened, elapsed = record.elapsed }
+    end
+    return copy
+end
+
+---@class ProfilePublic
+---@field stats ProfileStats
+---@field records ProfileRecord[]
+---@field vaultValue number
+---@field warehouseValue number
+
+---@return ProfilePublic
+local function BuildPublic()
+    return { stats = CopyStats(stats_), records = CopyRecords(records_),
+        vaultValue = VaultValue(), warehouseValue = WarehouseValue() }
+end
+
+local function PushProfile()
+    if not CloudReady() then return end
+    if profileWriting_ then profileDirty_ = true; return end
+    local token = generation_
+    profileWriting_ = true
+    local completed = false
+    local function Done(ok)
+        if completed or token ~= generation_ then return end
+        completed = true
+        profileWriting_ = false
+        if ok then
+            profileDirty_ = false
+        else
+            print("[玩家档案] 公开战绩同步失败，稍后重试")
+        end
+    end
+    -- 云端会自动把 table 做 JSON 编解码，直接传结构即可。
+    local called = pcall(function()
+        clientCloud:Set(CLOUD_PROFILE_KEY, BuildPublic(), {
+            ok = function() Done(true) end,
+            error = function() Done(false) end,
+            timeout = function() Done(false) end,
+        })
+    end)
+    if not called then Done(false) end
+end
+
+-- 主动发布一次当前档案（打开主页时刷新藏宝阁 / 仓库估值）。
+function Service.Publish()
+    profileDirty_ = true
+    PushProfile()
+end
+
+---@return ProfilePublic
+function Service.GetPublicSnapshot()
+    return BuildPublic()
+end
+
+-- 校验其他玩家从排行榜取回的战绩结构；脏数据只丢弃字段，不整体报错。
+---@param value any
+---@return ProfilePublic?
+function Service.ParsePublic(value)
+    if type(value) ~= "table" then return nil end
+    local stats = NewStats()
+    if type(value.stats) == "table" then
+        for key in pairs(stats) do
+            if IsCount(value.stats[key]) then stats[key] = value.stats[key] end
+        end
+    end
+    local records = {}
+    if type(value.records) == "table" then
+        for _, record in ipairs(value.records) do
+            if #records >= MAX_RECORDS then break end
+            if type(record) == "table" and type(record.map) == "string" and type(record.mode) == "string"
+                and (record.result == "success" or record.result == "drop" or record.result == "fail")
+                and IsCount(record.t) and IsCount(record.total) and IsCount(record.lost)
+                and IsCount(record.opened) and IsCount(record.elapsed) then
+                records[#records + 1] = { t = record.t, map = record.map, mode = record.mode,
+                    result = record.result, total = record.total, lost = record.lost,
+                    opened = record.opened, elapsed = record.elapsed }
+            end
+        end
+    end
+    return { stats = stats, records = records,
+        vaultValue = ClampCount(value.vaultValue), warehouseValue = ClampCount(value.warehouseValue) }
 end
 
 -- ============================================================================

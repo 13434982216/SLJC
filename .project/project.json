@@ -44,11 +44,19 @@
     "cover_horizontal_url": "https://img-tc.tapimg.com/market/images/Fo7R7ca6QPBRwqyb_tGWmhTYDNoS.png"
   },
   "test_qrcode": {
-    "url": "https://tapcode-sce.spark.xd.com/qrcode/m_7pgf_1794799763802.png",
-    "generated_at": "2026-11-16T03:29:23.959Z"
+    "url": "https://img-tc.tapimg.com/market/images/Fs1Hc7vCAMlmD53N_Hu0DbGQgxlE.png",
+    "generated_at": "2026-12-05T06:51:59.422Z",
+    "pending_upload": null,
+    "preview_url": "https://www.taptap.cn/qrcode/miniapp?id=tapmcncmpvgtyieps9&type=develop&version_id=714114",
+    "mode": "develop",
+    "game_version": "1.0.46",
+    "map_version": "47",
+    "version_id": "714114",
+    "miniapp_id": "tapmcncmpvgtyieps9",
+    "operation_id": "01a244f8-dff2-77fe-95b6-90c6c55cf336"
   },
   "metadata": {
-    "updated_at": "2026-12-02T06:07:31.584Z",
+    "updated_at": "2026-12-05T06:51:59.422Z",
     "promo_dependent_hash": "60923e6de19009a1befacfae9dc1e6d4"
   },
   "dc_publish_sync": {
