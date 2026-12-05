@@ -86,6 +86,25 @@ local function Run()
     V.assert(ProfileService.GetAvatar() == "gold_mole", "重启后头像应保留")
     V.assert(ProfileService.GetStats().totalEarned == 1500, "重启后累计收益应保留")
 
+    -- 公开档案：快照可被序列化结构直接解析，脏数据被安全清洗。
+    local public = ProfileService.GetPublicSnapshot()
+    V.assert(public.stats.runs == 3 and public.stats.totalEarned == 1500, "公开档案应包含战绩统计")
+    V.assert(#public.records == 3 and public.records[1].result == "fail", "公开档案应包含最近战绩")
+    local parsed = ProfileService.ParsePublic(public)
+    V.assert(parsed ~= nil, "公开档案应可解析")
+    if parsed then
+        V.assert(parsed.stats.runs == 3 and parsed.stats.bestRun == 1000, "解析后统计应保持一致")
+        V.assert(#parsed.records == 3 and parsed.records[2].result == "drop", "解析后记录应保持一致")
+        V.assert(parsed.vaultValue == public.vaultValue, "解析后藏宝阁估值应保持一致")
+    end
+    V.assert(ProfileService.ParsePublic("bad") == nil, "非表结构应被拒绝")
+    local dirty = ProfileService.ParsePublic({ stats = { runs = -1, success = "x" },
+        records = { { map = 1, mode = "普通", result = "success" } }, vaultValue = "x" })
+    V.assert(dirty ~= nil and dirty.stats.runs == 0 and #dirty.records == 0,
+        "脏字段应被清洗为 0 / 丢弃")
+    local empty = ProfileService.EmptyPublic()
+    V.assert(empty.stats.runs == 0 and #empty.records == 0, "空公开档案应为零战绩")
+
     -- 记录上限：超过 12 局只保留最近 12 条。
     for i = 1, 14 do
         ProfileService.RecordRun({ map = "测试区", mode = "普通", total = i, cash = i,

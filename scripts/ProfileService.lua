@@ -248,6 +248,12 @@ function Service.GetPublicSnapshot()
     return BuildPublic()
 end
 
+--- 其他玩家还没公开战绩时的空档案。
+---@return ProfilePublic
+function Service.EmptyPublic()
+    return { stats = NewStats(), records = {}, vaultValue = 0, warehouseValue = 0 }
+end
+
 -- 校验其他玩家从排行榜取回的战绩结构；脏数据只丢弃字段，不整体报错。
 ---@param value any
 ---@return ProfilePublic?
@@ -284,7 +290,8 @@ end
 function Service.Start()
     running_ = true
     generation_ = generation_ + 1
-    writing_, dirty_ = false, false
+    writing_, dirty_ = false, true
+    profileWriting_, profileDirty_ = false, true
     cloudAvailable_ = CloudReady()
     local saved = ReadSave()
     localSaveExisted_ = saved ~= nil
@@ -306,8 +313,9 @@ function Service.Stop()
 end
 
 function Service.Update()
-    if not running_ or writing_ or not dirty_ then return end
-    PushCloud(avatar_)
+    if not running_ then return end
+    if dirty_ and not writing_ then PushCloud(avatar_) end
+    if profileDirty_ and not profileWriting_ then PushProfile() end
 end
 
 -- ============================================================================
@@ -414,15 +422,13 @@ function Service.RecordRun(report)
     table.insert(records_, 1, record)
     while #records_ > MAX_RECORDS do table.remove(records_) end
     if not Save() then print("[玩家档案] 战绩写入本地存档失败") end
+    profileDirty_ = true
+    PushProfile()
 end
 
 ---@return ProfileStats
 function Service.GetStats()
-    local copy = NewStats()
-    copy.runs, copy.success, copy.fail, copy.drop = stats_.runs, stats_.success, stats_.fail, stats_.drop
-    copy.totalEarned, copy.totalCash, copy.totalLoot = stats_.totalEarned, stats_.totalCash, stats_.totalLoot
-    copy.bestRun, copy.bestBalance, copy.opened = stats_.bestRun, stats_.bestBalance, stats_.opened
-    return copy
+    return CopyStats(stats_)
 end
 
 ---@return ProfileRecord[]
@@ -445,6 +451,8 @@ function Service.RefreshBestBalance()
     if balance > stats_.bestBalance then
         stats_.bestBalance = balance
         Save()
+        profileDirty_ = true
+        PushProfile()
     end
 end
 

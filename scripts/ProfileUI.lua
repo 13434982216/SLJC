@@ -170,20 +170,11 @@ local function RecordRow(record)
         } }
 end
 
-local function WarehouseValue()
-    local value = 0
-    for _, item in ipairs(Inventory.Items) do
-        if item.category == "material" then
-            local count = Inventory:GetWarehouseCount(item.id)
-            if count > 0 then value = value + count * item.price end
-        end
-    end
-    return value
-end
-
-local function AddSelfStats()
-    local stats = ProfileService.GetStats()
-    local rate = ProfileService.GetSuccessRate()
+--- 自己的与别人的主页共用同一套战绩布局，数据来自公开档案。
+---@param data ProfilePublic
+local function AddStats(data)
+    local stats = data.stats
+    local rate = stats.runs > 0 and stats.success / stats.runs * 100 or 0
     local cards = {
         StatCard("完成行动", tostring(stats.runs),
             string.format("成功 %d / 失败 %d", stats.success, stats.fail), C.text),
@@ -192,8 +183,8 @@ local function AddSelfStats()
         StatCard("最佳单局", FormatMoney(stats.bestRun), "单局收益峰值", C.gold),
         StatCard("历史最高余额", FormatMoney(stats.bestBalance), "账户余额峰值", C.gold),
         StatCard("保险箱开启", tostring(stats.opened), "累计收取容器", C.text),
-        StatCard("藏宝阁资产", FormatMoney(Inventory.vault:GetValue()), "独立仓储估值", C.accent),
-        StatCard("仓库物资估值", FormatMoney(WarehouseValue()), "常规仓库持有", C.text),
+        StatCard("藏宝阁资产", FormatMoney(data.vaultValue), "独立仓储估值", C.accent),
+        StatCard("仓库物资估值", FormatMoney(data.warehouseValue), "常规仓库持有", C.text),
     }
     statCards_ = cards
     local statsSection = UI.Panel { id = "profileStats", width = "100%", flexShrink = 0, gap = 8, children = {
@@ -208,7 +199,7 @@ local function AddSelfStats()
     } }
     content_:AddChild(statsSection)
 
-    local records = ProfileService.GetRecords()
+    local records = data.records
     ---@type Panel[]
     local section = {
         UI.Panel { width = "100%", flexDirection = "row", alignItems = "center", children = {
@@ -218,7 +209,9 @@ local function AddSelfStats()
         } },
     }
     if #records == 0 then
-        section[#section + 1] = Text("profileRecordEmpty", "还没有行动记录，去部署一局吧。", 11, C.dim,
+        section[#section + 1] = Text("profileRecordEmpty",
+            viewingSelf_ and "还没有行动记录，去部署一局吧。"
+                or "对方还没有公开的战绩记录。", 11, C.dim,
             { width = "100%", whiteSpace = "normal" })
     else
         ---@type Panel[]
@@ -274,7 +267,7 @@ local function Identity()
                         { fontWeight = "bold", height = 28, verticalAlign = "middle" }),
                     Text(nil, "信用点", 9, C.dim, { height = 28, verticalAlign = "middle" }),
                 } },
-                Text(nil, viewingSelf_ and definition.tip or "只展示公开信息", 9, C.faint,
+                Text(nil, definition.tip, 9, C.faint,
                     { width = "100%", whiteSpace = "normal" }),
             } },
             actions,
@@ -288,17 +281,16 @@ Refresh = function()
     for index, child in ipairs(content_:GetChildren()) do keep[index] = child end
     for _, child in ipairs(keep) do child:Destroy() end
     statCards_ = {}
-    Identity()
+    -- 自己的资料以本地为准；其他玩家用财富榜取回的公开档案，未同步时展示空战绩。
+    ---@type ProfilePublic
+    local data
     if viewingSelf_ then
-        AddSelfStats()
+        data = ProfileService.GetPublicSnapshot()
     else
-        content_:AddChild(UI.Panel { width = "100%", flexShrink = 0, padding = 16, gap = 4,
-            borderWidth = 1, borderColor = C.line, backgroundColor = C.surface, children = {
-                Text(nil, "个人战绩与资产仅本人可见", 11, C.dim, { fontWeight = "bold" }),
-                Text(nil, "对方可在自己的玩家主页查看完成行动、撤离成功率与最近战绩。", 9, C.faint,
-                    { width = "100%", whiteSpace = "normal" }),
-            } })
+        data = currentEntry_ and currentEntry_.profile or ProfileService.EmptyPublic()
     end
+    Identity()
+    AddStats(data)
     RefreshPicker()
     Page.UpdateLayout(true)
 end
@@ -317,7 +309,11 @@ function Page.Show(entry)
     if not root_ then return end
     currentEntry_ = entry
     viewingSelf_ = entry == nil or entry.isMe == true
-    if viewingSelf_ then ProfileService.RefreshBestBalance() end
+    if viewingSelf_ then
+        ProfileService.RefreshBestBalance()
+        -- 打开自己的主页时把最新资产估值发布出去，其他玩家看到的是当前数值。
+        ProfileService.Publish()
+    end
     root_:Show()
     Refresh()
 end

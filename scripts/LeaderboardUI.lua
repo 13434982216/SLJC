@@ -110,7 +110,7 @@ local Load
 local function OpenEntryProfile(entry, rank)
     if not entry then return end
     ProfileUI.Show({ userId = entry.userId, nickname = entry.nickname, balance = entry.balance,
-        avatar = entry.avatar, isMe = entry.isMe, rank = rank })
+        avatar = entry.avatar, profile = entry.profile, isMe = entry.isMe, rank = rank })
 end
 
 local function ApplyViewMode()
