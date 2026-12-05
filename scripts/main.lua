@@ -477,6 +477,8 @@ function CreateUI()
             UI.Toast.Show("已为你分配昵称：" .. name, { variant = "success" })
         end)
     end
+    -- 头像同样尽力从云端恢复：换设备且本地无档案时沿用上次选择。
+    ProfileService.PullCloud()
 end
 
 function CreateDecoderOverlay()
