@@ -75,8 +75,10 @@ end
 
 local frame_ = 0
 
-function HandleUpdate()
-    UI.Update(0.016)
+function HandleUpdate(_, event)
+    local dt = event and event["TimeStep"] and event["TimeStep"]:GetFloat() or 0.016
+    TreasureVaultUI.Update(dt)
+    UI.Update(dt)
     frame_ = frame_ + 1
     if frame_ == 40 then
         print("[UpgradePreview] 点击广告升级：" .. tostring(Click("vaultUpgradeAd")))
