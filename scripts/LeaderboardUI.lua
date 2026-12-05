@@ -6,6 +6,9 @@ local Money = require("DeploymentConfig")
 local Service = require("LeaderboardService")
 local NicknameService = require("NicknameService")
 local NicknameUI = require("NicknameUI")
+local ProfileService = require("ProfileService")
+local ProfileUI = require("ProfileUI")
+local Avatars = require("AvatarCatalog")
 
 local Page = {}
 
@@ -37,6 +40,12 @@ local MEDALS = {
 local root_ = nil
 ---@type Panel?
 local list_ = nil
+---@type Panel?
+local cardsWrap_ = nil
+---@type Panel?
+local listHeader_ = nil
+---@type Toggle?
+local viewToggle_ = nil
 ---@type Label?
 local feedback_ = nil
 ---@type Label?
@@ -50,6 +59,8 @@ local myTitleRow_ = nil
 
 ---@type LeaderboardRow[]
 local rows_ = {}
+---@type LeaderboardCard[]
+local cards_ = {}
 local onBack_ = function() end
 local loading_ = false
 local loaded_ = false
@@ -57,6 +68,8 @@ local pendingReload_ = false
 local selfIndex_ = nil
 local layoutKey_ = ""
 local scroll_ = nil
+
+local cardMode_ = true
 
 ---@class LeaderboardRow
 ---@field rank Label
@@ -67,6 +80,16 @@ local scroll_ = nil
 ---@field bar Panel
 ---@field row Panel
 ---@field wrap Panel
+---@field entry LeaderboardEntry?
+
+---@class LeaderboardCard
+---@field card Panel
+---@field avatar Panel
+---@field rank Label
+---@field name Label
+---@field money Label
+---@field bar Panel
+---@field entry LeaderboardEntry?
 
 local function Text(id, text, size, color, props)
     local p = props or {}
@@ -83,6 +106,27 @@ end
 -- ============================================================================
 
 local Load
+
+local function OpenEntryProfile(entry, rank)
+    if not entry then return end
+    ProfileUI.Show({ userId = entry.userId, nickname = entry.nickname, balance = entry.balance,
+        avatar = entry.avatar, isMe = entry.isMe, rank = rank })
+end
+
+local function ApplyViewMode()
+    if cardsWrap_ then cardsWrap_:SetVisible(cardMode_) end
+    if list_ then list_:SetVisible(not cardMode_) end
+    if listHeader_ then listHeader_:SetVisible(not cardMode_) end
+    if viewToggle_ then viewToggle_:SetValue(not cardMode_) end
+end
+
+local function RatioOf(balance, maxBalance)
+    -- 云端脏值可能让比例算出 inf/nan，进而在 UI 样式里产生巨大宽度撑爆布局，
+    -- 这里把比例夹在合理区间，异常一律按最小宽度处理。
+    local ratio = maxBalance > 0 and balance / maxBalance or 0
+    if ratio ~= ratio or ratio == math.huge or ratio < 0 then ratio = 0 end
+    return math.min(1, ratio)
+end
 
 local function ApplyResult(result)
     loaded_ = true
@@ -112,6 +156,7 @@ local function ApplyResult(result)
     end
     for index, row in ipairs(rows_) do
         local entry = result.entries[index]
+        row.entry = entry
         if entry then
             -- 名次按行号显示：entries 已在 Service 里按清洗后的余额重排，
             -- 不能再依赖云端原始顺序。
@@ -128,17 +173,38 @@ local function ApplyResult(result)
             row.name:SetFontColor(entry.isMe and C.accent or C.text)
             row.money:SetText(Money.FormatMoney(entry.balance))
             row.money:SetFontColor(rank <= 3 and C.gold or C.text)
-            -- 云端脏值可能让比例算出 inf/nan，进而在 UI 样式里产生巨大宽度撑爆布局，
-            -- 这里把比例夹在合理区间，异常一律按最小宽度处理。
-            local ratio = maxBalance > 0 and entry.balance / maxBalance or 0
-            if ratio ~= ratio or ratio == math.huge or ratio < 0 then ratio = 0 end
-            ratio = math.min(1, ratio)
+            local ratio = RatioOf(entry.balance, maxBalance)
             row.bar:SetStyle({ width = string.format("%.0f%%", math.max(3, ratio * 100)),
                 backgroundColor = entry.isMe and C.accent or (MEDALS[rank] or C.accentDim) })
             row.row:SetStyle({ borderColor = entry.isMe and C.accent or { 0, 0, 0, 0 },
                 backgroundColor = entry.isMe and C.surfaceHi or C.surface })
         else
             row.wrap:SetVisible(false)
+        end
+    end
+    for index, card in ipairs(cards_) do
+        local entry = result.entries[index]
+        card.entry = entry
+        if entry then
+            local rank = index
+            if entry.isMe then selfIndex_ = index end
+            card.card:SetVisible(true)
+            card.rank:SetText(tostring(rank))
+            card.rank:SetFontColor(MEDALS[rank] or (entry.isMe and C.accent or C.dim))
+            card.name:SetText(entry.nickname .. (entry.isMe and "（我）" or ""))
+            card.name:SetFontColor(entry.isMe and C.accent or C.text)
+            card.money:SetText(Money.FormatMoney(entry.balance))
+            card.money:SetFontColor(rank <= 3 and C.gold or C.text)
+            card.avatar:SetStyle({ backgroundImage = Avatars.PathOf(entry.avatar),
+                borderColor = Avatars.ColorOf(entry.avatar) })
+            local ratio = RatioOf(entry.balance, maxBalance)
+            card.bar:SetStyle({ width = string.format("%.0f%%", math.max(3, ratio * 100)),
+                backgroundColor = entry.isMe and C.accent or (MEDALS[rank] or C.accentDim) })
+            card.card:SetStyle({ borderColor = entry.isMe and C.accent
+                or (rank == 1 and MEDALS[1] or { 0, 0, 0, 0 }),
+                backgroundColor = entry.isMe and C.surfaceHi or C.surface })
+        else
+            card.card:SetVisible(false)
         end
     end
     -- 渲染期间又请求了刷新（例如刚改完昵称），补发一次，避免被 loading 状态吞掉。
@@ -205,6 +271,16 @@ function Page.UpdateLayout(force)
             paddingTop = insets.top + pad, paddingBottom = insets.bottom + pad })
     end
     for _, row in ipairs(rows_) do row.row:SetHeight(compact and 46 or 54) end
+    -- 卡片模式按可用宽度自适应列数：宽屏 3 列、平板 2 列、手机 1 列。
+    local inner = w - insets.left - insets.right - pad * 2 - 8
+    local columns = inner >= 1100 and 3 or (inner >= 720 and 2 or 1)
+    local cardWidth = math.max(180, math.floor((inner - (columns - 1) * 10) / columns))
+    local cardHeight = compact and 82 or 92
+    local avatarSize = compact and 44 or 52
+    for _, card in ipairs(cards_) do
+        card.card:SetStyle({ width = cardWidth, height = cardHeight })
+        card.avatar:SetStyle({ width = avatarSize, height = avatarSize, borderRadius = avatarSize / 2 })
+    end
 end
 
 -- ============================================================================
@@ -223,6 +299,27 @@ end
 
 function Page.Hide()
     if root_ then root_:Hide() end
+    -- 主页挂在榜单之上，榜单收起时一并收起，避免浮在其它页面上。
+    ProfileUI.Hide()
+end
+
+-- 昵称 / 头像变更后：先就地更新自己那行与卡片，再重拉榜单同步其他玩家。
+function Page.OnProfileChanged()
+    local nickname = NicknameService.Get()
+    local avatar = ProfileService.GetAvatar()
+    local index = selfIndex_
+    if index then
+        local row = rows_[index]
+        if row and nickname and nickname ~= "" then row.name:SetText(nickname .. "  (我)") end
+        local card = cards_[index]
+        if card then
+            if nickname and nickname ~= "" then card.name:SetText(nickname .. "（我）") end
+            card.avatar:SetStyle({ backgroundImage = Avatars.PathOf(avatar),
+                borderColor = Avatars.ColorOf(avatar) })
+        end
+    end
+    loaded_ = false
+    if Page.IsVisible() then Load() end
 end
 
 function Page.Back()
@@ -271,7 +368,12 @@ local function Row(index)
     local bar = UI.Panel { width = "3%", height = 3, backgroundColor = C.accentDim, borderRadius = 0 }
     local row = UI.Panel { id = "leaderboardRow" .. index, width = "100%", height = 54, paddingHorizontal = 12,
         flexShrink = 0, flexDirection = "row", alignItems = "center", gap = 12,
-        backgroundColor = C.surface, borderWidth = 1, borderColor = { 0, 0, 0, 0 }, children = {
+        backgroundColor = C.surface, borderWidth = 1, borderColor = { 0, 0, 0, 0 },
+        onClick = function(_, event)
+            if event and not event:IsPrimaryAction() then return end
+            local entry = rows_[index] and rows_[index].entry
+            if entry then OpenEntryProfile(entry, index) end
+        end, children = {
             rank, identity, money,
         } }
     -- 进度条贴在行底部，直观反映与榜首的差距。
@@ -283,9 +385,45 @@ local function Row(index)
     return wrap
 end
 
+-- 卡片模式：头像 + 昵称 + 余额 + 与榜首差距条，点击打开玩家主页。
+---@param index number
+---@return Panel
+local function Card(index)
+    local avatar = UI.Panel { id = "leaderboardCardAvatar" .. index, width = 52, height = 52,
+        borderRadius = 26, flexShrink = 0, backgroundImage = Avatars.PathOf(nil), backgroundFit = "cover",
+        borderWidth = 2, borderColor = C.line, pointerEvents = "none" }
+    local rank = Text("leaderboardCardRank" .. index, tostring(index), 15, C.dim,
+        { flexShrink = 0, fontWeight = "bold" })
+    local name = Text("leaderboardCardName" .. index, "", 13, C.text,
+        { flexShrink = 1, minWidth = 0, maxLines = 1 })
+    local money = Text("leaderboardCardMoney" .. index, "", 16, C.text,
+        { fontWeight = "bold", maxLines = 1 })
+    local bar = UI.Panel { width = "3%", height = 3, backgroundColor = C.accentDim }
+    local card = UI.Panel { id = "leaderboardCard" .. index, width = 220, height = 92, flexShrink = 0,
+        padding = 10, gap = 10, flexDirection = "row", alignItems = "center",
+        borderWidth = 1, borderColor = { 0, 0, 0, 0 }, backgroundColor = C.surface,
+        onClick = function(_, event)
+            if event and not event:IsPrimaryAction() then return end
+            local entry = cards_[index] and cards_[index].entry
+            if entry then OpenEntryProfile(entry, index) end
+        end, children = {
+            avatar,
+            UI.Panel { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 4, children = {
+                UI.Panel { width = "100%", flexDirection = "row", alignItems = "center", gap = 8,
+                    children = { rank, name } },
+                money,
+                bar,
+            } },
+        } }
+    cards_[index] = { card = card, avatar = avatar, rank = rank, name = name, money = money, bar = bar }
+    return card
+end
+
 function Page.Build(onBack)
     onBack_ = onBack
-    rows_, loading_, loaded_, pendingReload_, selfIndex_, layoutKey_ = {}, false, false, false, nil, ""
+    rows_, cards_ = {}, {}
+    loading_, loaded_, pendingReload_, selfIndex_, layoutKey_ = false, false, false, nil, ""
+    cardMode_ = true
 
     feedback_ = Text("leaderboardFeedback", "", 10, C.dim,
         { width = "100%", whiteSpace = "normal", maxLines = 2, height = 26, flexShrink = 0 })
@@ -303,6 +441,14 @@ function Page.Build(onBack)
             Text(nil, "跑刀王", 9, C.gold, { fontWeight = "bold", letterSpacing = 1 }),
         } }
 
+    viewToggle_ = UI.Toggle { id = "leaderboardViewToggle", label = "列表模式", value = not cardMode_,
+        labelFontSize = 10, trackWidth = 38, trackHeight = 20, thumbSize = 16, gap = 6,
+        labelTextColor = C.dim, flexShrink = 0,
+        onChange = function(_, value)
+            cardMode_ = value ~= true
+            ApplyViewMode()
+            Page.UpdateLayout(true)
+        end }
     local header = UI.Panel { id = "leaderboardHeader", width = "100%", height = 60, flexShrink = 0,
         flexDirection = "row", alignItems = "center", gap = 14, children = {
         UI.Button { id = "leaderboardBack", text = "‹", variant = "secondary",
@@ -321,6 +467,7 @@ function Page.Build(onBack)
                 "CREDIT LEADERBOARD / 全服信用点排行 · 本周 " .. Service.WeekRangeText() .. " 重置",
                 8, C.faint, { letterSpacing = 2, height = 14 }),
         } },
+        viewToggle_,
         UI.Button { id = "leaderboardNickname", text = "修改昵称", variant = "secondary",
             width = 96, height = 34, fontSize = 10, borderRadius = 0, boxShadow = false,
             borderWidth = 1, borderColor = C.line, backgroundColor = C.surface,
@@ -331,16 +478,18 @@ function Page.Build(onBack)
                 NicknameUI.Open(false, function(ok, message)
                     if ok then
                         UI.Toast.Show(message or "昵称已更新", { variant = "success" })
-                        -- 先就地更新自己那行，不等云端往返；再刷新榜单同步其他玩家。
-                        local nickname = NicknameService.Get()
-                        local row = selfIndex_ and rows_[selfIndex_]
-                        if nickname and nickname ~= "" and row then
-                            row.name:SetText(nickname .. "  (我)")
-                        end
-                        loaded_ = false
-                        Load()
+                        Page.OnProfileChanged()
                     end
                 end)
+            end },
+        UI.Button { id = "leaderboardProfile", text = "我的主页", variant = "secondary",
+            width = 84, height = 34, fontSize = 10, borderRadius = 0, boxShadow = false,
+            borderWidth = 1, borderColor = C.accentDim, backgroundColor = { 18, 30, 28, 255 },
+            hoverBackgroundColor = { 30, 52, 48, 255 }, pressedBackgroundColor = { 14, 24, 22, 255 },
+            textColor = C.accent, flexShrink = 0,
+            onClick = function(_, event)
+                if event and not event:IsPrimaryAction() then return end
+                ProfileUI.Show(nil)
             end },
         UI.Button { id = "leaderboardRefresh", text = "刷新", variant = "secondary",
             width = 74, height = 34, fontSize = 10, borderRadius = 0, boxShadow = false,
@@ -381,11 +530,26 @@ function Page.Build(onBack)
     end
     list_ = UI.Panel { id = "leaderboardList", width = "100%", gap = 6, flexShrink = 0, children = items }
 
+    local cardItems = {}
+    for i = 1, 30 do
+        cardItems[i] = Card(i)
+        cards_[i].card:Hide()
+    end
+    cardsWrap_ = UI.Panel { id = "leaderboardCards", width = "100%", flexShrink = 0,
+        flexDirection = "row", flexWrap = "wrap", gap = 10, children = cardItems }
+
     scroll_ = UI.ScrollView { id = "leaderboardScroll", width = "100%", flexGrow = 1, flexBasis = 0,
         flexShrink = 1, minHeight = 0, scrollY = true, scrollX = false, bounces = false,
         showScrollbar = true, children = { UI.Panel { id = "leaderboardScrollContent",
             width = "100%", minHeight = "100%", paddingRight = 8, gap = 6, flexShrink = 0,
-            children = { list_ } } } }
+            children = { cardsWrap_, list_ } } } }
+
+    listHeader_ = UI.Panel { id = "leaderboardListHeader", width = "100%", flexDirection = "row",
+        paddingHorizontal = 12, gap = 12, flexShrink = 0, children = {
+            Text(nil, "#", 9, C.faint, { width = 30, textAlign = "center" }),
+            Text(nil, "玩家", 9, C.faint, { flexGrow = 1, flexBasis = 0 }),
+            Text(nil, "信用点余额", 9, C.faint, { minWidth = 96, textAlign = "right" }),
+        } }
 
     root_ = UI.Panel { id = "leaderboardScreen", position = "absolute", left = 0, top = 0, right = 0, bottom = 0,
         visible = false, zIndex = 115, pointerEvents = "auto", backgroundColor = { 11, 16, 17, 255 },
@@ -396,19 +560,16 @@ function Page.Build(onBack)
                     padding = 20, gap = 14, children = {
                     header,
                     summary,
-                    UI.Panel { width = "100%", flexDirection = "row", paddingHorizontal = 12, gap = 12,
-                        flexShrink = 0, children = {
-                        Text(nil, "#", 9, C.faint, { width = 30, textAlign = "center" }),
-                        Text(nil, "玩家", 9, C.faint, { flexGrow = 1, flexBasis = 0 }),
-                        Text(nil, "信用点余额", 9, C.faint, { minWidth = 96, textAlign = "right" }),
-                    } },
+                    listHeader_,
                     scroll_,
                     feedback_,
                 } },
             } },
         } }
 
-    print("[财富榜] 页面已创建")
+    ApplyViewMode()
+    Page.UpdateLayout(true)
+    print("[财富榜] 页面已创建：默认卡片模式，可切换列表")
     -- 跨周后榜单换成新键：清掉已加载标记并立即重拉，打开着也不会残留上周名次。
     Service.OnWeekChange(function()
         loaded_ = false

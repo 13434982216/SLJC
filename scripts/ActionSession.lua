@@ -7,6 +7,7 @@ local MorseGame = require("MorseGame")
 local MapConfig = require("ActionMapConfig")
 local GameAudio = require("GameAudio")
 local AchievementService = require("AchievementService")
+local ProfileService = require("ProfileService")
 local Session = {}
 
 ---@class LootEntry
@@ -441,6 +442,7 @@ function Session.Extract()
     report_ = { round = round_, map = map_, mode = mode_, elapsed = elapsed_, cash = cash_,
         materialValue = value, total = cash_ + value, opened = opened_, items = items }
     AchievementService.OnExtract(report_)
+    pcall(ProfileService.RecordRun, report_)
     print("[行动账本] 撤离完成，本局结束；现金 " .. cash_ .. "，物资参考价值 " .. value)
     return Session.GetReport()
 end
@@ -461,6 +463,7 @@ function Session.Fail(reason)
         failed = true, reason = reason or "行动超时",
         lostItems = lostItems, lostValue = lostValue,
         keptItems = keptItems, keptValue = keptValue, saved = saved }
+    pcall(ProfileService.RecordRun, report_)
     print("[行动账本] 撤离失败：" .. tostring(reason or "行动超时") .. "；丢失物资参考价值 " .. lostValue
         .. "，安全箱保留价值 " .. keptValue .. (saved and "" or ("；存档未写入：" .. tostring(message))))
     return Session.GetReport()
@@ -515,6 +518,7 @@ function Session.ExtractDropPack()
         lostItems = dropped, lostValue = droppedValue,
         keptItems = kept, keptValue = keptValue, saved = ok }
     report_ = report
+    pcall(ProfileService.RecordRun, report)
     -- 丢包撤离同样是成功撤离，成就口径与正常撤离一致，只是收益按保留物资结算。
     AchievementService.OnExtract(report)
     print("[行动账本] 丢包撤离：丢弃背包 " .. #dropped .. " 类物资，参考价值 " .. droppedValue

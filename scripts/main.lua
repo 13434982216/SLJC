@@ -20,6 +20,8 @@ local SafeCaseService = require("SafeCaseService")
 local SafeCaseConfig = require("SafeCaseConfig")
 local LeaderboardUI = require("LeaderboardUI")
 local LeaderboardService = require("LeaderboardService")
+local ProfileUI = require("ProfileUI")
+local ProfileService = require("ProfileService")
 local WishPoolUI = require("WishPoolUI")
 local TreasureVaultUI = require("TreasureVaultUI")
 local NicknameService = require("NicknameService")
@@ -221,10 +223,11 @@ function Start()
     GameAudio.Start()
     SafeCaseService.Start()
     LeaderboardService.Start()
+    ProfileService.Start()
     NicknameService.Start()
     AchievementService.Start()
     ResourcePreloader.Start(CONFIG.Title, {
-        DeploymentConfig.Maps, { CONFIG.ChestImage }, DamSafeUI.Images, ActionMapUI.Images, ActionMapUI.Outlines, LoadoutUI.Images, Inventory.Items, SafeCaseConfig.Images, LeaderboardUI.Images, WishPoolUI.Images,
+        DeploymentConfig.Maps, { CONFIG.ChestImage }, DamSafeUI.Images, ActionMapUI.Images, ActionMapUI.Outlines, LoadoutUI.Images, Inventory.Items, SafeCaseConfig.Images, LeaderboardUI.Images, ProfileUI.Images, WishPoolUI.Images,
     }, function() CreateUI() end)
     SubscribeToEvent("Update", "HandleUpdate")
     SubscribeToEvent("KeyDown", "HandleKeyDown")
@@ -435,6 +438,11 @@ function CreateUI()
     end))
     uiRoot_:AddChild(LeaderboardUI.Build(function()
         DeploymentUI.Show()
+    end))
+    uiRoot_:AddChild(ProfileUI.Build(function()
+        -- 主页挂在财富榜之上，返回时只收起主页。
+    end, function()
+        LeaderboardUI.OnProfileChanged()
     end))
     uiRoot_:AddChild(WishPoolUI.Build(function()
         DeploymentUI.Show()
@@ -876,6 +884,8 @@ function HandleUpdate(eventType, eventData)
     SafeCaseService.Update(dt)
     UpdateAdRewards(dt)
     LeaderboardService.Update(dt)
+    ProfileService.Update()
+    ProfileUI.Update()
     NicknameService.Update()
     if not ResourcePreloader.IsReady() then
         ResourcePreloader.Update(dt)
@@ -950,6 +960,7 @@ function HandleKeyDown(eventType, eventData)
     end
     -- 丢包撤离弹窗优先吞掉按键：Esc 只关弹窗，不退出地图。
     if ActionMapUI.HandleKey(key) then return end
+    if ProfileUI.HandleKey(key) then return end
     if LeaderboardUI.HandleKey(key) then return end
     if WishPoolUI.HandleKey(key) then return end
     if SafeCaseUI.HandleKey(key) then return end
@@ -980,6 +991,7 @@ end
 function Stop()
     SafeCaseService.Stop()
     LeaderboardService.Stop()
+    ProfileService.Stop()
     NicknameService.Stop()
     AchievementService.Stop()
     ResourcePreloader.Stop()

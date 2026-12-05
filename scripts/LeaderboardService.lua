@@ -2,6 +2,8 @@
 -- 与界面解耦：页面只负责渲染；回调可能来自上一次请求，用 generation 丢弃过期结果。
 local Inventory = require("TradeInventory")
 local NicknameService = require("NicknameService")
+local ProfileService = require("ProfileService")
+local Avatars = require("AvatarCatalog")
 
 local Service = {}
 
@@ -11,8 +13,9 @@ local RANK_KEY_PREFIX = "credit_balance_k_v3"
 -- 周以北京时间（UTC+8）为界，与游戏内其他周期性玩法保持一致。
 local WEEK_TZ_OFFSET = 8 * 3600
 local DAY_SECONDS = 86400
--- 玩家自定义昵称的云变量 key（由 NicknameService 写入），作为排行榜附加字段取回。
+-- 玩家自定义昵称 / 头像的云变量 key，作为排行榜附加字段一并取回。
 local NICK_KEY = "player_nickname_v1"
+local AVATAR_KEY = "player_avatar_v1"
 local PUSH_DELAY = 1.5
 local FETCH_COUNT = 30
 
@@ -312,6 +315,7 @@ end
 ---@field userId number
 ---@field balance number
 ---@field nickname string
+---@field avatar string? 头像 id，未知或未同步时为 nil
 ---@field isMe boolean
 
 ---@class LeaderboardResult
@@ -372,10 +376,20 @@ function Service.Fetch(onSuccess, onError)
                 else
                     nickname = custom or nickMap[tostring(item.userId)] or ("玩家" .. tostring(item.userId))
                 end
+                -- 头像同样优先用本地权威值（自己的），其他玩家读附加字段；未知 id 交给界面回退默认头像。
+                ---@type string?
+                local avatar
+                if isMe then
+                    avatar = ProfileService.GetAvatar()
+                elseif type(item.score) == "table" and type(item.score[AVATAR_KEY]) == "string"
+                    and Avatars.Get(item.score[AVATAR_KEY]) then
+                    avatar = item.score[AVATAR_KEY]
+                end
                 entries[#entries + 1] = {
                     userId = item.userId,
                     balance = balance,
                     nickname = nickname,
+                    avatar = avatar,
                     isMe = isMe,
                 }
             end
@@ -452,7 +466,7 @@ function Service.Fetch(onSuccess, onError)
             end),
             error = Guarded(function(_, reason) Fail(reason or "读取失败") end),
             timeout = Guarded(function() Fail("读取超时") end),
-        }, NICK_KEY)
+        }, NICK_KEY, AVATAR_KEY)
     end)
     if not ok1 then Fail("读取失败") end
 
