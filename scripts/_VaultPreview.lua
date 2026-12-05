@@ -70,6 +70,8 @@ function HandleUpdate()
         end
         local w, h = UI.GetViewportSize()
         print("[VaultPreview] " .. Rect("vaultColumn") .. " | " .. Rect("vaultWarehouseColumn")
-            .. " | " .. Rect("vaultDetailColumn") .. string.format(" viewport=%.0fx%.0f", w, h))
+            .. " | " .. Rect("vaultDetailColumn") .. " | " .. Rect("vaultGrid")
+            .. " | " .. Rect("vaultGridScroll") .. " | " .. Rect("vaultWarehouseGrid")
+            .. string.format(" viewport=%.0fx%.0f", w, h))
     end
 end
