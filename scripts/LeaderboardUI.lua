@@ -271,9 +271,9 @@ function Page.UpdateLayout(force)
             paddingTop = insets.top + pad, paddingBottom = insets.bottom + pad })
     end
     for _, row in ipairs(rows_) do row.row:SetHeight(compact and 46 or 54) end
-    -- 卡片模式按可用宽度自适应列数：宽屏 3 列、平板 2 列、手机 1 列。
+    -- 卡片模式按可用宽度自适应列数：宽屏 4 列、平板 3 / 2 列、手机 1 列。
     local inner = w - insets.left - insets.right - pad * 2 - 8
-    local columns = inner >= 1100 and 3 or (inner >= 720 and 2 or 1)
+    local columns = inner >= 1080 and 4 or (inner >= 760 and 3 or (inner >= 480 and 2 or 1))
     local cardWidth = math.max(180, math.floor((inner - (columns - 1) * 10) / columns))
     local cardHeight = compact and 82 or 92
     local avatarSize = compact and 44 or 52
