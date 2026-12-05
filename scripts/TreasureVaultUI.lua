@@ -746,10 +746,10 @@ function TreasureVaultUI.Build(onBack)
     ResetPointer(false)
     selectedId_, selectedWarehouseId_ = "", ""
     vaultGrid_ = UI.Panel { id = "vaultGrid", position = "relative", flexShrink = 0, alignSelf = "center" }
-    -- 藏宝阁面板比 8 列网格宽时把网格居中，避免右侧一大块空白。
+    -- 藏宝阁面板比 8 列网格宽时把网格居中（alignSelf），避免右侧留一大块空白。
     vaultScroll_ = UI.ScrollView { id = "vaultGridScroll", width = "100%", flexGrow = 1, flexBasis = 0,
         minHeight = 0, scrollY = true, scrollX = false, bounces = false, paddingRight = 4,
-        alignItems = "center", children = { vaultGrid_ } }
+        children = { vaultGrid_ } }
     warehouseGrid_ = UI.Panel { id = "vaultWarehouseGrid", position = "relative", flexShrink = 0 }
     -- 仓库模块收窄后 12 列放不下，保留格子尺寸，改为横向滚动。
     warehouseScroll_ = UI.ScrollView { id = "vaultWarehouseScroll", width = "100%", flexGrow = 1, flexBasis = 0,
