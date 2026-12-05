@@ -630,6 +630,7 @@ local function RefreshStats()
     SetText("vaultCapacity", vault:IsActivated()
         and string.format("Lv.%d · %d × %d 独立仓储", vault:GetLevel(), COLUMNS, vault:GetRows())
         or "独立仓储 · 未激活")
+    SetText("vaultSizeLabel", string.format("%d × %d", COLUMNS, vault:GetRows()))
     SetText("vaultUsage", string.format("已收藏 %d 件", total), C.green)
     local warehouseCount = 0
     for _, card in pairs(warehouseCards_) do
@@ -642,9 +643,10 @@ local function RefreshStats()
     RefreshVaultSelection()
 end
 
-local function AddRow(label, value, valueColor)
+---@param parent Panel
+local function AddRow(parent, label, value, valueColor)
     -- 详情栏较窄，标签与数值上下排列，避免左右挤压或文字截断。
-    detailBody_:AddChild(UI.Panel { width = "100%", gap = 1, children = {
+    parent:AddChild(UI.Panel { width = "100%", gap = 1, children = {
         Text(nil, label, 9, C.muted, { width = "100%" }),
         Text(nil, value, 11, valueColor or C.white, { width = "100%", whiteSpace = "normal" }) } })
 end
@@ -668,7 +670,7 @@ RefreshDetail = function()
             FormatCredits(TreasureVault.COST), COLUMNS, vault:GetRows()), 10, C.muted,
             { width = "100%", whiteSpace = "normal" }))
         opened:AddChild(UI.Panel { width = "100%", height = 1, backgroundColor = C.border })
-        AddRow("当前可用余额", FormatCredits(Inventory:GetBalance()))
+        AddRow(opened, "当前可用余额", FormatCredits(Inventory:GetBalance()))
         activate_ = Button("vaultActivate", "支付 1,000 万激活 →", function()
             local ok, message = vault:Activate()
             SetStatus(message, ok and C.green or C.red)
@@ -702,8 +704,8 @@ RefreshDetail = function()
             Text(nil, vaultItem.rarity, 9, vaultItem.color), Text(nil, "·", 9, C.dim),
             Text(nil, "藏宝阁持有 ×" .. vault:GetCount(vaultItem.id), 9, C.green) } })
         opened:AddChild(UI.Panel { width = "100%", height = 1, backgroundColor = C.border })
-        AddRow("目录单价", FormatCredits(vaultItem.price) .. " 信用点", C.gold)
-        AddRow("此处估值", FormatCredits(vaultItem.price * vault:GetCount(vaultItem.id)) .. " 信用点", C.gold)
+        AddRow(opened, "目录单价", FormatCredits(vaultItem.price) .. " 信用点", C.gold)
+        AddRow(opened, "此处估值", FormatCredits(vaultItem.price * vault:GetCount(vaultItem.id)) .. " 信用点", C.gold)
         if vaultItem.description and vaultItem.description ~= "" then
             opened:AddChild(Text(nil, vaultItem.description, 9, C.dim, { width = "100%", whiteSpace = "normal" }))
         end
@@ -720,7 +722,7 @@ RefreshDetail = function()
             Text(nil, warehouseItem.rarity, 9, warehouseItem.color), Text(nil, "·", 9, C.dim),
             Text(nil, "仓库持有 ×" .. Inventory:GetWarehouseCount(warehouseItem.id), 9, C.muted) } })
         opened:AddChild(UI.Panel { width = "100%", height = 1, backgroundColor = C.border })
-        AddRow("目录单价", FormatCredits(warehouseItem.price) .. " 信用点", C.gold)
+        AddRow(opened, "目录单价", FormatCredits(warehouseItem.price) .. " 信用点", C.gold)
         opened:AddChild(Button("vaultDepositSelected", "存入藏宝阁  →", function()
             local ok, message = vault:Deposit(selectedWarehouseId_)
             SetStatus(message, ok and C.green or C.red)
@@ -738,15 +740,15 @@ RefreshDetail = function()
         Text(nil, "Lv." .. vault:GetLevel(), 12, C.gold, { fontWeight = "bold" }),
     } })
     local rows = vault:GetRows()
-    AddRow("当前容量", string.format("%d × %d · %d 格", COLUMNS, rows, COLUMNS * rows))
-    AddRow("总资产估值", FormatCredits(vault:GetValue()) .. " 信用点", C.gold)
-    AddRow("藏品数量", string.format("%d 种 · %d 件", vault:GetKinds(), vault:GetTotal()), C.green)
+    AddRow(opened, "当前容量", string.format("%d × %d · %d 格", COLUMNS, rows, COLUMNS * rows))
+    AddRow(opened, "总资产估值", FormatCredits(vault:GetValue()) .. " 信用点", C.gold)
+    AddRow(opened, "藏品数量", string.format("%d 种 · %d 件", vault:GetKinds(), vault:GetTotal()), C.green)
     local cost, nextRows = vault:GetUpgradeCost()
     if cost then
         opened:AddChild(UI.Panel { width = "100%", height = 1, backgroundColor = C.border })
-        AddRow("下一等级", string.format("Lv.%d · %d × %d · %d 格",
+        AddRow(opened, "下一等级", string.format("Lv.%d · %d × %d · %d 格",
             vault:GetLevel() + 1, COLUMNS, nextRows or rows, COLUMNS * (nextRows or rows)))
-        AddRow("升级费用", FormatCredits(cost) .. " 信用点", C.gold)
+        AddRow(opened, "升级费用", FormatCredits(cost) .. " 信用点", C.gold)
         local busy = adRequest_ ~= nil
         local upgradeButton = Button("vaultUpgrade", "支付 " .. FormatCredits(cost) .. " 升级 →", function()
             local ok, message = vault:Upgrade(false)
@@ -882,7 +884,7 @@ function TreasureVaultUI.Build(onBack)
                                 borderWidth = 1, borderColor = C.border, children = {
                                 UI.Panel { height = 22, flexDirection = "row", alignItems = "center", gap = 8, children = {
                                     Text(nil, "藏宝阁", 12, C.white, { fontWeight = "bold" }),
-                                    Text(nil, "8 × 12", 9, C.dim),
+                                    Text("vaultSizeLabel", string.format("%d × %d", COLUMNS, vault:GetRows()), 9, C.dim),
                                 } },
                                 vaultScroll_,
                             } },
