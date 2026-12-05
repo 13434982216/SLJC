@@ -98,6 +98,9 @@ local function Run()
         V.assert(parsed.vaultValue == public.vaultValue, "解析后藏宝阁估值应保持一致")
     end
     V.assert(ProfileService.ParsePublic("bad") == nil, "非表结构应被拒绝")
+    local encoded = cjson.encode(public)
+    local decoded = ProfileService.ParsePublic(encoded)
+    V.assert(decoded ~= nil and decoded.stats.runs == 3, "JSON 字符串形式的公开档案应可解析")
     local dirty = ProfileService.ParsePublic({ stats = { runs = -1, success = "x" },
         records = { { map = 1, mode = "普通", result = "success" } }, vaultValue = "x" })
     V.assert(dirty ~= nil and dirty.stats.runs == 0 and #dirty.records == 0,

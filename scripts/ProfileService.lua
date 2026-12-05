@@ -258,6 +258,12 @@ end
 ---@param value any
 ---@return ProfilePublic?
 function Service.ParsePublic(value)
+    -- 云变量通常自动把 table 编解码；兼容宿主返回 JSON 字符串的情况。
+    if type(value) == "string" then
+        local ok, decoded = pcall(cjson.decode, value)
+        if not ok or type(decoded) ~= "table" then return nil end
+        value = decoded
+    end
     if type(value) ~= "table" then return nil end
     local stats = NewStats()
     if type(value.stats) == "table" then
