@@ -20,11 +20,11 @@ local MOBILE_RENDER_SHORT_SIDE = 640
 local MOBILE_IDLE_FPS = 30
 local IDLE_FPS_DELAY = 1.0
 
--- 全景只需要场景 pass 与最终合成。DOF、FXAA、自动曝光、额外泛光组和水面链路对单张天空盒没有意义，
--- 禁用后手机可以少跑十几到几十个全屏 pass。保留默认泛光模式那组，它同时承担色调映射合成。
+-- 全景只需要场景 pass 与最终合成。DOF、FXAA、额外泛光组和水面链路对单张天空盒没有意义，
+-- 禁用后手机可以少跑十几个全屏 pass。自动曝光与默认泛光组参与最终合成，不能禁用。
 ---@type string[]
 local UNUSED_RENDER_TAGS = {
-    "DOF", "FXAA2", "AutoExposure",
+    "DOF", "FXAA2",
     "BloomHDRPlus", "BloomHDRUE",
     "GaussianBlur", "Underwater",
     "Water Background Depth", "Water Background Color", "Water Surface",
