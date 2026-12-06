@@ -20,14 +20,6 @@ local MOBILE_RENDER_SHORT_SIDE = 640
 local MOBILE_IDLE_FPS = 30
 local IDLE_FPS_DELAY = 1.0
 
--- 全景只需要场景 pass 与最终合成。DOF、FXAA、额外泛光组和水面链路对单张天空盒没有意义，
--- 禁用后手机可以少跑十几个全屏 pass。自动曝光与默认泛光组参与最终合成，不能禁用。
----@type string[]
-local UNUSED_RENDER_TAGS = {
-    "DOF", "FXAA2",
-    "BloomHDRPlus", "BloomHDRUE",
-}
-
 local visible_ = false
 local built_ = false
 
@@ -44,8 +36,6 @@ local scene_ = nil
 local cameraNode_ = nil
 ---@type Camera?
 local camera_ = nil
----@type RenderPath?
-local renderPath_ = nil
 
 local mobile_ = PlatformUtils.IsMobilePlatform()
 local prevShortSide_ = 0
@@ -105,19 +95,6 @@ local function EnsureScene()
     skybox:SetMaterial(mat)
 
     print("[全景] 3D 天空球已创建，贴图 " .. PANORAMA_TEXTURE)
-end
-
----@return RenderPath?
-local function GetLightRenderPath()
-    if renderPath_ then return renderPath_ end
-    local base = renderer.defaultRenderPath
-    if not base then return nil end
-    local path = base:Clone()
-    for _, tag in ipairs(UNUSED_RENDER_TAGS) do
-        if path:IsAdded(tag) then path:SetEnabled(tag, false) end
-    end
-    renderPath_ = path
-    return path
 end
 
 ---@param limited boolean
@@ -265,14 +242,7 @@ function PanoramaView.Show()
     EnsureScene()
     local scene = scene_ --[[@as Scene]]
     local cam = camera_ --[[@as Camera]]
-    local path = GetLightRenderPath()
-    local viewport
-    if path then
-        viewport = Viewport:new(scene, cam, path)
-    else
-        viewport = Viewport:new(scene, cam)
-    end
-    renderer:SetViewport(0, viewport)
+    renderer:SetViewport(0, Viewport:new(scene, cam))
 
     if mobile_ then
         prevShortSide_ = renderer:GetMaxRenderShortSide()
