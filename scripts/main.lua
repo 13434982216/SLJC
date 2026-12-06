@@ -887,7 +887,7 @@ function HandleUpdate(eventType, eventData)
     UpdateAdRewards(dt)
     LeaderboardService.Update(dt)
     ProfileService.Update()
-    ProfileUI.Update()
+    ProfileUI.Update(dt)
     NicknameService.Update()
     if not ResourcePreloader.IsReady() then
         ResourcePreloader.Update(dt)

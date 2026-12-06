@@ -4,6 +4,7 @@ local Inventory = require("TradeInventory")
 local NicknameService = require("NicknameService")
 local ProfileService = require("ProfileService")
 local Avatars = require("AvatarCatalog")
+local Frames = require("AvatarFrameCatalog")
 
 local Service = {}
 
@@ -16,6 +17,7 @@ local DAY_SECONDS = 86400
 -- 玩家自定义昵称 / 头像的云变量 key，作为排行榜附加字段一并取回。
 local NICK_KEY = "player_nickname_v1"
 local AVATAR_KEY = "player_avatar_v1"
+local FRAME_KEY = "player_frame_v1"
 local PROFILE_KEY = "player_profile_v1"
 local PUSH_DELAY = 1.5
 local FETCH_COUNT = 30
@@ -317,6 +319,7 @@ end
 ---@field balance number
 ---@field nickname string
 ---@field avatar string? 头像 id，未知或未同步时为 nil
+---@field frame string? 头像框 id，未知或未同步时为 nil
 ---@field profile ProfilePublic? 公开战绩与资产估值
 ---@field isMe boolean
 
@@ -381,16 +384,23 @@ function Service.Fetch(onSuccess, onError)
                 -- 头像同样优先用本地权威值（自己的），其他玩家读附加字段；未知 id 交给界面回退默认头像。
                 ---@type string?
                 local avatar
+                ---@type string?
+                local frame
                 ---@type ProfilePublic?
                 local profile
                 if isMe then
                     avatar = ProfileService.GetAvatar()
+                    frame = ProfileService.GetFrame()
                     -- 自己的战绩以本地为准，云端可能还没拿到最新一局。
                     profile = ProfileService.GetPublicSnapshot()
                 else
                     if type(item.score) == "table" and type(item.score[AVATAR_KEY]) == "string"
                         and Avatars.Get(item.score[AVATAR_KEY]) then
                         avatar = item.score[AVATAR_KEY]
+                    end
+                    if type(item.score) == "table" and type(item.score[FRAME_KEY]) == "string"
+                        and Frames.Get(item.score[FRAME_KEY]) then
+                        frame = item.score[FRAME_KEY]
                     end
                     if type(item.score) == "table" then
                         profile = ProfileService.ParsePublic(item.score[PROFILE_KEY])
@@ -401,6 +411,7 @@ function Service.Fetch(onSuccess, onError)
                     balance = balance,
                     nickname = nickname,
                     avatar = avatar,
+                    frame = frame,
                     profile = profile,
                     isMe = isMe,
                 }
@@ -478,7 +489,7 @@ function Service.Fetch(onSuccess, onError)
             end),
             error = Guarded(function(_, reason) Fail(reason or "读取失败") end),
             timeout = Guarded(function() Fail("读取超时") end),
-        }, NICK_KEY, AVATAR_KEY, PROFILE_KEY)
+        }, NICK_KEY, AVATAR_KEY, FRAME_KEY, PROFILE_KEY)
     end)
     if not ok1 then Fail("读取失败") end
 

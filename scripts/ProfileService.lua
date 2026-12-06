@@ -3,11 +3,13 @@
 -- 其他玩家从财富榜读取后即可查看完整主页。
 local Inventory = require("TradeInventory")
 local Avatars = require("AvatarCatalog")
+local Frames = require("AvatarFrameCatalog")
 
 local Service = {}
 
 local SAVE_PATH = "player_profile.json"
 local CLOUD_KEY = "player_avatar_v1"
+local CLOUD_FRAME_KEY = "player_frame_v1"
 local CLOUD_PROFILE_KEY = "player_profile_v1"
 local MAX_RECORDS = 12
 local MAX_COUNT = 1000000000000000
@@ -42,6 +44,10 @@ end
 
 ---@type string
 local avatar_ = Avatars.DEFAULT_ID
+---@type string
+local frame_ = Frames.DEFAULT_ID
+---@type table<string, integer> 各头像框已累计的完整观看次数
+local frameProgress_ = {}
 ---@type ProfileStats
 local stats_ = NewStats()
 ---@type ProfileRecord[]
@@ -79,7 +85,7 @@ end
 -- 本地存档
 -- ============================================================================
 
----@return { avatar: string, stats: ProfileStats, records: ProfileRecord[] }?
+---@return { avatar: string, frame: string, frameProgress: table<string, integer>, stats: ProfileStats, records: ProfileRecord[] }?
 local function ReadSave()
     if not fileSystem:FileExists(SAVE_PATH) then return nil end
     local file = File(SAVE_PATH, FILE_READ)
@@ -92,6 +98,18 @@ local function ReadSave()
     local ok, data = pcall(cjson.decode, text)
     if not ok or type(data) ~= "table" then return nil end
     local avatar = Avatars.Get(data.avatar) and data.avatar or Avatars.DEFAULT_ID
+    local frame = Frames.Get(data.frame) and data.frame or Frames.DEFAULT_ID
+    local frameProgress = {}
+    if type(data.frameProgress) == "table" then
+        for _, definition in ipairs(Frames.List) do
+            if definition.adViews > 0 then
+                local value = data.frameProgress[definition.id]
+                if IsCount(value) and value > 0 then
+                    frameProgress[definition.id] = math.min(math.floor(value), definition.adViews)
+                end
+            end
+        end
+    end
     local stats = NewStats()
     if type(data.stats) == "table" then
         for key in pairs(stats) do
@@ -112,12 +130,14 @@ local function ReadSave()
             end
         end
     end
-    return { avatar = avatar, stats = stats, records = records }
+    return { avatar = avatar, frame = frame, frameProgress = frameProgress,
+        stats = stats, records = records }
 end
 
 ---@return boolean
 local function Save()
-    local ok, text = pcall(cjson.encode, { version = 1, avatar = avatar_, stats = stats_, records = records_ })
+    local ok, text = pcall(cjson.encode, { version = 2, avatar = avatar_, frame = frame_,
+        frameProgress = frameProgress_, stats = stats_, records = records_ })
     if not ok then return false end
     local file = File(SAVE_PATH, FILE_WRITE)
     if not file or not file:IsOpen() then
@@ -157,6 +177,23 @@ local function PushCloud(id)
         })
     end)
     if not called then Done(false) end
+end
+
+-- ============================================================================
+-- 云变量：头像框 id 同步，供排行榜与其他玩家主页展示
+-- ============================================================================
+
+---@param id string
+local function PushFrame(id)
+    if not CloudReady() then return end
+    local called = pcall(function()
+        clientCloud:Set(CLOUD_FRAME_KEY, id, {
+            ok = function() end,
+            error = function() print("[玩家档案] 头像框云端同步失败，稍后重试") end,
+            timeout = function() print("[玩家档案] 头像框云端同步超时") end,
+        })
+    end)
+    if not called then print("[玩家档案] 头像框云端同步调用异常") end
 end
 
 -- ============================================================================
@@ -302,14 +339,18 @@ function Service.Start()
     local saved = ReadSave()
     localSaveExisted_ = saved ~= nil
     if saved then
-        avatar_, stats_, records_ = saved.avatar, saved.stats, saved.records
+        avatar_, frame_, frameProgress_ = saved.avatar, saved.frame, saved.frameProgress
+        stats_, records_ = saved.stats, saved.records
     else
-        avatar_, stats_, records_ = Avatars.DEFAULT_ID, NewStats(), {}
+        avatar_, frame_, frameProgress_ = Avatars.DEFAULT_ID, Frames.DEFAULT_ID, {}
+        stats_, records_ = NewStats(), {}
     end
     -- 首次使用时用当前余额作为历史最高余额，避免主页显示 0。
     local balance = ClampCount(Inventory and Inventory:GetBalance() or 0)
     if balance > stats_.bestBalance then stats_.bestBalance = balance end
-    print("[玩家档案] 已载入：头像 " .. avatar_ .. "，完成行动 " .. tostring(stats_.runs) .. " 局")
+    print("[玩家档案] 已载入：头像 " .. avatar_ .. "，头像框 " .. frame_
+        .. "，完成行动 " .. tostring(stats_.runs) .. " 局")
+    PushFrame(frame_)
 end
 
 function Service.Stop()
@@ -354,6 +395,80 @@ function Service.SetAvatar(id)
     dirty_ = true
     PushCloud(id)
     return true, "已更换头像：" .. definition.name
+end
+
+-- ============================================================================
+-- 头像框
+-- ============================================================================
+
+---@return string
+function Service.GetFrame()
+    return frame_
+end
+
+---@return AvatarFrameDefinition
+function Service.GetFrameDefinition()
+    return Frames.Get(frame_) or Frames.Get(Frames.DEFAULT_ID) --[[@as AvatarFrameDefinition]]
+end
+
+--- 是否已解锁：广告次数为 0 的默认框始终可用。
+---@param id string
+---@return boolean
+function Service.IsFrameUnlocked(id)
+    local definition = Frames.Get(id)
+    if not definition then return false end
+    if definition.adViews <= 0 then return true end
+    return (frameProgress_[id] or 0) >= definition.adViews
+end
+
+---@param id string
+---@return integer
+function Service.GetFrameProgress(id)
+    local definition = Frames.Get(id)
+    if not definition or definition.adViews <= 0 then return 0 end
+    return frameProgress_[id] or 0
+end
+
+---@param id string
+---@return boolean ok
+---@return string message
+function Service.SetFrame(id)
+    local definition = Frames.Get(id)
+    if not definition then return false, "未知头像框" end
+    if not Service.IsFrameUnlocked(id) then return false, "尚未解锁该头像框，先看广告解锁吧" end
+    if id == frame_ then return true, "头像框未变化" end
+    local previous = frame_
+    frame_ = id
+    if not Save() then
+        frame_ = previous
+        return false, "本地存档写入失败，头像框未保存"
+    end
+    PushFrame(id)
+    return true, definition.id == Frames.DEFAULT_ID and "已取消头像框" or ("已装备头像框：" .. definition.name)
+end
+
+--- 完整观看一次激励广告：进度 +1，达标后自动解锁并装备。
+---@param id string
+---@return boolean ok
+---@return string message
+function Service.WatchFrameAd(id)
+    local definition = Frames.Get(id)
+    if not definition or definition.id == Frames.DEFAULT_ID then return false, "该头像框无需解锁" end
+    if Service.IsFrameUnlocked(id) then return true, "该头像框已解锁" end
+    local previousProgress = frameProgress_[id] or 0
+    local previousFrame = frame_
+    frameProgress_[id] = math.min(previousProgress + 1, definition.adViews)
+    local unlocked = frameProgress_[id] >= definition.adViews
+    if unlocked then frame_ = id end
+    if not Save() then
+        frameProgress_[id] = previousProgress
+        frame_ = previousFrame
+        return false, "本地存档写入失败，头像框未保存"
+    end
+    PushFrame(frame_)
+    if unlocked then return true, "已解锁并装备头像框：" .. definition.name end
+    return true, string.format("「%s」解锁进度 %d/%d", definition.name,
+        frameProgress_[id], definition.adViews)
 end
 
 -- 首次进入时从云端恢复头像；本地已有档案则以本地为准，避免覆盖战绩。

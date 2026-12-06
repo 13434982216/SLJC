@@ -9,6 +9,7 @@ local NicknameUI = require("NicknameUI")
 local ProfileService = require("ProfileService")
 local ProfileUI = require("ProfileUI")
 local Avatars = require("AvatarCatalog")
+local Frames = require("AvatarFrameCatalog")
 
 local Page = {}
 
@@ -16,6 +17,9 @@ local Page = {}
 Page.Images = {
     medal = "image/runner_king_medal.png",
 }
+for _, frame in ipairs(Frames.List) do
+    if frame.path ~= "" then Page.Images[#Page.Images + 1] = frame.path end
+end
 
 local C = {
     text = { 236, 242, 240, 255 },
@@ -35,6 +39,20 @@ local MEDALS = {
     { 200, 210, 214, 255 },
     { 206, 152, 106, 255 },
 }
+
+--- 卡片头像统一按「内圈头像 + 外圈框」两层更新：有框时头像收小到框内。
+---@param card { avatarImg: Panel, frameImg: Panel }
+---@param avatarId string?
+---@param frameId string?
+function Page.ApplyAvatarVisual(card, avatarId, frameId)
+    local framePath = Frames.PathOf(frameId)
+    local hasFrame = framePath ~= ""
+    local inner = hasFrame and 42 or 52
+    card.avatarImg:SetStyle({ width = inner, height = inner, borderRadius = inner / 2,
+        backgroundImage = Avatars.PathOf(avatarId), borderColor = Avatars.ColorOf(avatarId) })
+    card.frameImg:SetStyle({ backgroundImage = framePath })
+    card.frameImg:SetVisible(hasFrame)
+end
 
 ---@type Panel?
 local root_ = nil
@@ -110,7 +128,8 @@ local Load
 local function OpenEntryProfile(entry, rank)
     if not entry then return end
     ProfileUI.Show({ userId = entry.userId, nickname = entry.nickname, balance = entry.balance,
-        avatar = entry.avatar, profile = entry.profile, isMe = entry.isMe, rank = rank })
+        avatar = entry.avatar, frame = entry.frame, profile = entry.profile,
+        isMe = entry.isMe, rank = rank })
 end
 
 local function ApplyViewMode()
@@ -195,8 +214,7 @@ local function ApplyResult(result)
             card.name:SetFontColor(entry.isMe and C.accent or C.text)
             card.money:SetText(Money.FormatMoney(entry.balance))
             card.money:SetFontColor(rank <= 3 and C.gold or C.text)
-            card.avatar:SetStyle({ backgroundImage = Avatars.PathOf(entry.avatar),
-                borderColor = Avatars.ColorOf(entry.avatar) })
+            Page.ApplyAvatarVisual(card, entry.avatar, entry.frame)
             local ratio = RatioOf(entry.balance, maxBalance)
             card.bar:SetStyle({ width = string.format("%.0f%%", math.max(3, ratio * 100)),
                 backgroundColor = entry.isMe and C.accent or (MEDALS[rank] or C.accentDim) })
@@ -276,10 +294,9 @@ function Page.UpdateLayout(force)
     local columns = inner >= 1080 and 4 or (inner >= 760 and 3 or (inner >= 480 and 2 or 1))
     local cardWidth = math.max(180, math.floor((inner - (columns - 1) * 10) / columns))
     local cardHeight = compact and 82 or 92
-    local avatarSize = compact and 44 or 52
+    -- 头像容器固定 60，内圈尺寸由是否有头像框在 ApplyAvatarVisual 里决定。
     for _, card in ipairs(cards_) do
         card.card:SetStyle({ width = cardWidth, height = cardHeight })
-        card.avatar:SetStyle({ width = avatarSize, height = avatarSize, borderRadius = avatarSize / 2 })
     end
 end
 
@@ -314,8 +331,7 @@ function Page.OnProfileChanged()
         local card = cards_[index]
         if card then
             if nickname and nickname ~= "" then card.name:SetText(nickname .. "（我）") end
-            card.avatar:SetStyle({ backgroundImage = Avatars.PathOf(avatar),
-                borderColor = Avatars.ColorOf(avatar) })
+            Page.ApplyAvatarVisual(card, avatar, ProfileService.GetFrame())
         end
     end
     loaded_ = false
@@ -389,9 +405,14 @@ end
 ---@param index number
 ---@return Panel
 local function Card(index)
-    local avatar = UI.Panel { id = "leaderboardCardAvatar" .. index, width = 52, height = 52,
+    local avatarImg = UI.Panel { id = "leaderboardCardAvatar" .. index, width = 52, height = 52,
         borderRadius = 26, flexShrink = 0, backgroundImage = Avatars.PathOf(nil), backgroundFit = "cover",
         borderWidth = 2, borderColor = C.line, pointerEvents = "none" }
+    local frameImg = UI.Panel { id = "leaderboardCardFrame" .. index, position = "absolute",
+        left = 0, top = 0, width = 60, height = 60, backgroundImage = "", backgroundFit = "contain",
+        pointerEvents = "none", visible = false }
+    local avatar = UI.Panel { width = 60, height = 60, flexShrink = 0, justifyContent = "center",
+        alignItems = "center", pointerEvents = "none", children = { avatarImg, frameImg } }
     local rank = Text("leaderboardCardRank" .. index, tostring(index), 15, C.dim,
         { flexShrink = 0, fontWeight = "bold" })
     local name = Text("leaderboardCardName" .. index, "", 13, C.text,
@@ -415,7 +436,8 @@ local function Card(index)
                 bar,
             } },
         } }
-    cards_[index] = { card = card, avatar = avatar, rank = rank, name = name, money = money, bar = bar }
+    cards_[index] = { card = card, avatar = avatar, avatarImg = avatarImg, frameImg = frameImg,
+        rank = rank, name = name, money = money, bar = bar }
     return card
 end
 

@@ -7,11 +7,16 @@ local NicknameService = require("NicknameService")
 local NicknameUI = require("NicknameUI")
 local ProfileService = require("ProfileService")
 local Avatars = require("AvatarCatalog")
+local Frames = require("AvatarFrameCatalog")
+local Ad = require("SafeCaseAd")
 
 local Page = {}
 
 Page.Images = {}
 for _, avatar in ipairs(Avatars.List) do Page.Images[#Page.Images + 1] = avatar.path end
+for _, frame in ipairs(Frames.List) do
+    if frame.path ~= "" then Page.Images[#Page.Images + 1] = frame.path end
+end
 
 local C = {
     bg = { 9, 14, 16, 255 },
@@ -34,12 +39,29 @@ local content_ = nil
 local picker_ = nil
 ---@type Panel?
 local pickerGrid_ = nil
+---@type Panel?
+local framesGrid_ = nil
+---@type Panel?
+local tabAvatars_ = nil
+---@type Label?
+local tabAvatarsLabel_ = nil
+---@type Panel?
+local tabFrames_ = nil
+---@type Label?
+local tabFramesLabel_ = nil
+local pickerTab_ = "avatars"
+---@type SafeCaseAdRequest?
+local adRequest_ = nil
+---@type string?
+local adPendingFrame_ = nil
 ---@type Panel[]
 local statCards_ = {}
 ---@type Panel[]
 local pickerTiles_ = {}
 ---@type string[]
 local pickerTileIds_ = {}
+---@type { id: string, tile: Panel, status: Label, circle: Panel, layer: Panel, size: number }[]
+local frameTiles_ = {}
 local onBack_ = function() end
 local onProfileChanged_ = function() end
 local viewingSelf_ = true
@@ -82,6 +104,23 @@ local function AvatarCircle(path, size, color)
         pointerEvents = "none" }
 end
 
+--- 头像叠加头像框：有框时头像收进框内，框作为覆盖层按 contain 缩放，中心镂空透出头像。
+---@param path string
+---@param size number
+---@param color number[]
+---@param framePath string?
+---@return Panel
+local function AvatarStack(path, size, color, framePath)
+    local hasFrame = framePath ~= nil and framePath ~= ""
+    local inner = hasFrame and math.floor(size * 0.70) or size
+    local circle = AvatarCircle(path, inner, color)
+    local layer = UI.Panel { position = "absolute", left = 0, top = 0, width = size, height = size,
+        backgroundImage = framePath or "", backgroundFit = "contain", pointerEvents = "none",
+        visible = hasFrame }
+    return UI.Panel { width = size, height = size, flexShrink = 0, justifyContent = "center",
+        alignItems = "center", pointerEvents = "none", children = { circle, layer } }
+end
+
 local function FormatMoney(value)
     return Money.FormatMoney(value)
 end
@@ -107,14 +146,60 @@ local function SelectAvatar(id)
     onProfileChanged_()
 end
 
-local function OpenPicker()
-    if not picker_ then return end
-    picker_:Show()
-    Page.UpdateLayout(true)
-end
-
 local function ClosePicker()
     if picker_ then picker_:Hide() end
+end
+
+local function ApplyPickerTab()
+    if pickerGrid_ then pickerGrid_:SetVisible(pickerTab_ == "avatars") end
+    if framesGrid_ then framesGrid_:SetVisible(pickerTab_ == "frames") end
+    local function Style(tab, label, active)
+        if tab then
+            tab:SetStyle({ borderColor = active and C.accent or C.line,
+                backgroundColor = active and C.surfaceHi or C.surface })
+        end
+        if label then label:SetFontColor(active and C.accent or C.dim) end
+    end
+    Style(tabAvatars_, tabAvatarsLabel_, pickerTab_ == "avatars")
+    Style(tabFrames_, tabFramesLabel_, pickerTab_ == "frames")
+end
+
+--- 框格预览跟随当前头像刷新；未解锁的框降低透明度，但外形仍可预览。
+local function RefreshFramePicker()
+    local equipped = ProfileService.GetFrame()
+    local avatarPath = Avatars.PathOf(ProfileService.GetAvatar())
+    local avatarColor = Avatars.ColorOf(ProfileService.GetAvatar())
+    for _, item in ipairs(frameTiles_) do
+        local definition = Frames.Get(item.id)
+        if definition then
+            local unlocked = ProfileService.IsFrameUnlocked(item.id)
+            local active = equipped == item.id
+            local busy = adRequest_ ~= nil and adPendingFrame_ == item.id
+            item.tile:SetStyle({ borderColor = active and definition.color or C.line,
+                backgroundColor = active and C.surfaceHi or C.surface })
+            if busy then
+                item.status:SetText("广告播放中…")
+                item.status:SetFontColor(C.gold)
+            elseif active then
+                item.status:SetText("使用中")
+                item.status:SetFontColor(C.accent)
+            elseif unlocked then
+                item.status:SetText("点击装备")
+                item.status:SetFontColor(C.dim)
+            else
+                item.status:SetText(string.format("看广告解锁 %d/%d",
+                    ProfileService.GetFrameProgress(item.id), definition.adViews))
+                item.status:SetFontColor(definition.color)
+            end
+            local hasFrame = definition.path ~= ""
+            local inner = hasFrame and math.floor(item.size * 0.70) or item.size
+            local opacity = unlocked and 1 or 0.55
+            item.circle:SetStyle({ width = inner, height = inner, borderRadius = inner / 2,
+                backgroundImage = avatarPath, borderColor = avatarColor, opacity = opacity })
+            item.layer:SetStyle({ backgroundImage = definition.path, opacity = opacity })
+            item.layer:SetVisible(hasFrame)
+        end
+    end
 end
 
 -- 选中态在每次打开选择器时刷新一次，切换头像后也能立即看到高亮。
@@ -126,6 +211,49 @@ local function RefreshPicker()
         tile:SetStyle({ borderColor = active and Avatars.ColorOf(id) or C.line,
             backgroundColor = active and C.surfaceHi or C.surface })
     end
+    RefreshFramePicker()
+end
+
+--- 看一次激励广告解锁头像框：完整观看才累加进度，达标后自动装备。
+---@param id string
+local function StartFrameAd(id)
+    if adRequest_ then
+        UI.Toast.Show("广告播放中，请稍候", { duration = 2, variant = "info" })
+        return
+    end
+    local request
+    adPendingFrame_ = id
+    local function Finish(result)
+        -- 回调可能在同一帧同步触发，此时 adRequest_ 还没赋值，按 request 与 id 收口。
+        if adRequest_ == request then adRequest_ = nil end
+        if adPendingFrame_ == id then adPendingFrame_ = nil end
+        RefreshFramePicker()
+        if result and result.success == true then
+            local ok, message = ProfileService.WatchFrameAd(id)
+            UI.Toast.Show(message, { duration = 3, variant = ok and "success" or "error" })
+            if ok then
+                Refresh()
+                onProfileChanged_()
+            end
+        else
+            UI.Toast.Show(Ad.Describe(result), { duration = 3, variant = "error" })
+        end
+    end
+    request = Ad.Show(Finish)
+    if request:IsCompleted() then
+        adRequest_, adPendingFrame_ = nil, nil
+    else
+        adRequest_ = request
+    end
+    RefreshFramePicker()
+end
+
+local function OpenPicker()
+    if not picker_ then return end
+    RefreshPicker()
+    ApplyPickerTab()
+    picker_:Show()
+    Page.UpdateLayout(true)
 end
 
 -- ============================================================================
@@ -237,6 +365,9 @@ local function Identity()
         rank = currentEntry_ and currentEntry_.rank or nil
     end
     local definition = Avatars.Get(avatarId) or Avatars.Get(Avatars.DEFAULT_ID) --[[@as AvatarDefinition]]
+    local frameId = viewingSelf_ and ProfileService.GetFrame()
+        or (currentEntry_ and currentEntry_.frame) or Frames.DEFAULT_ID
+    local frameDefinition = Frames.Get(frameId) or Frames.Get(Frames.DEFAULT_ID) --[[@as AvatarFrameDefinition]]
     local actions = UI.Panel { id = "profileActions", flexDirection = "row", gap = 8, flexShrink = 0,
         visible = viewingSelf_, children = {
             Button("profileChangeAvatar", "更换头像", function() OpenPicker() end,
@@ -253,7 +384,7 @@ local function Identity()
     local identity = UI.Panel { id = "profileIdentity", width = "100%", flexShrink = 0, padding = 18, gap = 16,
         flexDirection = "row", alignItems = "center", borderWidth = 1, borderColor = C.line,
         backgroundColor = C.surface, children = {
-            AvatarCircle(definition.path, 86, definition.color),
+            AvatarStack(definition.path, 86, definition.color, frameDefinition.path),
             UI.Panel { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 4, children = {
                 UI.Panel { flexDirection = "row", alignItems = "center", gap = 10, children = {
                     Text("profileNickname", nickname, 22, C.text, { fontWeight = "bold", maxLines = 1 }),
@@ -268,6 +399,9 @@ local function Identity()
                     Text(nil, "信用点", 9, C.dim, { height = 28, verticalAlign = "middle" }),
                 } },
                 Text(nil, definition.tip, 9, C.faint,
+                    { width = "100%", whiteSpace = "normal" }),
+                Text(nil, frameDefinition.id == Frames.DEFAULT_ID and "未佩戴头像框"
+                    or ("头像框 · " .. frameDefinition.name), 9, frameDefinition.color,
                     { width = "100%", whiteSpace = "normal" }),
             } },
             actions,
@@ -340,7 +474,16 @@ function Page.HandleKey(key)
     return true
 end
 
-function Page.Update()
+---@param dt number?
+function Page.Update(dt)
+    -- 广告回调可能永不返回，这里每帧驱动超时收口。
+    if adRequest_ then
+        adRequest_:Update(dt or 0)
+        if adRequest_:IsCompleted() then
+            adRequest_, adPendingFrame_ = nil, nil
+            RefreshFramePicker()
+        end
+    end
     if Page.IsVisible() then Page.UpdateLayout(false) end
 end
 
@@ -368,13 +511,19 @@ function Page.UpdateLayout(force)
     local columns = inner >= 980 and 4 or (inner >= 620 and 2 or 1)
     local cardWidth = math.max(160, math.floor((inner - (columns - 1) * 10) / columns) - 2)
     for _, card in ipairs(statCards_) do card:SetWidth(cardWidth) end
-    -- 头像选择器：窄屏两列，宽屏四列。
+    -- 头像选择器：窄屏两列，宽屏四列；头像框三列或两列。
     if pickerGrid_ then
         local pickerWidth = math.min(760, math.max(300, inner - 24))
         local cols = pickerWidth >= 620 and 4 or 2
         local tileWidth = math.floor((pickerWidth - (cols - 1) * 10) / cols)
         for _, tile in ipairs(pickerTiles_) do tile:SetWidth(tileWidth) end
         pickerGrid_:SetStyle({ width = pickerWidth })
+        if framesGrid_ then
+            local frameCols = pickerWidth >= 620 and 3 or 2
+            local frameWidth = math.floor((pickerWidth - (frameCols - 1) * 10) / frameCols)
+            for _, item in ipairs(frameTiles_) do item.tile:SetWidth(frameWidth) end
+            framesGrid_:SetStyle({ width = pickerWidth })
+        end
     end
 end
 
@@ -404,8 +553,8 @@ function Page.Build(onBack, onProfileChanged)
     local scroll = UI.ScrollView { id = "profileScroll", width = "100%", flexGrow = 1, flexBasis = 0,
         minHeight = 0, scrollY = true, bounces = false, paddingRight = 8, children = { content_ } }
 
-    -- 头像选择器：全屏遮罩 + 居中卡片。
-    pickerTiles_, pickerTileIds_ = {}, {}
+    -- 头像选择器：全屏遮罩 + 居中卡片，分「头像」与「头像框」两个标签页。
+    pickerTiles_, pickerTileIds_, frameTiles_ = {}, {}, {}
     local tiles = {}
     for _, avatar in ipairs(Avatars.List) do
         local tile = UI.Panel { id = "profileAvatar_" .. avatar.id, flexShrink = 0, padding = 10, gap = 6,
@@ -424,17 +573,87 @@ function Page.Build(onBack, onProfileChanged)
     end
     pickerGrid_ = UI.Panel { id = "profileAvatarGrid", flexShrink = 0, flexDirection = "row", flexWrap = "wrap",
         gap = 10, justifyContent = "center", children = tiles }
+
+    -- 头像框标签页：每格用「当前头像 + 该框」实时预览，锁定的框同样可看外观。
+    local frameTileList = {}
+    for _, frame in ipairs(Frames.List) do
+        local hasFrame = frame.path ~= ""
+        local size = 78
+        local inner = hasFrame and math.floor(size * 0.70) or size
+        local circle = AvatarCircle(Avatars.PathOf(ProfileService.GetAvatar()), inner,
+            Avatars.ColorOf(ProfileService.GetAvatar()))
+        local layer = UI.Panel { position = "absolute", left = 0, top = 0, width = size, height = size,
+            backgroundImage = frame.path, backgroundFit = "contain", pointerEvents = "none",
+            visible = hasFrame }
+        local preview = UI.Panel { width = size, height = size, flexShrink = 0,
+            justifyContent = "center", alignItems = "center", pointerEvents = "none",
+            children = { circle, layer } }
+        local status = Text(nil, "", 9, C.dim, { textAlign = "center", whiteSpace = "normal" })
+        local tile = UI.Panel { id = "profileFrame_" .. frame.id, flexShrink = 0, padding = 10, gap = 6,
+            alignItems = "center", borderWidth = 2, borderColor = C.line, backgroundColor = C.surface,
+            onClick = function(_, event)
+                if event and not event:IsPrimaryAction() then return end
+                if adRequest_ then
+                    UI.Toast.Show("广告播放中，请稍候", { duration = 2, variant = "info" })
+                    return
+                end
+                if ProfileService.IsFrameUnlocked(frame.id) then
+                    local ok, message = ProfileService.SetFrame(frame.id)
+                    UI.Toast.Show(message or (ok and "头像框已更换" or "头像框更换失败"),
+                        { duration = 2.5, variant = ok and "success" or "error" })
+                    if not ok then return end
+                    Refresh()
+                    onProfileChanged_()
+                else
+                    StartFrameAd(frame.id)
+                end
+            end, children = {
+                preview,
+                Text(nil, frame.name, 12, C.text, { fontWeight = "bold", textAlign = "center" }),
+                status,
+            } }
+        frameTileList[#frameTileList + 1] = tile
+        frameTiles_[#frameTiles_ + 1] = { id = frame.id, tile = tile, status = status,
+            circle = circle, layer = layer, size = size }
+    end
+    framesGrid_ = UI.Panel { id = "profileFrameGrid", flexShrink = 0, flexDirection = "row",
+        flexWrap = "wrap", gap = 10, justifyContent = "center", visible = false,
+        children = frameTileList }
+
+    local function PickerTab(id, text, tab)
+        local label = Text(nil, text, 12, C.dim, { fontWeight = "bold", pointerEvents = "none" })
+        local panel = UI.Panel { id = id, flexShrink = 0, height = 34, paddingHorizontal = 18,
+            justifyContent = "center", alignItems = "center", borderWidth = 1, borderColor = C.line,
+            backgroundColor = C.surface, children = { label },
+            onClick = function(_, event)
+                if event and not event:IsPrimaryAction() then return end
+                pickerTab_ = tab
+                ApplyPickerTab()
+                Page.UpdateLayout(true)
+            end }
+        return panel, label
+    end
+    tabAvatars_, tabAvatarsLabel_ = PickerTab("profileTabAvatars", "头像", "avatars")
+    tabFrames_, tabFramesLabel_ = PickerTab("profileTabFrames", "头像框", "frames")
+    local tabs = UI.Panel { flexDirection = "row", gap = 8, flexShrink = 0,
+        children = { tabAvatars_, tabFrames_ } }
+
     picker_ = UI.Panel { id = "profileAvatarPicker", position = "absolute", left = 0, top = 0, right = 0,
         bottom = 0, visible = false, zIndex = 5, pointerEvents = "auto", backgroundColor = { 0, 6, 8, 220 },
         alignItems = "center", justifyContent = "center", children = {
-            UI.Panel { width = "92%", maxWidth = 800, padding = 18, gap = 14, borderWidth = 1,
-                borderColor = C.line, backgroundColor = { 12, 20, 22, 255 }, children = {
+            UI.Panel { width = "92%", maxWidth = 800, maxHeight = "88%", padding = 18, gap = 14,
+                borderWidth = 1, borderColor = C.line, backgroundColor = { 12, 20, 22, 255 }, children = {
                     UI.Panel { width = "100%", flexDirection = "row", alignItems = "center", children = {
-                        Text(nil, "选择头像", 16, C.text, { fontWeight = "bold" }),
+                        Text(nil, "形象搭配", 16, C.text, { fontWeight = "bold" }),
                         UI.Spacer(),
-                        Text(nil, "选择后自动保存并同步到财富榜", 9, C.dim),
+                        Text(nil, "头像框需完整观看广告解锁", 9, C.dim),
                     } },
-                    pickerGrid_,
+                    tabs,
+                    UI.ScrollView { id = "profilePickerScroll", width = "100%", flexShrink = 1, minHeight = 0,
+                        scrollY = true, bounces = false, paddingRight = 6, children = {
+                            UI.Panel { width = "100%", gap = 10, flexShrink = 0,
+                                alignItems = "center", children = { pickerGrid_, framesGrid_ } },
+                        } },
                     Button("profileAvatarClose", "完成", function() ClosePicker() end,
                         { width = "100%", height = 38, fontSize = 11, borderColor = C.accent, textColor = C.accent }),
                 } },
