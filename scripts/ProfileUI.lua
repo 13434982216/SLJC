@@ -112,7 +112,7 @@ end
 ---@return Panel
 local function AvatarStack(path, size, color, framePath)
     local hasFrame = framePath ~= nil and framePath ~= ""
-    local inner = hasFrame and math.floor(size * 0.70) or size
+    local inner = hasFrame and math.floor(size * 0.76) or size
     local circle = AvatarCircle(path, inner, color)
     local layer = UI.Panel { position = "absolute", left = 0, top = 0, width = size, height = size,
         backgroundImage = framePath or "", backgroundFit = "contain", pointerEvents = "none",
@@ -192,7 +192,7 @@ local function RefreshFramePicker()
                 item.status:SetFontColor(definition.color)
             end
             local hasFrame = definition.path ~= ""
-            local inner = hasFrame and math.floor(item.size * 0.70) or item.size
+            local inner = hasFrame and math.floor(item.size * 0.76) or item.size
             local opacity = unlocked and 1 or 0.55
             item.circle:SetStyle({ width = inner, height = inner, borderRadius = inner / 2,
                 backgroundImage = avatarPath, borderColor = avatarColor, opacity = opacity })
@@ -579,7 +579,7 @@ function Page.Build(onBack, onProfileChanged)
     for _, frame in ipairs(Frames.List) do
         local hasFrame = frame.path ~= ""
         local size = 78
-        local inner = hasFrame and math.floor(size * 0.70) or size
+        local inner = hasFrame and math.floor(size * 0.76) or size
         local circle = AvatarCircle(Avatars.PathOf(ProfileService.GetAvatar()), inner,
             Avatars.ColorOf(ProfileService.GetAvatar()))
         local layer = UI.Panel { position = "absolute", left = 0, top = 0, width = size, height = size,

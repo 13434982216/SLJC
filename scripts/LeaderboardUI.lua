@@ -47,7 +47,7 @@ local MEDALS = {
 function Page.ApplyAvatarVisual(card, avatarId, frameId)
     local framePath = Frames.PathOf(frameId)
     local hasFrame = framePath ~= ""
-    local inner = hasFrame and 42 or 52
+    local inner = hasFrame and 46 or 52
     card.avatarImg:SetStyle({ width = inner, height = inner, borderRadius = inner / 2,
         backgroundImage = Avatars.PathOf(avatarId), borderColor = Avatars.ColorOf(avatarId) })
     card.frameImg:SetStyle({ backgroundImage = framePath })
