@@ -1,6 +1,7 @@
 -- 全景看房：相机固定在天空球球心，拖动只旋转视角，得到“站在房间里环视一周”的效果。
 -- 3D 场景只在打开时创建并挂上视口，退出立即摘下，避免影响其他纯 UI 界面。
 local UI = require("urhox-libs/UI")
+local PlatformUtils = require("urhox-libs/Platform/PlatformUtils")
 
 local PanoramaView = {}
 
@@ -12,6 +13,23 @@ local MIN_PITCH, MAX_PITCH = -78.0, 78.0
 local INERTIA_DAMPING = 5.5
 local UI_ROOT_BG = { 8, 9, 10, 255 }
 local UI_ROOT_TRANSPARENT = { 0, 0, 0, 0 }
+
+-- 手机 GPU 填充率有限：全景只有一张天空盒，按短边限制 3D 渲染分辨率即可，UI 仍按原生分辨率绘制。
+local MOBILE_RENDER_SHORT_SIDE = 640
+-- 画面静止时不需要 60fps，降帧能显著减少发热和耗电；拖动/惯性期间保持原始帧率。
+local MOBILE_IDLE_FPS = 30
+local IDLE_FPS_DELAY = 1.0
+
+-- 全景只需要场景 pass 与最终合成。DOF、FXAA、自动曝光、额外泛光组和水面链路对单张天空盒没有意义，
+-- 禁用后手机可以少跑十几到几十个全屏 pass。保留默认泛光模式那组，它同时承担色调映射合成。
+---@type string[]
+local UNUSED_RENDER_TAGS = {
+    "DOF", "FXAA2", "AutoExposure",
+    "BloomHDRPlus", "BloomHDRUE",
+    "GaussianBlur", "Underwater",
+    "Water Background Depth", "Water Background Color", "Water Surface",
+    "Water Medium Source", "Water Medium", "Water Medium Half", "Water Medium Composite",
+}
 
 local visible_ = false
 local built_ = false
@@ -29,6 +47,14 @@ local scene_ = nil
 local cameraNode_ = nil
 ---@type Camera?
 local camera_ = nil
+---@type RenderPath?
+local renderPath_ = nil
+
+local mobile_ = PlatformUtils.IsMobilePlatform()
+local prevShortSide_ = 0
+local prevMaxFps_ = 0
+local fpsLimited_ = false
+local idleTime_ = 0.0
 
 local yaw_ = 0.0
 local pitch_ = 0.0
@@ -82,6 +108,27 @@ local function EnsureScene()
     skybox:SetMaterial(mat)
 
     print("[全景] 3D 天空球已创建，贴图 " .. PANORAMA_TEXTURE)
+end
+
+---@return RenderPath?
+local function GetLightRenderPath()
+    if renderPath_ then return renderPath_ end
+    local base = renderer.defaultRenderPath
+    if not base then return nil end
+    local path = base:Clone()
+    for _, tag in ipairs(UNUSED_RENDER_TAGS) do
+        if path:IsAdded(tag) then path:SetEnabled(tag, false) end
+    end
+    renderPath_ = path
+    return path
+end
+
+---@param limited boolean
+local function SetIdleFrameRate(limited)
+    if limited == fpsLimited_ then return end
+    if limited then prevMaxFps_ = engine:GetMaxFps() end
+    fpsLimited_ = limited
+    engine:SetMaxFps(limited and MOBILE_IDLE_FPS or prevMaxFps_)
 end
 
 -- Quaternion 的欧拉角参数按“度”解释（实测 90 才是 90°），与脚手架写法一致。
@@ -172,6 +219,8 @@ function PanoramaView.Build(onClose)
         lastX_, lastY_ = event.x / UI.GetScale(), event.y / UI.GetScale()
         movedSinceDown_ = 0.0
         velocityYaw_, velocityPitch_ = 0.0, 0.0
+        idleTime_ = 0.0
+        SetIdleFrameRate(false)
         SetHintVisible(false)
     end
     screen.props.onPointerMove = function(event)
@@ -219,8 +268,19 @@ function PanoramaView.Show()
     EnsureScene()
     local scene = scene_ --[[@as Scene]]
     local cam = camera_ --[[@as Camera]]
-    local viewport = Viewport:new(scene, cam)
+    local path = GetLightRenderPath()
+    local viewport
+    if path then
+        viewport = Viewport:new(scene, cam, path)
+    else
+        viewport = Viewport:new(scene, cam)
+    end
     renderer:SetViewport(0, viewport)
+
+    if mobile_ then
+        prevShortSide_ = renderer:GetMaxRenderShortSide()
+        renderer:SetMaxRenderShortSide(MOBILE_RENDER_SHORT_SIDE)
+    end
 
     local uiRoot = UI.GetRoot()
     if uiRoot then uiRoot:SetStyle({ backgroundColor = UI_ROOT_TRANSPARENT }) end
@@ -228,6 +288,8 @@ function PanoramaView.Show()
     dragging_ = false
     dragPointer_ = -1
     velocityYaw_, velocityPitch_ = 0.0, 0.0
+    idleTime_ = 0.0
+    SetIdleFrameRate(false)
     hintTimer_ = 0.0
     SetHintVisible(true)
     ResetView()
@@ -242,6 +304,8 @@ function PanoramaView.Hide()
     dragPointer_ = -1
 
     renderer:SetNumViewports(0)
+    if mobile_ then renderer:SetMaxRenderShortSide(prevShortSide_) end
+    SetIdleFrameRate(false)
     local uiRoot = UI.GetRoot()
     if uiRoot then uiRoot:SetStyle({ backgroundColor = UI_ROOT_BG }) end
     if root_ then root_:Hide() end
@@ -257,6 +321,17 @@ end
 function PanoramaView.Update(dt)
     if not visible_ or not scene_ then return end
     clock_ = clock_ + dt
+
+    if mobile_ then
+        local moving = dragging_ or math.abs(velocityYaw_) > 0.5 or math.abs(velocityPitch_) > 0.5
+        if moving then
+            idleTime_ = 0.0
+            SetIdleFrameRate(false)
+        else
+            idleTime_ = idleTime_ + dt
+            if idleTime_ > IDLE_FPS_DELAY then SetIdleFrameRate(true) end
+        end
+    end
 
     if not dragging_ and (math.abs(velocityYaw_) > 0.5 or math.abs(velocityPitch_) > 0.5) then
         yaw_ = yaw_ + velocityYaw_ * dt
