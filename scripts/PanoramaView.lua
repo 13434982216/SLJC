@@ -26,9 +26,6 @@ local IDLE_FPS_DELAY = 1.0
 local UNUSED_RENDER_TAGS = {
     "DOF", "FXAA2",
     "BloomHDRPlus", "BloomHDRUE",
-    "GaussianBlur", "Underwater",
-    "Water Background Depth", "Water Background Color", "Water Surface",
-    "Water Medium Source", "Water Medium", "Water Medium Half", "Water Medium Composite",
 }
 
 local visible_ = false
@@ -112,7 +109,6 @@ end
 
 ---@return RenderPath?
 local function GetLightRenderPath()
-    if true then return nil end -- DIAG: 临时使用默认渲染路径
     if renderPath_ then return renderPath_ end
     local base = renderer.defaultRenderPath
     if not base then return nil end
