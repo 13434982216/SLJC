@@ -384,7 +384,7 @@ local function Identity()
     local identity = UI.Panel { id = "profileIdentity", width = "100%", flexShrink = 0, padding = 18, gap = 16,
         flexDirection = "row", alignItems = "center", borderWidth = 1, borderColor = C.line,
         backgroundColor = C.surface, children = {
-            AvatarStack(definition.path, 86, definition.color, frameDefinition.path),
+            AvatarStack(definition.path, 100, definition.color, frameDefinition.path),
             UI.Panel { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 4, children = {
                 UI.Panel { flexDirection = "row", alignItems = "center", gap = 10, children = {
                     Text("profileNickname", nickname, 22, C.text, { fontWeight = "bold", maxLines = 1 }),

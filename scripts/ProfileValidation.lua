@@ -1,6 +1,7 @@
 -- 仅通过 -validate-test 运行：校验头像目录与玩家档案（战绩 / 头像 / 存档往返）。
 -- 运行前备份 player_profile.json，结束后原样恢复，不污染玩家数据。
 local Avatars = require("AvatarCatalog")
+local Frames = require("AvatarFrameCatalog")
 local ProfileService = require("ProfileService")
 
 ---@type { atFrame: fun(frame: integer, callback: function), finish: fun(), assert: fun(value: any, message: string?) }
@@ -56,6 +57,37 @@ local function Run()
     V.assert(ProfileService.GetAvatar() == "gold_mole", "头像应立即生效")
     V.assert(ProfileService.SetAvatar("not_exists") == false, "未知头像应被拒绝")
     V.assert(ProfileService.GetAvatar() == "gold_mole", "拒绝后头像不应变化")
+
+    -- 头像框：目录唯一、默认无框、装饰框需完整看广告解锁并自动装备、随存档恢复。
+    V.assert(Frames.Get(Frames.DEFAULT_ID) ~= nil, "默认头像框应存在")
+    V.assert(ProfileService.GetFrame() == Frames.DEFAULT_ID, "新档案应默认无框")
+    V.assert(#Frames.List >= 7, "应提供至少 6 个广告头像框")
+    local frameSeen = {}
+    for _, frame in ipairs(Frames.List) do
+        V.assert(not frameSeen[frame.id], "头像框 id 不能重复：" .. tostring(frame.id))
+        frameSeen[frame.id] = true
+        V.assert(type(frame.name) == "string" and frame.name ~= "", "头像框缺少名称")
+        V.assert(type(frame.color) == "table", "头像框缺少强调色")
+        V.assert(type(frame.adViews) == "number" and frame.adViews >= 0, "头像框广告次数非法")
+        if frame.id ~= Frames.DEFAULT_ID then
+            V.assert(frame.path ~= "", "装饰头像框缺少图片路径")
+        end
+    end
+    V.assert(Frames.Get("unknown_frame") == nil, "未知头像框 id 应返回 nil")
+    local targetFrame = "gold_gear"
+    V.assert(ProfileService.IsFrameUnlocked(targetFrame) == false, "未看广告不应解锁装饰框")
+    V.assert(ProfileService.SetFrame(targetFrame) == false, "未解锁的框应拒绝装备")
+    V.assert(ProfileService.GetFrame() == Frames.DEFAULT_ID, "拒绝后不应改变头像框")
+    local watched, watchMessage = ProfileService.WatchFrameAd(targetFrame)
+    V.assert(watched == true, "看广告后应解锁头像框：" .. tostring(watchMessage))
+    V.assert(ProfileService.IsFrameUnlocked(targetFrame) == true, "广告后应解锁")
+    V.assert(ProfileService.GetFrame() == targetFrame, "解锁后应自动装备")
+    ProfileService.Stop()
+    ProfileService.Start()
+    V.assert(ProfileService.GetFrame() == targetFrame, "头像框应随存档恢复")
+    V.assert(ProfileService.SetFrame(Frames.DEFAULT_ID) == true, "应可取消头像框")
+    V.assert(ProfileService.GetFrame() == Frames.DEFAULT_ID, "取消后应回到无框")
+    V.assert(ProfileService.SetFrame(targetFrame) == true, "已解锁的框应可再次装备")
 
     -- 战绩：成功 / 丢包 / 失败三种结算各记一次。
     ProfileService.RecordRun({ map = "鹰嘴坝区", mode = "机密", total = 1000, cash = 400,
