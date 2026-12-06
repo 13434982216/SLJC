@@ -112,6 +112,7 @@ end
 
 ---@return RenderPath?
 local function GetLightRenderPath()
+    if true then return nil end -- DIAG: 临时使用默认渲染路径
     if renderPath_ then return renderPath_ end
     local base = renderer.defaultRenderPath
     if not base then return nil end
