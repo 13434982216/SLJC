@@ -73,13 +73,15 @@ local onClose_ = function() end
 local onOpenSafe_ = function() end
 ---@type fun(): boolean
 local isSafeCleared_ = function() return false end
+---@type fun(): boolean
+local isSafeSearched_ = function() return false end
 
 local titleText_ = "行政楼 · 客房"
 local playerX_, playerZ_ = SPAWN_X, SPAWN_Z
 local yaw_, pitch_ = 0.0, 0.0
 local nearSafe_ = false
 local doorOpen_, doorOpenTarget_ = 0.0, 0.0
-local promptCleared_ = false
+local promptState_ = ""
 local clock_ = 0.0
 
 local prevShortSide_ = 0
@@ -351,10 +353,20 @@ local function RefreshPrompt()
         return
     end
     local cleared = isSafeCleared_()
-    if cleared ~= promptCleared_ then
-        promptCleared_ = cleared
-        promptLabel_:SetText(cleared and "保险箱已搜空" or "客房保险箱 · 待破解")
-        promptLabel_:SetFontColor(cleared and { 130, 148, 146, 255 } or { 224, 237, 235, 255 })
+    local searched = isSafeSearched_()
+    local state = cleared and "empty" or searched and "opened" or "locked"
+    if state ~= promptState_ then
+        promptState_ = state
+        if state == "empty" then
+            promptLabel_:SetText("保险箱已搜空")
+            promptLabel_:SetFontColor({ 130, 148, 146, 255 })
+        elseif state == "opened" then
+            promptLabel_:SetText("保险箱已破解 · 继续搜刮")
+            promptLabel_:SetFontColor({ 224, 237, 235, 255 })
+        else
+            promptLabel_:SetText("客房保险箱 · 待破解")
+            promptLabel_:SetFontColor({ 224, 237, 235, 255 })
+        end
     end
     -- 不能只在状态切换时刷新按钮：首次靠近时 cleared 仍是 false，按钮必须此时出现。
     interactButton_:SetVisible(not cleared)
@@ -365,6 +377,7 @@ end
 ---@field title string?
 ---@field onOpenSafe fun()|nil
 ---@field isSafeCleared fun(): boolean|nil
+---@field isSafeSearched fun(): boolean|nil
 
 ---@param onClose fun()|nil
 ---@param options RoomViewOptions|nil
@@ -376,6 +389,7 @@ function RoomView.Build(onClose, options)
     if options then opts = options end
     onOpenSafe_ = opts.onOpenSafe or function() end
     isSafeCleared_ = opts.isSafeCleared or function() return false end
+    isSafeSearched_ = opts.isSafeSearched or function() return false end
     titleText_ = opts.title or titleText_
     if built_ then return root_ --[[@as Panel]] end
     built_ = true
@@ -464,7 +478,6 @@ function RoomView.Build(onClose, options)
                 yaw_ = yaw_ + deltaYaw
                 pitch_ = Clamp(pitch_ + deltaPitch, -PITCH_LIMIT, PITCH_LIMIT)
             end,
-            on_tap = function() RoomView.Interact() end,
         })
         lookArea_:setVisible(false)
         lookArea_:setEnabled(false)
@@ -493,8 +506,9 @@ function RoomView.Show()
     playerX_, playerZ_ = SPAWN_X, SPAWN_Z
     yaw_, pitch_ = 0.0, 0.0
     nearSafe_ = false
-    promptCleared_ = false
-    doorOpenTarget_ = isSafeCleared_() and 1.0 or 0.0
+    promptState_ = ""
+    -- 已破解过就保持柜门打开；只有完全搜空才显示空箱。
+    doorOpenTarget_ = isSafeSearched_() and 1.0 or 0.0
     doorOpen_ = doorOpenTarget_
     if doorPivot_ then doorPivot_.rotation = Quaternion(-68.0 * doorOpen_, Vector3.UP) end
     ApplyCamera()
@@ -603,8 +617,8 @@ function RoomView.Update(dt)
     nearSafe_ = dxSafe * dxSafe + dzSafe * dzSafe <= SAFE_INTERACT_DISTANCE * SAFE_INTERACT_DISTANCE
     RefreshPrompt()
 
-    -- 搜空后柜门缓缓打开；同时保持密码键盘呼吸，作为可交互提示。
-    doorOpenTarget_ = isSafeCleared_() and 1.0 or 0.0
+    -- 破解后柜门缓缓打开；同时保持密码键盘呼吸，作为可交互提示。
+    doorOpenTarget_ = isSafeSearched_() and 1.0 or 0.0
     if math.abs(doorOpenTarget_ - doorOpen_) > 0.001 then
         local step = math.min(1.0, dt * 5.0)
         doorOpen_ = doorOpen_ + (doorOpenTarget_ - doorOpen_) * step

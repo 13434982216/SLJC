@@ -477,6 +477,10 @@ function CreateUI()
             local room = ActionSession.GetRoomInfo()
             return room ~= nil and ActionSession.IsLootCleared(room.chest)
         end,
+        isSafeSearched = function()
+            local room = ActionSession.GetRoomInfo()
+            return room ~= nil and ActionSession.IsLootSearched(room.chest)
+        end,
     }))
     raidHud_ = CreateRaidHud()
     uiRoot_:AddChild(raidHud_)
