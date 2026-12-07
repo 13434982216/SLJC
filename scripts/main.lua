@@ -470,8 +470,9 @@ function CreateUI()
             if not ActionSession.IsActive() or ActionSession.HasEnded() then return end
             local room = ActionSession.GetRoomInfo()
             if not room then return end
-            RoomView.Hide(true)
+            -- 先确认保险箱预览确实打开，再收起 3D 场景，避免异常时把玩家留在空场景。
             ShowSafePreview(room.chest)
+            if chestViewport_ and chestViewport_:IsVisible() then RoomView.Hide(true) end
         end,
         isSafeCleared = function()
             local room = ActionSession.GetRoomInfo()
