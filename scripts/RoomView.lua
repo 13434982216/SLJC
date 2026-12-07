@@ -355,8 +355,9 @@ local function RefreshPrompt()
         promptCleared_ = cleared
         promptLabel_:SetText(cleared and "保险箱已搜空" or "客房保险箱 · 待破解")
         promptLabel_:SetFontColor(cleared and { 130, 148, 146, 255 } or { 224, 237, 235, 255 })
-        interactButton_:SetVisible(not cleared)
     end
+    -- 不能只在状态切换时刷新按钮：首次靠近时 cleared 仍是 false，按钮必须此时出现。
+    interactButton_:SetVisible(not cleared)
     promptPanel_:Show()
 end
 
