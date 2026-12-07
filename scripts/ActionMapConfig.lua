@@ -15,6 +15,13 @@ local Config = {}
 ---@field lockStyle string? wall 为联锁行动柜墙，未设置时保留原保险箱
 ---@field doors integer? 柜墙可开启柜门数；占用 chest 起的连续容器编号
 
+---@class ActionRoomMarker
+---@field name string 3D 房间内保险箱名称
+---@field title string 3D 房间标题（驾驶舱/客房）
+---@field x number
+---@field y number
+---@field chest integer 独立容器编号，不占用 safes 与补给点位
+
 ---@class ActionMapDefinition
 ---@field id string
 ---@field name string
@@ -25,6 +32,7 @@ local Config = {}
 ---@field safes ActionSafeMarker[]
 ---@field exit {x: number, y: number, name: string}
 ---@field dropExit {x: number, y: number, name: string}
+---@field room ActionRoomMarker? 需刷房卡进入的 3D 房间入口，仅部分地图提供
 
 ---@type table<string, ActionMapDefinition>
 local maps = {
@@ -63,6 +71,9 @@ local maps = {
             -- 保管区一排 10 个柜门各自一个容器：27–36，整墙共用一个倒计时。
             { name = "坝顶 · 联锁保管区", x = 0.562, y = 0.170, chest = 27, lockStyle = "wall", doors = 10 },
         },
+        -- 行政楼上方的房卡客房：地图上以红色保险箱图标表示，进入后是可自由走动的 3D 房间。
+        room = { name = "行政楼 · 客房保险箱", title = "鹰嘴坝区 · 行政楼客房",
+            x = 0.545, y = 0.185, chest = 37 },
         exit = { x = 0.2607, y = 0.5722, name = "水泥厂西南 · 固定撤离点" },
         dropExit = { x = 0.845, y = 0.185, name = "坝区东北 · 丢包撤离点" },
     },

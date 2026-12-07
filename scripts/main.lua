@@ -28,7 +28,7 @@ local NicknameService = require("NicknameService")
 local NicknameUI = require("NicknameUI")
 local GameAudio = require("GameAudio")
 local AchievementService = require("AchievementService")
-local PanoramaView = require("PanoramaView")
+local RoomView = require("RoomView")
 
 local CONFIG = {
     Title = "箱中物",
@@ -347,8 +347,10 @@ function CreateUI()
     end, function() ExtractAction() end, function() OpenInventory() end, function()
         DropPackExtractAction()
     end, function()
+        local room = ActionSession.GetRoomInfo()
+        if not room or not ActionSession.IsActive() or ActionSession.HasEnded() then return end
         ActionMapUI.Hide()
-        PanoramaView.Show()
+        RoomView.Show()
     end))
     uiRoot_:AddChild(ComputerUI.Build(function()
         ActionMapUI.Show()
@@ -458,10 +460,28 @@ function CreateUI()
     uiRoot_:AddChild(CodexUI.Build(function()
         TradeUI.Show()
     end))
-    uiRoot_:AddChild(PanoramaView.Build(function()
+    uiRoot_:AddChild(RoomView.Build(function()
         if ActionSession.HasEnded() then return end
         ActionMapUI.Show()
-    end))
+    end, {
+        title = "鹰嘴坝区 · 行政楼客房",
+        -- 房间里的实体保险箱走和地图保险箱相同的破解/搜刮流程。
+        onOpenSafe = function()
+            if not ActionSession.IsActive() or ActionSession.HasEnded() then return end
+            local room = ActionSession.GetRoomInfo()
+            if not room then return end
+            RoomView.Hide(true)
+            ShowSafePreview(room.chest)
+        end,
+        isSafeCleared = function()
+            local room = ActionSession.GetRoomInfo()
+            return room ~= nil and ActionSession.IsLootCleared(room.chest)
+        end,
+        getRemainingTime = function()
+            if not ActionSession.IsActive() or ActionSession.HasEnded() then return nil end
+            return ActionSession.GetRemainingTime()
+        end,
+    }))
     raidHud_ = CreateRaidHud()
     uiRoot_:AddChild(raidHud_)
     -- 换加载页但保留同一个 UI context，复用已预热图片。
@@ -907,14 +927,14 @@ function HandleUpdate(eventType, eventData)
         ActionSession.Update(dt)
         if ActionSession.IsTimeUp() then FailAction() end
     end
-    -- 行动结束（超时/撤离）时自动收起全景，避免 3D 场景盖住结算界面。
-    if PanoramaView.IsVisible() and ActionSession.HasEnded() then PanoramaView.Hide() end
+    -- 行动结束（超时/撤离）时自动收起 3D 客房，避免场景盖住结算界面。
+    if RoomView.IsVisible() and ActionSession.HasEnded() then RoomView.Hide() end
     UpdateRaidHud()
     ExtractionUI.UpdateLayout()
     ComputerUI.Update(dt)
     WishPoolUI.Update(dt)
     TreasureVaultUI.Update(dt)
-    PanoramaView.Update(dt)
+    RoomView.Update(dt)
     local wasLootVisible = LootUI.IsVisible()
     -- 保管区倒计时属于整片柜墙：搜刮、背包期间照常走动，超时立即锁死剩余柜门。
     DamSafeUI.Update(dt)
@@ -955,9 +975,10 @@ function HandleKeyDown(eventType, eventData)
     if not ResourcePreloader.IsReady() then return end
     if eventData:GetBool("Repeat") then return end
     local key = eventData:GetInt("Key")
-    -- 全景界面独占输入：Esc 只退出全景，不穿透到地图或其它面板。
-    if PanoramaView.IsVisible() then
-        if key == KEY_ESCAPE then PanoramaView.Hide() end
+    -- 3D 客房独占输入：Esc 返回地图，E 靠近保险箱时直接破解。
+    if RoomView.IsVisible() then
+        if key == KEY_ESCAPE then RoomView.Hide()
+        elseif key == KEY_E then RoomView.Interact() end
         return
     end
     -- 丢包撤离弹窗优先吞掉按键：Esc 只关弹窗，不退出地图。

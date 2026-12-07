@@ -98,6 +98,8 @@ local function IsChest(chest)
             local doors = safe.doors or 0
             if doors > 0 and chest > safe.chest and chest <= safe.chest + doors - 1 then return true end
         end
+        -- 3D 房间内的保险箱是独立容器，不参与地图点位编号。
+        if definition.room and chest == definition.room.chest then return true end
     end
     return false
 end
@@ -131,6 +133,9 @@ function Session.GetContainerInfo(chest)
                     modelIndex = 1, lockStyle = safe.lockStyle }
             end
         end
+        if definition.room and definition.room.chest == chest then
+            return { id = chest, pointId = "safe", name = definition.room.name, locked = true, modelIndex = 1 }
+        end
     end
     if chest <= SAFE_COUNT then
         return { id = chest, pointId = "safe", name = SAFE_NAMES[chest] or "物资容器", locked = true,
@@ -156,6 +161,13 @@ end
 
 function Session.GetContext()
     return { map = map_, mode = mode_, round = round_ }
+end
+
+--- 当前地图的房卡房间（含 3D 房间保险箱容器）；没有该入口的地图返回 nil。
+---@return ActionRoomMarker?
+function Session.GetRoomInfo()
+    local definition = MapConfig.Get(map_)
+    return definition and definition.room or nil
 end
 
 -- 摩斯解密是电脑专属访问门槛，不复用 locked（该字段还决定保险箱掉落池）。

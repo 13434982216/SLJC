@@ -41,6 +41,10 @@ ActionMapUI.Images = {
 ActionMapUI.SupplyPoints = currentMap_.supplies
 local AMBER = { 241, 184, 91, 255 }
 local GREEN = { 47, 239, 160, 255 }
+-- 房卡房间入口沿用保险箱图标的形状，但改成红色，和普通橙色保险箱区分开。
+local ROOM_RED = { 255, 92, 88, 255 }
+local ROOM_RED_BORDER = { 78, 22, 20, 255 }
+local ROOM_RED_INNER = { 104, 30, 26, 255 }
 -- 已搜空点位：图标整体去色压暗，再用一条红线划掉，远处也能看清哪些搜过了。
 local CLEARED_TINT = { 138, 141, 141, 255 }
 local NORMAL_TINT = { 255, 255, 255, 255 }
@@ -65,11 +69,10 @@ end
 local POINTS = currentMap_.safes
 local FIXED_EXIT = currentMap_.exit
 local DROP_EXIT = currentMap_.dropExit
--- 行政楼建筑群上方的全景入口；独立于保险箱/物资点位，不占用容器编号。
-local PANORAMA_POINT = { x = 0.545, y = 0.185 }
-local onPanorama_ = function() end
+-- 行政楼建筑群上方的房卡房间入口：独立于保险箱/物资点位，不占用容器编号。
+local onRoom_ = function() end
 ---@type Panel?
-local panoramaMarker_ = nil
+local roomMarker_ = nil
 ---@type Panel?
 local root_ = nil
 ---@type Panel?
@@ -178,10 +181,13 @@ local function ActivateNearest(event, fallback)
     if not event then fallback(); return end
     local closest, distance = fallback, math.huge
     for _, candidate in ipairs(markerActions_) do
-        local r = candidate.marker:GetAbsoluteLayout()
-        if event.x >= r.x and event.x <= r.x + r.w and event.y >= r.y and event.y <= r.y + r.h then
-            local delta = (event.x - r.x - r.w / 2)^2 + (event.y - r.y - r.h / 2)^2
-            if delta < distance then closest, distance = candidate.action, delta end
+        -- 当前地图没有房卡房间时红色入口会被隐藏，不能继续作为点击候选。
+        if candidate.marker:IsVisible() then
+            local r = candidate.marker:GetAbsoluteLayout()
+            if event.x >= r.x and event.x <= r.x + r.w and event.y >= r.y and event.y <= r.y + r.h then
+                local delta = (event.x - r.x - r.w / 2)^2 + (event.y - r.y - r.h / 2)^2
+                if delta < distance then closest, distance = candidate.action, delta end
+            end
         end
     end
     closest()
@@ -254,8 +260,9 @@ end
 ---@param overlay Panel
 ---@param size number
 local function ResizeClearedOverlay(overlay, size)
-    if overlay.props.clearedSize == size then return end
-    overlay.props.clearedSize = size
+    local props = overlay.props --[[@as table]]
+    if props.clearedSize == size then return end
+    props.clearedSize = size
     local slashLength = size * 1.15
     local children = overlay:GetChildren()
     local scrim, shadow, slash = children[1] --[[@as Panel?]], children[2] --[[@as Panel?]], children[3] --[[@as Panel?]]
@@ -284,17 +291,21 @@ local function CreateMarker(index)
     return marker
 end
 
-local function CreatePanoramaMarker()
-    local marker = UI.Panel { id = "panoramaPoint", position = "absolute", width = 44, height = 44,
+local function CreateRoomMarker()
+    local marker = UI.Panel { id = "roomPoint", position = "absolute", width = 44, height = 44,
         pointerEvents = "box-only", backgroundColor = { 0, 0, 0, 0 } }
-    SetPointerHandlers(marker, function() onPanorama_() end, GREEN)
-    local icon = UI.Panel { id = "panoramaIcon", position = "absolute", left = 4, top = 4, width = 36, height = 36,
-        borderRadius = 18, borderWidth = 2, borderColor = GREEN, backgroundColor = { 10, 22, 25, 235 },
-        justifyContent = "center", alignItems = "center", pointerEvents = "none", transformOrigin = "center",
-        children = {
-            UI.Label { text = "360", fontSize = 10, fontColor = GREEN, fontWeight = "bold", pointerEvents = "none" },
+    SetPointerHandlers(marker, function() onRoom_() end, ROOM_RED)
+    -- 与普通保险箱完全相同的三层方形结构，只换红色，让玩家认出“这是要刷房卡的特殊保险箱”。
+    local icon = UI.Panel { id = "roomIcon", position = "absolute", left = 10, top = 10,
+        width = 24, height = 24, padding = 4, pointerEvents = "none", transformOrigin = "center",
+        backgroundColor = ROOM_RED, borderWidth = 1, borderColor = ROOM_RED_BORDER, children = {
+            UI.Panel { width = "100%", height = "100%", borderWidth = 2, pointerEvents = "none",
+                borderColor = ROOM_RED_INNER, justifyContent = "center", alignItems = "center", children = {
+                    UI.Panel { width = 6, height = 6, borderRadius = 3, pointerEvents = "none",
+                        borderWidth = 1, borderColor = ROOM_RED_INNER },
+                } },
         } }
-    marker:AddChild(icon)
+    AddEffects(marker, icon, "roomPoint", ROOM_RED)
     return marker
 end
 
@@ -474,9 +485,9 @@ function ActionMapUI.HandleKey(key)
     return true
 end
 
-function ActionMapUI.Build(onOpen, onExtract, onInventory, onDropExtract, onPanorama)
+function ActionMapUI.Build(onOpen, onExtract, onInventory, onDropExtract, onRoom)
     onOpen_, onExtract_, onDropExtract_ = onOpen, onExtract, onDropExtract or function() end
-    onPanorama_ = onPanorama or function() end
+    onRoom_ = onRoom or function() end
     effects_, markers_, supplyMarkers_, markerActions_ = {}, {}, {}, {}
     clearedStates_, clearedMarks_, searchedStates_, clearedRefreshTime_ = {}, {}, {}, 0
     supplyOutlines_ = {}
@@ -503,8 +514,8 @@ function ActionMapUI.Build(onOpen, onExtract, onInventory, onDropExtract, onPano
         transformOrigin = "center" }
     AddEffects(dropExit_, dropIcon, "dropExitPoint1", AMBER)
     children[#children + 1] = dropExit_
-    panoramaMarker_ = CreatePanoramaMarker()
-    children[#children + 1] = panoramaMarker_
+    roomMarker_ = CreateRoomMarker()
+    children[#children + 1] = roomMarker_
     map_ = UI.Panel { id = "actionMapImage", position = "absolute", backgroundImage = currentMap_.image,
         backgroundFit = "contain", pointerEvents = "auto", children = children }
     map_.OnWheel = function(_, _, dy)
@@ -593,7 +604,11 @@ function ActionMapUI.UpdateLayout(force)
     end
     if fixedExit_ then fixedExit_:SetStyle({ left = FIXED_EXIT.x * mapWidth - 22, top = FIXED_EXIT.y * mapHeight - 22 }) end
     if dropExit_ then dropExit_:SetStyle({ left = DROP_EXIT.x * mapWidth - 22, top = DROP_EXIT.y * mapHeight - 22 }) end
-    if panoramaMarker_ then panoramaMarker_:SetStyle({ left = PANORAMA_POINT.x * mapWidth - 22, top = PANORAMA_POINT.y * mapHeight - 22 }) end
+    if roomMarker_ then
+        local room = currentMap_.room
+        roomMarker_:SetVisible(room ~= nil)
+        if room then roomMarker_:SetStyle({ left = room.x * mapWidth - 22, top = room.y * mapHeight - 22 }) end
+    end
     if zoomLabel_ then zoomLabel_:SetText(string.format("%.0f%%", zoom_ * 100)) end
 end
 
