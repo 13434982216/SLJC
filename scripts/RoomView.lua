@@ -48,15 +48,11 @@ local camera_ = nil
 local doorPivot_ = nil
 ---@type Material?
 local keypadMat_ = nil
----@type Node?
-local lampNode_ = nil
 
 ---@type Panel?
 local root_ = nil
 ---@type Label?
 local title_ = nil
----@type Label?
-local timerLabel_ = nil
 ---@type Panel?
 local hintPanel_ = nil
 ---@type Panel?
@@ -77,8 +73,6 @@ local onClose_ = function() end
 local onOpenSafe_ = function() end
 ---@type fun(): boolean
 local isSafeCleared_ = function() return false end
----@type fun(): number?
-local getRemainingTime_ = function() return nil end
 
 local titleText_ = "行政楼 · 客房"
 local playerX_, playerZ_ = SPAWN_X, SPAWN_Z
@@ -87,7 +81,6 @@ local nearSafe_ = false
 local doorOpen_, doorOpenTarget_ = 0.0, 0.0
 local promptCleared_ = false
 local clock_ = 0.0
-local timerRefresh_ = 0.0
 
 local prevShortSide_ = 0
 local prevMaxFps_ = 0
@@ -162,7 +155,7 @@ local function BuildScene(scene)
     zone.backgroundColor = Color(0.02, 0.025, 0.03)
     -- 室内没有天空球，用平坦环境光托底，再靠房间里的点光塑造层次。
     zone.ambientSource = AMBIENT_COLOR
-    zone.ambientColor = Color(0.24, 0.26, 0.30)
+    zone.ambientColor = Color(0.18, 0.20, 0.24)
 
     local floorMat = TextureMaterial("uuid://G43HiRFgrh9VScIcXnDO4xGs",
         Pbr(Color(0.24, 0.18, 0.13), 0.0, 0.55))
@@ -176,9 +169,9 @@ local function BuildScene(scene)
         Pbr(Color(0.20, 0.14, 0.12), 0.0, 0.6))
     local clothMat = Pbr(Color(0.78, 0.74, 0.66), 0.0, 0.92)
     local rugMat = Pbr(Color(0.30, 0.10, 0.10), 0.0, 0.95)
-    local darkMetal = Pbr(Color(0.11, 0.12, 0.14), 0.8, 0.42)
-    local midMetal = Pbr(Color(0.22, 0.24, 0.27), 0.85, 0.32)
-    local brightMetal = Pbr(Color(0.55, 0.57, 0.60), 0.9, 0.22)
+    local darkMetal = Pbr(Color(0.07, 0.08, 0.09), 0.35, 0.55)
+    local midMetal = Pbr(Color(0.14, 0.15, 0.17), 0.45, 0.48)
+    local brightMetal = Pbr(Color(0.42, 0.44, 0.47), 0.75, 0.30)
     local cavityMat = Pbr(Color(0.035, 0.04, 0.045), 0.1, 0.9)
     local goldMat = Pbr(Color(0.55, 0.42, 0.14), 0.7, 0.35, Color(0.35, 0.24, 0.06))
     keypadMat_ = Pbr(Color(0.05, 0.16, 0.13), 0.2, 0.4, Color(0.12, 0.95, 0.62))
@@ -286,17 +279,16 @@ local function BuildScene(scene)
     local mainLight = mainLightNode:CreateComponent("Light")
     mainLight.lightType = LIGHT_POINT
     mainLight.color = Color(1.0, 0.86, 0.66)
-    mainLight.brightness = 7.0
+    mainLight.brightness = 2.6
     mainLight.range = 15.0
     mainLight.castShadows = false
-    lampNode_ = mainLightNode
 
     local safeLightNode = scene:CreateChild("RoomLightSafe")
     safeLightNode.position = Vector3(0, 2.5, 4.4)
     local safeLight = safeLightNode:CreateComponent("Light")
     safeLight.lightType = LIGHT_POINT
     safeLight.color = Color(0.62, 0.82, 1.0)
-    safeLight.brightness = 4.0
+    safeLight.brightness = 1.5
     safeLight.range = 8.0
     safeLight.castShadows = false
 
@@ -305,7 +297,7 @@ local function BuildScene(scene)
     local entryLight = entryLightNode:CreateComponent("Light")
     entryLight.lightType = LIGHT_POINT
     entryLight.color = Color(0.80, 0.88, 1.0)
-    entryLight.brightness = 3.0
+    entryLight.brightness = 1.4
     entryLight.range = 8.0
     entryLight.castShadows = false
 end
@@ -368,23 +360,10 @@ local function RefreshPrompt()
     promptPanel_:Show()
 end
 
-local function RefreshTimer()
-    if not timerLabel_ then return end
-    local remaining = getRemainingTime_()
-    if not remaining then
-        timerLabel_:SetText("")
-        return
-    end
-    local seconds = math.max(0, math.floor(remaining))
-    timerLabel_:SetText(string.format("剩余 %02d:%02d", math.floor(seconds / 60), seconds % 60))
-    timerLabel_:SetFontColor(remaining <= 30 and { 255, 104, 100, 255 } or { 224, 237, 235, 255 })
-end
-
 ---@class RoomViewOptions
 ---@field title string?
 ---@field onOpenSafe fun()|nil
 ---@field isSafeCleared fun(): boolean|nil
----@field getRemainingTime fun(): number|nil
 
 ---@param onClose fun()|nil
 ---@param options RoomViewOptions|nil
@@ -396,7 +375,6 @@ function RoomView.Build(onClose, options)
     if options then opts = options end
     onOpenSafe_ = opts.onOpenSafe or function() end
     isSafeCleared_ = opts.isSafeCleared or function() return false end
-    getRemainingTime_ = opts.getRemainingTime or function() return nil end
     titleText_ = opts.title or titleText_
     if built_ then return root_ --[[@as Panel]] end
     built_ = true
@@ -413,13 +391,6 @@ function RoomView.Build(onClose, options)
         backgroundColor = { 10, 22, 25, 210 }, padding = 8, pointerEvents = "none",
         position = "absolute", top = 22, left = 160,
     }
-    timerLabel_ = UI.Label {
-        id = "roomTimer", text = "", fontSize = 14, fontWeight = "bold",
-        fontColor = { 224, 237, 235, 255 }, backgroundColor = { 10, 22, 25, 210 },
-        paddingHorizontal = 10, paddingVertical = 8, pointerEvents = "none",
-        position = "absolute", top = 18, right = 18,
-    }
-
     hintLabel_ = UI.Label {
         text = mobile_ and "左侧摇杆移动 · 右侧滑动环视 · 靠近保险箱点击开启"
             or "WASD / 方向键移动 · 按住左键拖动环视 · 靠近保险箱按 E",
@@ -465,7 +436,7 @@ function RoomView.Build(onClose, options)
             UI.SafeAreaView {
                 position = "absolute", top = 0, left = 0, right = 0, bottom = 0,
                 nativeMenuInset = true, pointerEvents = "box-none",
-                children = { title_, backButton, timerLabel_ },
+                children = { title_, backButton },
             },
             crosshair,
             hintPanel_,
@@ -546,7 +517,6 @@ function RoomView.Show()
     SetIdleFrameRate(false)
     idleTime_ = 0.0
     clock_ = 0.0
-    RefreshTimer()
     if root_ then root_:Show() end
     print("[客房] 刷房卡进入 3D 客房")
 end
@@ -643,12 +613,6 @@ function RoomView.Update(dt)
         local pulse = 0.55 + 0.45 * math.sin(clock_ * 2.6)
         keypadMat_:SetShaderParameter("MatEmissiveColor",
             Variant(Color(0.10 * pulse, 1.0 * pulse, 0.68 * pulse)))
-    end
-
-    timerRefresh_ = timerRefresh_ + dt
-    if timerRefresh_ >= 0.25 then
-        timerRefresh_ = 0
-        RefreshTimer()
     end
 
     if mobile_ then

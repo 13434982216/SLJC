@@ -477,10 +477,6 @@ function CreateUI()
             local room = ActionSession.GetRoomInfo()
             return room ~= nil and ActionSession.IsLootCleared(room.chest)
         end,
-        getRemainingTime = function()
-            if not ActionSession.IsActive() or ActionSession.HasEnded() then return nil end
-            return ActionSession.GetRemainingTime()
-        end,
     }))
     raidHud_ = CreateRaidHud()
     uiRoot_:AddChild(raidHud_)
