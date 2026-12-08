@@ -1,5 +1,5 @@
 -- 经理室：从地图上的红色保险箱入口进入，是可自由走动的第一人称 3D 房间。
--- 桌面：按住左键拖动环视，WASD / 方向键移动，靠近保险箱按 E；
+-- 桌面：按住左键拖动环视，WASD / 方向键移动，靠近保险箱或电脑按 E；
 -- 移动端：左侧摇杆移动，右侧滑动环视，靠近后点「破解保险箱」。
 -- 房间里的保险箱复用本局容器与既有破解流程，不新建奖励系统。
 local UI = require("urhox-libs/UI")
@@ -653,8 +653,8 @@ function RoomView.Build(onClose, options)
         position = "absolute", top = 22, left = 160,
     }
     hintLabel_ = UI.Label {
-        text = mobile_ and "左侧摇杆移动 · 右侧滑动环视 · 靠近保险箱点击开启"
-            or "WASD / 方向键移动 · 按住左键拖动环视 · 靠近保险箱按 E",
+        text = mobile_ and "左侧摇杆移动 · 右侧滑动环视 · 靠近保险箱/电脑点击互动"
+            or "WASD / 方向键移动 · 按住左键拖动环视 · 靠近保险箱/电脑按 E",
         fontSize = 11, fontColor = { 221, 230, 228, 235 }, backgroundColor = { 10, 22, 25, 190 },
         paddingHorizontal = 12, paddingVertical = 6, borderRadius = 4, pointerEvents = "none",
     }
@@ -773,8 +773,8 @@ function RoomView.Show()
     end
     if title_ then title_:SetText(titleText_) end
     if hintLabel_ then
-        hintLabel_:SetText(mobile_ and "左侧摇杆移动 · 右侧滑动环视 · 靠近保险箱点击开启"
-            or "WASD / 方向键移动 · 按住左键拖动环视 · 靠近保险箱按 E")
+        hintLabel_:SetText(mobile_ and "左侧摇杆移动 · 右侧滑动环视 · 靠近保险箱/电脑点击互动"
+            or "WASD / 方向键移动 · 按住左键拖动环视 · 靠近保险箱/电脑按 E")
     end
     if promptPanel_ then promptPanel_:Hide() end
     if interactButton_ then interactButton_:SetVisible(false) end
