@@ -22,7 +22,7 @@ local SAFE_INTERACT_DISTANCE = 2.3
 -- 反应堆总控制中心：比经理室更大的工业控制空间。
 local REACTOR_HALF_W, REACTOR_HALF_D = 6.5, 8.0
 local REACTOR_HEIGHT = 3.8
-local REACTOR_SPAWN_X, REACTOR_SPAWN_Z = 4.3, 1.45
+local REACTOR_SPAWN_X, REACTOR_SPAWN_Z = 0.0, -6.4
 
 local UI_ROOT_BG = { 8, 9, 10, 255 }
 local UI_ROOT_TRANSPARENT = { 0, 0, 0, 0 }
@@ -1611,7 +1611,7 @@ function RoomView.Show()
     if uiRoot then uiRoot:SetStyle({ backgroundColor = UI_ROOT_TRANSPARENT }) end
 
     playerX_, playerZ_ = spawnX_, spawnZ_
-    yaw_, pitch_ = 90.0, 0.0
+    yaw_, pitch_ = 0.0, 0.0
     focusTarget_ = nil
     promptState_ = ""
     -- 已破解/搜刮过的柜门保持打开；完全搜空时的提示由 RefreshPrompt 处理。
