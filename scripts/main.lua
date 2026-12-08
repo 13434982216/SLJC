@@ -551,6 +551,22 @@ function CreateUI()
     end
     -- 头像同样尽力从云端恢复：换设备且本地无档案时沿用上次选择。
     ProfileService.PullCloud()
+    -- TEMP-SHOT: 截图验收门禁与交易行房卡，验证后删除。
+    if os.getenv("SHOT_ROOM") == "entry" then
+        DeploymentUI.Hide()
+        ActionMapUI.Hide()
+        RoomView.ShowEntry({
+            cardImage = "image/room_card.png",
+            remaining = 4,
+            onSwipe = function() return true, 3 end,
+            onCancel = function() end,
+            onEnter = function() end,
+        })
+    elseif os.getenv("SHOT_TRADE") == "1" then
+        DeploymentUI.Hide()
+        TradeUI.Show("buy")
+        TradeUI.SelectCategory("item")
+    end
 end
 
 function CreateDecoderOverlay()
