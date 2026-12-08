@@ -481,9 +481,11 @@ function CreateUI()
     local roomInfo = ActionSession.GetRoomInfo()
     local roomSafes = { 37, 38 }
     local roomComputer = 39
+    local roomWeapon = 40
     if roomInfo then
         roomSafes = { roomInfo.chest, roomInfo.safe2 or roomInfo.chest + 1 }
         roomComputer = roomInfo.computer or roomInfo.chest + 2
+        roomWeapon = roomInfo.weaponCase or roomInfo.chest + 3
     end
     uiRoot_:AddChild(RoomView.Build(function()
         if ActionSession.HasEnded() then return end
@@ -492,6 +494,7 @@ function CreateUI()
         title = "鹰嘴坝区 · 行政楼经理室",
         safeChests = roomSafes,
         computerChest = roomComputer,
+        weaponChest = roomWeapon,
         -- 房间里的实体保险箱走和地图保险箱相同的密码破解/搜刮流程。
         onOpenSafe = function(chest)
             if not ActionSession.IsActive() or ActionSession.HasEnded() then return end
@@ -520,6 +523,14 @@ function CreateUI()
             ActionMapUI.Hide()
             RoomView.Hide(true)
         end,
+        -- 大型武器箱：普通搜刮容器，打开后直接进入搜刮界面。
+        onOpenLoot = function(chest)
+            if not ActionSession.IsActive() or ActionSession.HasEnded() then return end
+            if not LootUI.Show(chest) then return end
+            roomFlow_ = true
+            ActionMapUI.Hide()
+            RoomView.Hide(true)
+        end,
         isSafeCleared = function(chest)
             return ActionSession.IsLootCleared(chest)
         end,
@@ -532,6 +543,9 @@ function CreateUI()
         end,
         isComputerUnlocked = function(chest)
             return ActionSession.IsComputerUnlocked(chest)
+        end,
+        isLootOpened = function(chest)
+            return ActionSession.IsContainerOpened(chest)
         end,
     }))
     raidHud_ = CreateRaidHud()

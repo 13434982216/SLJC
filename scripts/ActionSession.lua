@@ -101,7 +101,8 @@ local function IsChest(chest)
         -- 3D 房间内的保险箱与电脑终端是独立容器，不参与地图点位编号。
         if definition.room then
             local room = definition.room
-            if chest == room.chest or chest == room.safe2 or chest == room.computer then return true end
+            if chest == room.chest or chest == room.safe2 or chest == room.computer
+                or chest == room.weaponCase then return true end
         end
     end
     return false
@@ -146,6 +147,10 @@ function Session.GetContainerInfo(chest)
             end
             if room.computer and room.computer == chest then
                 return { id = chest, pointId = "computer", name = "经理室 · 电脑终端", locked = false, modelIndex = 1 }
+            end
+            if room.weaponCase and room.weaponCase == chest then
+                return { id = chest, pointId = "large_weapon_case", name = "经理室 · 大型武器箱",
+                    locked = false, modelIndex = 1 }
             end
         end
     end
@@ -308,6 +313,14 @@ function Session.GetLoot(chest)
     print("[点位物资] " .. info.name .. " / " .. mode_ .. " 已初始化 " .. #container.entries
         .. " 件，本局重复打开不刷新")
     return container
+end
+
+-- 容器是否已经生成（打开过一次），不会提前抽取物资。
+---@param chest number
+---@return boolean
+function Session.IsContainerOpened(chest)
+    if not active_ or not IsChest(chest) then return false end
+    return containers_[chest] ~= nil
 end
 
 -- 已被搜空：容器已生成且没有剩余物资；未打开过的容器不算搜过，不能提前抽取。

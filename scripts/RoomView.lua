@@ -33,6 +33,7 @@ local LOAD_MIN_SECONDS = 0.9
 local BLOCKERS = {
     { minX = -0.95, maxX = 0.95, minZ = 4.70, maxZ = 5.95 },    -- 主保险箱
     { minX = -3.40, maxX = -2.20, minZ = 4.70, maxZ = 5.95 },   -- 副保险箱
+    { minX = 3.90, maxX = 4.95, minZ = 0.00, maxZ = 1.80 },     -- 大型武器箱
     { minX = 0.95, maxX = 3.65, minZ = 2.10, maxZ = 3.30 },     -- 大班台
     { minX = 1.85, maxX = 2.75, minZ = 3.30, maxZ = 4.10 },     -- 经理椅
     { minX = 1.15, maxX = 1.95, minZ = 1.10, maxZ = 1.85 },     -- 客椅 A
@@ -55,7 +56,7 @@ local cameraNode_ = nil
 ---@type Camera?
 local camera_ = nil
 ---@class RoomTarget
----@field kind string "safe"|"computer"
+---@field kind string "safe"|"computer"|"loot"
 ---@field chest number
 ---@field name string
 ---@field focusX number
@@ -63,6 +64,8 @@ local camera_ = nil
 ---@field doorPivot Node?
 ---@field open number
 ---@field openTarget number
+---@field openAngle number
+---@field openAxis Vector3
 
 ---@type RoomTarget[]
 local targets_ = {}
@@ -73,6 +76,7 @@ local screenMat_ = nil
 ---@type integer[]
 local safeChests_ = {}
 local computerChest_ = 0
+local weaponChest_ = 0
 
 ---@type Panel?
 local root_ = nil
@@ -137,6 +141,7 @@ local lookArea_ = nil
 local onClose_ = function() end
 local onOpenSafe_ = function(chest) end
 local onOpenComputer_ = function(chest) end
+local onOpenLoot_ = function(chest) end
 ---@type fun(chest: number): boolean
 local isSafeCleared_ = function(chest) return false end
 ---@type fun(chest: number): boolean
@@ -145,6 +150,8 @@ local isSafeSearched_ = function(chest) return false end
 local isSafeOpened_ = function(chest) return false end
 ---@type fun(chest: number): boolean
 local isComputerUnlocked_ = function(chest) return false end
+---@type fun(chest: number): boolean
+local isLootOpened_ = function(chest) return false end
 
 local titleText_ = "行政楼 · 经理室"
 local playerX_, playerZ_ = SPAWN_X, SPAWN_Z
@@ -555,13 +562,45 @@ local function BuildScene(scene)
     local sidePivot = BuildSafe(scene, "RoomSafeSide", -2.80, 5.35,
         safeBodyMat, copperMat, brassMat, screenMat_, cavityMat, midMetal, goldMat)
 
+    -- 大型武器箱：靠右墙放在酒柜与书柜之间，打开箱盖后能看到内部枪械槽位。
+    local caseX, caseZ = 4.36, 0.90
+    local caseBodyMat = Pbr(Color(0.06, 0.10, 0.08), 0.3, 0.5)
+    local caseTrimMat = Pbr(Color(0.26, 0.29, 0.24), 0.65, 0.38)
+    AddBox(scene, "WeaponCaseBody", Vector3(0.62, 0.30, 1.6), Vector3(caseX, 0.17, caseZ), caseBodyMat)
+    AddBox(scene, "WeaponCaseBandA", Vector3(0.66, 0.06, 0.10), Vector3(caseX, 0.20, caseZ - 0.62), caseTrimMat)
+    AddBox(scene, "WeaponCaseBandB", Vector3(0.66, 0.06, 0.10), Vector3(caseX, 0.20, caseZ + 0.62), caseTrimMat)
+    AddBox(scene, "WeaponCaseHandleA", Vector3(0.05, 0.06, 0.22), Vector3(caseX - 0.32, 0.18, caseZ - 0.45), brassMat)
+    AddBox(scene, "WeaponCaseHandleB", Vector3(0.05, 0.06, 0.22), Vector3(caseX - 0.32, 0.18, caseZ + 0.45), brassMat)
+    for index, corner in ipairs({ { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }) do
+        AddBox(scene, "WeaponCaseFoot" .. index, Vector3(0.10, 0.06, 0.10),
+            Vector3(caseX + corner[1] * 0.24, 0.03, caseZ + corner[2] * 0.70), caseTrimMat)
+    end
+    AddBox(scene, "WeaponCaseFoam", Vector3(0.52, 0.04, 1.48), Vector3(caseX, 0.33, caseZ), cavityMat)
+    AddBox(scene, "WeaponCaseRifle", Vector3(0.18, 0.06, 0.98), Vector3(caseX - 0.06, 0.37, caseZ - 0.10), midMetal)
+    AddBox(scene, "WeaponCaseStock", Vector3(0.16, 0.05, 0.22), Vector3(caseX - 0.06, 0.37, caseZ + 0.58), midMetal)
+    AddBox(scene, "WeaponCaseMagA", Vector3(0.14, 0.10, 0.10), Vector3(caseX + 0.16, 0.40, caseZ - 0.38), goldMat)
+    AddBox(scene, "WeaponCaseMagB", Vector3(0.14, 0.10, 0.10), Vector3(caseX + 0.16, 0.40, caseZ - 0.20), goldMat)
+    local weaponLid = scene:CreateChild("WeaponCaseLidPivot")
+    weaponLid.position = Vector3(caseX + 0.29, 0.33, caseZ)
+    AddBox(weaponLid, "WeaponCaseLid", Vector3(0.62, 0.10, 1.6), Vector3(-0.29, 0.05, 0), caseBodyMat)
+    AddBox(weaponLid, "WeaponCaseLidTrim", Vector3(0.66, 0.05, 1.64), Vector3(-0.29, 0.10, 0), caseTrimMat)
+    AddBox(weaponLid, "WeaponCaseLatchA", Vector3(0.06, 0.10, 0.10), Vector3(-0.56, 0.00, -0.44), brassMat)
+    AddBox(weaponLid, "WeaponCaseLatchB", Vector3(0.06, 0.10, 0.10), Vector3(-0.56, 0.00, 0.44), brassMat)
+    AddBox(weaponLid, "WeaponCasePlate", Vector3(0.02, 0.10, 0.26), Vector3(-0.58, 0.02, 0.10), brassMat)
+
     targets_ = {
         { kind = "safe", chest = safeChests_[1] or 0, name = "经理室保险箱",
-            focusX = 0.0, focusZ = 4.6, doorPivot = mainPivot, open = 0.0, openTarget = 0.0 },
+            focusX = 0.0, focusZ = 4.6, doorPivot = mainPivot, open = 0.0, openTarget = 0.0,
+            openAngle = 70.0, openAxis = Vector3.UP },
         { kind = "safe", chest = safeChests_[2] or 0, name = "副保险箱",
-            focusX = -2.8, focusZ = 4.6, doorPivot = sidePivot, open = 0.0, openTarget = 0.0 },
+            focusX = -2.8, focusZ = 4.6, doorPivot = sidePivot, open = 0.0, openTarget = 0.0,
+            openAngle = 70.0, openAxis = Vector3.UP },
         { kind = "computer", chest = computerChest_, name = "经理电脑终端",
-            focusX = 2.55, focusZ = 2.2, doorPivot = nil, open = 0.0, openTarget = 0.0 },
+            focusX = 2.55, focusZ = 2.2, doorPivot = nil, open = 0.0, openTarget = 0.0,
+            openAngle = 0.0, openAxis = Vector3.UP },
+        { kind = "loot", chest = weaponChest_, name = "大型武器箱",
+            focusX = 3.75, focusZ = 0.9, doorPivot = weaponLid, open = 0.0, openTarget = 0.0,
+            openAngle = -75.0, openAxis = Vector3.FORWARD },
     }
 
     -- 灯光：暖色主光、台灯与落地灯补光、窗外冷光，营造高级但不过分刺眼的层次。
@@ -669,6 +708,13 @@ local function Blocked(x, z)
     return false
 end
 
+local function TargetOpened(target)
+    if target.kind == "loot" then
+        return isLootOpened_(target.chest) or isSafeSearched_(target.chest) or isSafeCleared_(target.chest)
+    end
+    return isSafeOpened_(target.chest) or isSafeSearched_(target.chest)
+end
+
 local function RefreshPrompt()
     if not promptPanel_ or not promptLabel_ or not interactButton_ then return end
     local target = visible_ and focusTarget_ or nil
@@ -688,6 +734,17 @@ local function RefreshPrompt()
         else
             label = target.name .. " · 待破解"
         end
+    elseif target.kind == "loot" then
+        local cleared = isSafeCleared_(target.chest)
+        local opened = TargetOpened(target)
+        state = cleared and "empty" or opened and "opened" or "locked"
+        if state == "empty" then
+            label = target.name .. " · 已搜空"
+        elseif state == "opened" then
+            label = target.name .. " · 继续搜刮"
+        else
+            label = target.name .. " · 点击搜刮"
+        end
     else
         local unlocked = isComputerUnlocked_(target.chest)
         state = unlocked and "opened" or "locked"
@@ -704,6 +761,8 @@ local function RefreshPrompt()
             interactButton_:SetVisible(true)
             if target.kind == "computer" then
                 interactButton_:SetText(state == "opened" and "查看资料" or "解密电脑")
+            elseif target.kind == "loot" then
+                interactButton_:SetText(state == "opened" and "继续搜刮" or "搜刮武器箱")
             else
                 interactButton_:SetText(state == "opened" and "继续搜刮" or "破解保险箱")
             end
@@ -716,12 +775,15 @@ end
 ---@field title string?
 ---@field safeChests integer[]?
 ---@field computerChest integer?
+---@field weaponChest integer?
 ---@field onOpenSafe fun(chest: number)|nil
 ---@field onOpenComputer fun(chest: number)|nil
+---@field onOpenLoot fun(chest: number)|nil
 ---@field isSafeCleared fun(chest: number): boolean|nil
 ---@field isSafeSearched fun(chest: number): boolean|nil
 ---@field isSafeOpened fun(chest: number): boolean|nil
 ---@field isComputerUnlocked fun(chest: number): boolean|nil
+---@field isLootOpened fun(chest: number): boolean|nil
 
 ---@param onClose fun()|nil
 ---@param options RoomViewOptions|nil
@@ -733,13 +795,16 @@ function RoomView.Build(onClose, options)
     if options then opts = options end
     onOpenSafe_ = opts.onOpenSafe or function(chest) end
     onOpenComputer_ = opts.onOpenComputer or function(chest) end
+    onOpenLoot_ = opts.onOpenLoot or function(chest) end
     isSafeCleared_ = opts.isSafeCleared or function(chest) return false end
     isSafeSearched_ = opts.isSafeSearched or function(chest) return false end
     isSafeOpened_ = opts.isSafeOpened or isSafeSearched_
     isComputerUnlocked_ = opts.isComputerUnlocked or function(chest) return false end
+    isLootOpened_ = opts.isLootOpened or function(chest) return false end
     local chests = opts.safeChests or {}
     safeChests_ = { chests[1] or 0, chests[2] or 0 }
     computerChest_ = opts.computerChest or 0
+    weaponChest_ = opts.weaponChest or 0
     titleText_ = opts.title or titleText_
     if built_ then return root_ --[[@as Panel]] end
     built_ = true
@@ -1086,9 +1151,9 @@ function RoomView.Show()
     -- 已破解/搜刮过的柜门保持打开；完全搜空时的提示由 RefreshPrompt 处理。
     for _, target in ipairs(targets_) do
         if target.doorPivot then
-            target.openTarget = (isSafeOpened_(target.chest) or isSafeSearched_(target.chest)) and 1.0 or 0.0
+            target.openTarget = TargetOpened(target) and 1.0 or 0.0
             target.open = target.openTarget
-            target.doorPivot.rotation = Quaternion(70.0 * target.open, Vector3.UP)
+            target.doorPivot.rotation = Quaternion(target.openAngle * target.open, target.openAxis)
         end
     end
     ApplyCamera()
@@ -1150,6 +1215,9 @@ function RoomView.Interact()
     if target.kind == "safe" then
         if isSafeCleared_(target.chest) then return end
         onOpenSafe_(target.chest)
+    elseif target.kind == "loot" then
+        if isSafeCleared_(target.chest) then return end
+        onOpenLoot_(target.chest)
     else
         onOpenComputer_(target.chest)
     end
@@ -1250,11 +1318,11 @@ function RoomView.Update(dt)
     -- 破解/搜刮过的柜门缓缓打开；保险箱与笔记本屏幕保持呼吸提示。
     for _, target in ipairs(targets_) do
         if target.doorPivot then
-            target.openTarget = (isSafeOpened_(target.chest) or isSafeSearched_(target.chest)) and 1.0 or 0.0
+            target.openTarget = TargetOpened(target) and 1.0 or 0.0
             if math.abs(target.openTarget - target.open) > 0.001 then
                 local step = math.min(1.0, dt * 5.0)
                 target.open = target.open + (target.openTarget - target.open) * step
-                target.doorPivot.rotation = Quaternion(70.0 * target.open, Vector3.UP)
+                target.doorPivot.rotation = Quaternion(target.openAngle * target.open, target.openAxis)
             end
         end
     end
