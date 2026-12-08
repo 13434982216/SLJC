@@ -23,7 +23,10 @@ local UI_ROOT_TRANSPARENT = { 0, 0, 0, 0 }
 
 local MOBILE_RENDER_SHORT_SIDE = 640
 local MOBILE_IDLE_FPS = 30
+local MOBILE_ACTIVE_FPS = 45
 local IDLE_FPS_DELAY = 1.0
+-- 首次进入经理室至少展示加载页的时长，避免资源很快时只闪一下。
+local LOAD_MIN_SECONDS = 0.9
 
 -- 房间内不可穿越的平面包围盒（门槛、床、书桌、沙发、保险箱）；用平面坐标避免额外物理组件。
 local BLOCKERS = {
@@ -84,6 +87,16 @@ local promptLabel_ = nil
 local interactButton_ = nil
 ---@type Label?
 local hintLabel_ = nil
+---@type Panel?
+local loadingPanel_ = nil
+---@type Panel?
+local loadingBar_ = nil
+---@type Label?
+local loadingPercentLabel_ = nil
+---@type Label?
+local loadingStatusLabel_ = nil
+local loading_ = false
+local loadElapsed_, loadProgress_ = 0.0, 0.0
 
 ---@type VirtualJoystick?
 local joystick_ = nil
@@ -111,6 +124,7 @@ local clock_ = 0.0
 local prevShortSide_ = 0
 local prevMaxFps_ = 0
 local fpsLimited_ = false
+local fpsConfigured_ = false
 local idleTime_ = 0.0
 
 local function Clamp(value, low, high)
@@ -176,6 +190,26 @@ end
 
 local function AddSphere(parent, name, size, pos, mat)
     return AddModel(parent, cache:GetResource("Model", "Models/Sphere.mdl"), name, size, pos, mat)
+end
+
+-- 相同模型、相同材质的重复小物件合并成 StaticModelGroup，减少移动端 draw call。
+---@param parent Node
+---@param name string
+---@param modelPath string
+---@param mat Material
+---@param instances {pos: Vector3, scale: Vector3}[]
+local function AddInstances(parent, name, modelPath, mat, instances)
+    if #instances == 0 then return end
+    local groupNode = parent:CreateChild(name)
+    local group = groupNode:CreateComponent("StaticModelGroup")
+    group.model = cache:GetResource("Model", modelPath)
+    group.material = mat
+    for index, instance in ipairs(instances) do
+        local node = groupNode:CreateChild(name .. "I" .. index)
+        node.position = instance.pos
+        node.scale = instance.scale
+        group:AddInstanceNode(node)
+    end
 end
 
 -- 按原保险箱图片搭建：墨绿柜体、上下铜饰条、中央铜面板、绿色屏幕与圆盘密码锁。
@@ -389,15 +423,20 @@ local function BuildScene(scene)
     AddBox(scene, "WindowMullionA", Vector3(0.06, 2.35, 0.05), Vector3(-4.84, 1.60, -0.05), brassMat)
     AddBox(scene, "WindowMullionB", Vector3(0.06, 2.35, 0.05), Vector3(-4.84, 1.60, 1.45), brassMat)
     AddBox(scene, "WindowRail", Vector3(0.06, 0.05, 4.9), Vector3(-4.84, 1.60, 0.70), brassMat)
-    -- 窗外城市灯火：贴在玻璃内侧的小暖光块，营造高层夜景。
+    -- 窗外城市灯火：共用同一材质与尺寸，合并成一组实例渲染。
     local cityLightMat = Pbr(Color(1.0, 0.78, 0.40), 0.0, 0.4, Color(1.5, 0.95, 0.40))
     ---@type number[][]
     local cityLights = { { -2.0, 0.7 }, { -1.5, 1.2 }, { -0.9, 0.5 }, { -0.3, 1.6 }, { 0.4, 0.9 },
         { 1.0, 1.9 }, { 1.6, 0.6 }, { 2.1, 1.3 }, { 0.2, 2.2 }, { -1.2, 2.0 }, { 1.9, 2.3 }, { -0.6, 0.3 } }
-    for index, light in ipairs(cityLights) do
-        AddBox(scene, "CityLight" .. index, Vector3(0.02, 0.06, 0.06),
-            Vector3(-4.86, 0.4 + light[2], 0.7 + light[1]), cityLightMat)
+    ---@type {pos: Vector3, scale: Vector3}[]
+    local cityLightInstances = {}
+    for _, light in ipairs(cityLights) do
+        cityLightInstances[#cityLightInstances + 1] = {
+            pos = Vector3(-4.86, 0.4 + light[2], 0.7 + light[1]),
+            scale = Vector3(0.02, 0.06, 0.06),
+        }
     end
+    AddInstances(scene, "CityLights", "Models/Box.mdl", cityLightMat, cityLightInstances)
 
     -- 右侧开放式书柜与酒柜。
     local bookX, bookZ = 4.60, 3.60
@@ -409,15 +448,26 @@ local function BuildScene(scene)
     for row = 1, 3 do
         AddBox(scene, "BookShelf" .. row, Vector3(0.44, 0.04, 1.8), Vector3(bookX, 0.56 * row, bookZ), brassMat)
     end
-    ---@type number[][]
-    local bookColors = { { 0.50, 0.08, 0.08 }, { 0.08, 0.22, 0.34 }, { 0.42, 0.30, 0.10 }, { 0.18, 0.30, 0.18 } }
+    ---@type Material[]
+    local bookMats = {
+        Pbr(Color(0.50, 0.08, 0.08), 0.0, 0.75),
+        Pbr(Color(0.08, 0.22, 0.34), 0.0, 0.75),
+        Pbr(Color(0.42, 0.30, 0.10), 0.0, 0.75),
+        Pbr(Color(0.18, 0.30, 0.18), 0.0, 0.75),
+    }
+    ---@type {pos: Vector3, scale: Vector3}[][]
+    local bookInstances = { {}, {}, {}, {} }
     for row = 1, 3 do
         for slot = 1, 5 do
-            local color = bookColors[(row + slot) % 4 + 1]
-            AddBox(scene, "Book" .. row .. "_" .. slot, Vector3(0.26, 0.30, 0.10),
-                Vector3(bookX - 0.02, 0.56 * row + 0.17, bookZ - 0.70 + (slot - 1) * 0.19),
-                Pbr(Color(color[1], color[2], color[3]), 0.0, 0.75))
+            local colorIndex = (row + slot) % 4 + 1
+            bookInstances[colorIndex][#bookInstances[colorIndex] + 1] = {
+                pos = Vector3(bookX - 0.02, 0.56 * row + 0.17, bookZ - 0.70 + (slot - 1) * 0.19),
+                scale = Vector3(0.26, 0.30, 0.10),
+            }
         end
+    end
+    for colorIndex, instances in ipairs(bookInstances) do
+        AddInstances(scene, "Books" .. colorIndex, "Models/Box.mdl", bookMats[colorIndex], instances)
     end
 
     local wineX, wineZ = 4.62, -1.80
@@ -428,13 +478,20 @@ local function BuildScene(scene)
     AddBox(scene, "WineBottom", Vector3(0.44, 0.08, 1.94), Vector3(wineX, 0.04, wineZ), mahoganyMat)
     AddBox(scene, "WineShelf1", Vector3(0.40, 0.04, 1.9), Vector3(wineX, 0.62, wineZ), brassMat)
     AddBox(scene, "WineShelf2", Vector3(0.40, 0.04, 1.9), Vector3(wineX, 1.20, wineZ), brassMat)
+    ---@type {pos: Vector3, scale: Vector3}[]
+    local greenBottles, amberBottles = {}, {}
     for row = 1, 2 do
         for slot = 1, 6 do
-            local mat = (row + slot) % 2 == 0 and bottleGreenMat or bottleAmberMat
-            AddCylinder(scene, "WineBottle" .. row .. "_" .. slot, Vector3(0.09, 0.34, 0.09),
-                Vector3(wineX - 0.02, 0.58 * row + 0.23, wineZ - 0.78 + (slot - 1) * 0.31), mat)
+            local pos = Vector3(wineX - 0.02, 0.58 * row + 0.23, wineZ - 0.78 + (slot - 1) * 0.31)
+            if (row + slot) % 2 == 0 then
+                greenBottles[#greenBottles + 1] = { pos = pos, scale = Vector3(0.09, 0.34, 0.09) }
+            else
+                amberBottles[#amberBottles + 1] = { pos = pos, scale = Vector3(0.09, 0.34, 0.09) }
+            end
         end
     end
+    AddInstances(scene, "WineBottlesGreen", "Models/Cylinder.mdl", bottleGreenMat, greenBottles)
+    AddInstances(scene, "WineBottlesAmber", "Models/Cylinder.mdl", bottleAmberMat, amberBottles)
 
     -- 角落绿植与墙面画作。
     local function AddPlant(x, z, scale)
@@ -486,14 +543,17 @@ local function BuildScene(scene)
     mainLight.range = 16.0
     mainLight.castShadows = false
 
-    local deskLightNode = scene:CreateChild("RoomLightDesk")
-    deskLightNode.position = Vector3(1.35, 1.55, 2.95)
-    local deskLight = deskLightNode:CreateComponent("Light")
-    deskLight.lightType = LIGHT_POINT
-    deskLight.color = Color(1.0, 0.72, 0.42)
-    deskLight.brightness = 0.7
-    deskLight.range = 4.0
-    deskLight.castShadows = false
+    -- 移动端只保留主光、保险箱冷光与窗外冷光这三盏点光，减少逐像素光照开销。
+    if not mobile_ then
+        local deskLightNode = scene:CreateChild("RoomLightDesk")
+        deskLightNode.position = Vector3(1.35, 1.55, 2.95)
+        local deskLight = deskLightNode:CreateComponent("Light")
+        deskLight.lightType = LIGHT_POINT
+        deskLight.color = Color(1.0, 0.72, 0.42)
+        deskLight.brightness = 0.7
+        deskLight.range = 4.0
+        deskLight.castShadows = false
+    end
 
     local windowLightNode = scene:CreateChild("RoomLightWindow")
     windowLightNode.position = Vector3(-3.9, 2.1, 0.7)
@@ -513,14 +573,16 @@ local function BuildScene(scene)
     safeLight.range = 8.0
     safeLight.castShadows = false
 
-    local entryLightNode = scene:CreateChild("RoomLightEntry")
-    entryLightNode.position = Vector3(0, 2.5, -4.4)
-    local entryLight = entryLightNode:CreateComponent("Light")
-    entryLight.lightType = LIGHT_POINT
-    entryLight.color = Color(0.80, 0.88, 1.0)
-    entryLight.brightness = 1.2
-    entryLight.range = 8.0
-    entryLight.castShadows = false
+    if not mobile_ then
+        local entryLightNode = scene:CreateChild("RoomLightEntry")
+        entryLightNode.position = Vector3(0, 2.5, -4.4)
+        local entryLight = entryLightNode:CreateComponent("Light")
+        entryLight.lightType = LIGHT_POINT
+        entryLight.color = Color(0.80, 0.88, 1.0)
+        entryLight.brightness = 1.2
+        entryLight.range = 8.0
+        entryLight.castShadows = false
+    end
 end
 
 local function EnsureScene()
@@ -540,10 +602,21 @@ end
 
 ---@param limited boolean
 local function SetIdleFrameRate(limited)
-    if limited == fpsLimited_ then return end
-    if limited then prevMaxFps_ = engine:GetMaxFps() end
+    if not mobile_ then return end
+    local first = not fpsConfigured_
+    if first then
+        prevMaxFps_ = engine:GetMaxFps()
+        fpsConfigured_ = true
+    end
+    if not first and limited == fpsLimited_ then return end
     fpsLimited_ = limited
-    engine:SetMaxFps(limited and MOBILE_IDLE_FPS or prevMaxFps_)
+    engine:SetMaxFps(limited and MOBILE_IDLE_FPS or MOBILE_ACTIVE_FPS)
+end
+
+local function RestoreFrameRate()
+    if not mobile_ or not fpsConfigured_ then return end
+    fpsConfigured_, fpsLimited_ = false, false
+    engine:SetMaxFps(prevMaxFps_)
 end
 
 local function ApplyCamera()
@@ -674,13 +747,50 @@ function RoomView.Build(onClose, options)
         boxShadow = false, onClick = function() RoomView.Interact() end,
     }
     promptPanel_ = UI.Panel {
-        id = "roomSafePrompt", position = "absolute", left = 0, right = 0, bottom = 96,
+        id = "roomSafePrompt", position = "absolute", left = 0, right = 0,
+        bottom = mobile_ and 232 or 96,
         alignItems = "center", pointerEvents = "box-none", visible = false, children = {
             UI.Panel {
                 flexDirection = "row", alignItems = "center", gap = 14, paddingHorizontal = 18,
                 paddingVertical = 12, borderWidth = 1, borderColor = { 241, 184, 91, 170 },
                 backgroundColor = { 10, 22, 25, 235 }, children = { promptLabel_, interactButton_ },
             },
+        },
+    }
+
+    -- 3D 资源加载页：黄铜/墨绿配色，首次进入经理室时覆盖在建场景过程之上。
+    loadingBar_ = UI.Panel { width = "2%", height = "100%", backgroundColor = { 212, 168, 92, 255 } }
+    loadingPercentLabel_ = UI.Label { text = "0%", fontSize = 12, fontWeight = "bold",
+        fontColor = { 212, 168, 92, 255 }, width = 46, textAlign = "right" }
+    loadingStatusLabel_ = UI.Label { text = "正在准备房间资源…", fontSize = 11,
+        fontColor = { 148, 168, 164, 255 } }
+    local loadingCard = UI.Panel {
+        width = "86%", maxWidth = 430, padding = 24, gap = 14,
+        borderWidth = 1, borderColor = { 96, 80, 46, 255 }, borderTopWidth = 3,
+        borderTopColor = { 212, 168, 92, 255 }, backgroundColor = { 12, 22, 24, 248 },
+        children = {
+            UI.Panel { width = 36, height = 4, backgroundColor = { 212, 168, 92, 255 } },
+            UI.Label { text = "行政楼 · 经理室", fontSize = 26, fontWeight = "bold",
+                fontColor = { 232, 220, 192, 255 }, letterSpacing = 2 },
+            UI.Label { text = "EXECUTIVE OFFICE", fontSize = 9, fontColor = { 150, 128, 86, 255 },
+                letterSpacing = 4 },
+            UI.Panel { width = "100%", height = 6, overflow = "hidden",
+                backgroundColor = { 24, 34, 36, 255 }, children = { loadingBar_ } },
+            UI.Panel { width = "100%", flexDirection = "row", alignItems = "center",
+                children = { loadingStatusLabel_, UI.Spacer(), loadingPercentLabel_ } },
+            UI.Label { text = "正在载入实景房间、保险箱与终端设备…", fontSize = 10,
+                fontColor = { 110, 130, 128, 255 }, whiteSpace = "normal", width = "100%" },
+            UI.Label { text = "首次进入需要加载 3D 资源，之后再次进入会更快。", fontSize = 9,
+                fontColor = { 78, 98, 96, 255 }, whiteSpace = "normal", width = "100%" },
+        },
+    }
+    loadingPanel_ = UI.Panel {
+        id = "roomLoading", position = "absolute", top = 0, left = 0, right = 0, bottom = 0,
+        backgroundColor = { 6, 10, 11, 255 }, zIndex = 500, justifyContent = "center",
+        alignItems = "center", pointerEvents = "auto", visible = false,
+        children = {
+            UI.SafeAreaView { width = "100%", height = "100%", padding = 20,
+                justifyContent = "center", alignItems = "center", children = { loadingCard } },
         },
     }
 
@@ -702,6 +812,7 @@ function RoomView.Build(onClose, options)
             crosshair,
             hintPanel_,
             promptPanel_,
+            loadingPanel_,
         },
     }
 
@@ -739,11 +850,23 @@ function RoomView.Show()
     if visible_ then return end
     visible_ = true
 
-    EnsureScene()
-    renderer:SetViewport(0, Viewport:new(scene_ --[[@as Scene]], camera_ --[[@as Camera]]))
-    if mobile_ then
-        prevShortSide_ = renderer:GetMaxRenderShortSide()
-        renderer:SetMaxRenderShortSide(MOBILE_RENDER_SHORT_SIDE)
+    -- 首次进入：先把加载页渲染出来，3D 场景的构建推迟到后续帧，避免直接黑屏卡住。
+    loading_ = scene_ == nil
+    loadElapsed_, loadProgress_ = 0.0, 0.0
+    if loading_ then
+        if loadingPanel_ then
+            loadingPanel_:Show()
+            if loadingBar_ then loadingBar_:SetStyle({ width = "2%" }) end
+            if loadingPercentLabel_ then loadingPercentLabel_:SetText("0%") end
+            if loadingStatusLabel_ then loadingStatusLabel_:SetText("正在准备房间资源…") end
+        end
+    else
+        if loadingPanel_ then loadingPanel_:Hide() end
+        renderer:SetViewport(0, Viewport:new(scene_ --[[@as Scene]], camera_ --[[@as Camera]]))
+        if mobile_ then
+            prevShortSide_ = renderer:GetMaxRenderShortSide()
+            renderer:SetMaxRenderShortSide(MOBILE_RENDER_SHORT_SIDE)
+        end
     end
 
     local uiRoot = UI.GetRoot()
@@ -779,7 +902,7 @@ function RoomView.Show()
     if promptPanel_ then promptPanel_:Hide() end
     if interactButton_ then interactButton_:SetVisible(false) end
 
-    SetIdleFrameRate(false)
+    if not loading_ then SetIdleFrameRate(false) end
     idleTime_ = 0.0
     clock_ = 0.0
     if root_ then root_:Show() end
@@ -800,7 +923,9 @@ function RoomView.Hide(silent)
     end
     renderer:SetNumViewports(0)
     if mobile_ and prevShortSide_ > 0 then renderer:SetMaxRenderShortSide(prevShortSide_) end
-    SetIdleFrameRate(false)
+    RestoreFrameRate()
+    loading_ = false
+    if loadingPanel_ then loadingPanel_:Hide() end
     local uiRoot = UI.GetRoot()
     if uiRoot then uiRoot:SetStyle({ backgroundColor = UI_ROOT_BG }) end
     if root_ then root_:Hide() end
@@ -823,9 +948,46 @@ function RoomView.Interact()
     end
 end
 
+local function UpdateLoading(dt)
+    loadElapsed_ = loadElapsed_ + dt
+    -- 先让加载页完整渲染一帧，再同步创建 3D 场景；此时加载页会停在这一帧直到建完。
+    if scene_ == nil and loadElapsed_ >= 0.08 then
+        EnsureScene()
+        renderer:SetViewport(0, Viewport:new(scene_ --[[@as Scene]], camera_ --[[@as Camera]]))
+        if mobile_ then
+            prevShortSide_ = renderer:GetMaxRenderShortSide()
+            renderer:SetMaxRenderShortSide(MOBILE_RENDER_SHORT_SIDE)
+        end
+        ApplyCamera()
+    end
+    local target = scene_ and 1.0 or math.min(0.86, loadElapsed_ * 1.7)
+    loadProgress_ = loadProgress_ + (target - loadProgress_) * math.min(1.0, dt * 9.0)
+    local percent = math.floor(loadProgress_ * 100 + 0.5)
+    if loadingBar_ then loadingBar_:SetStyle({ width = math.max(2, percent) .. "%" }) end
+    if loadingPercentLabel_ then loadingPercentLabel_:SetText(percent .. "%") end
+    if loadingStatusLabel_ then
+        if scene_ then
+            loadingStatusLabel_:SetText("进入经理室…")
+        else
+            loadingStatusLabel_:SetText("正在准备房间资源"
+                .. string.rep("·", math.floor(loadElapsed_ * 3) % 3 + 1))
+        end
+    end
+    if scene_ and loadElapsed_ >= LOAD_MIN_SECONDS then
+        loading_ = false
+        if loadingPanel_ then loadingPanel_:Hide() end
+        SetIdleFrameRate(false)
+        idleTime_ = 0.0
+        clock_ = 0.0
+        print("[经理室] 3D 资源就绪，进入房间")
+    end
+end
+
 ---@param dt number
 function RoomView.Update(dt)
-    if not visible_ or not scene_ then return end
+    if not visible_ then return end
+    if loading_ then UpdateLoading(dt); return end
+    if not scene_ then return end
     clock_ = clock_ + dt
     idleTime_ = idleTime_ + dt
 
