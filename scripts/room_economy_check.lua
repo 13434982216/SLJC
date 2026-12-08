@@ -53,7 +53,7 @@ function Start()
         maxV = math.max(maxV, value)
         if value < cost then below = below + 1 end
     end
-    print(string.format("[经济] 单次入房成本=%.0f 局数=%d 亏损局=%d 最低=%.0f 最高=%.0f 平均=%.0f",
+    print(string.format("[经济] 成本=%.0f 局数=%d 亏损局=%d 最低=%.0f 最高=%.0f 平均=%.0f",
         cost, #all, below, minV, maxV, sumV / #all))
     for _, key in ipairs({ "bad", "normal", "good", "jackpot" }) do
         local s = stats[key]

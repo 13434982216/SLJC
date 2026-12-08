@@ -175,10 +175,16 @@ end
 ---@return LootContainer?
 function LootRoll.Generate(chest, round, mode, seed, map, pointId, boost)
     local rng = LootRoll.NewRandom(seed + chest * 104729 + round * 7919)
-    local profile = pointId and SupplyConfig.GetProfile(map, mode, pointId)
-        or not pointId and Catalog.DropProfiles[LootRoll.ResolveMode(mode)]
+    local profile
+    if pointId then
+        profile = SupplyConfig.GetProfile(map, mode, pointId)
+    else
+        profile = Catalog.DropProfiles[LootRoll.ResolveMode(mode)]
+    end
     if not profile then return nil end
-    if boost and boost > 0 then profile = BoostProfile(profile, boost, pointId ~= nil) end
+    if boost and boost ~= 0 then
+        profile = BoostProfile(profile, boost, pointId ~= nil) --[[@as LootDropProfile|SupplyLootProfile]]
+    end
     local rolls = profile.rollsMin + math.floor(rng() * (profile.rollsMax - profile.rollsMin + 1))
     ---@type LootContainer
     local container = { entries = {}, columns = 8, rows = 8 }
