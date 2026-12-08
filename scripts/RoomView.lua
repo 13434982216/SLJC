@@ -16,8 +16,6 @@ local MOVE_SPEED = 3.0
 local MOUSE_SENSITIVITY = 0.12
 local PITCH_LIMIT = 78.0
 local SPAWN_X, SPAWN_Z = 0.0, -4.2
--- 保险箱正面的交互判定中心，玩家靠近这个点就能破解。
-local SAFE_FOCUS_X, SAFE_FOCUS_Z = 0.0, 4.6
 local SAFE_INTERACT_DISTANCE = 2.3
 
 local UI_ROOT_BG = { 8, 9, 10, 255 }
@@ -29,7 +27,8 @@ local IDLE_FPS_DELAY = 1.0
 
 -- 房间内不可穿越的平面包围盒（门槛、床、书桌、沙发、保险箱）；用平面坐标避免额外物理组件。
 local BLOCKERS = {
-    { minX = -0.95, maxX = 0.95, minZ = 4.70, maxZ = 5.95 },    -- 保险箱
+    { minX = -0.95, maxX = 0.95, minZ = 4.70, maxZ = 5.95 },    -- 主保险箱
+    { minX = -3.40, maxX = -2.20, minZ = 4.70, maxZ = 5.95 },   -- 副保险箱
     { minX = 0.95, maxX = 3.65, minZ = 2.10, maxZ = 3.30 },     -- 大班台
     { minX = 1.85, maxX = 2.75, minZ = 3.30, maxZ = 4.10 },     -- 经理椅
     { minX = 1.15, maxX = 1.95, minZ = 1.10, maxZ = 1.85 },     -- 客椅 A
@@ -51,10 +50,25 @@ local scene_ = nil
 local cameraNode_ = nil
 ---@type Camera?
 local camera_ = nil
----@type Node?
-local doorPivot_ = nil
+---@class RoomTarget
+---@field kind string "safe"|"computer"
+---@field chest number
+---@field name string
+---@field focusX number
+---@field focusZ number
+---@field doorPivot Node?
+---@field open number
+---@field openTarget number
+
+---@type RoomTarget[]
+local targets_ = {}
+---@type RoomTarget?
+local focusTarget_ = nil
 ---@type Material?
-local keypadMat_ = nil
+local screenMat_ = nil
+---@type integer[]
+local safeChests_ = {}
+local computerChest_ = 0
 
 ---@type Panel?
 local root_ = nil
@@ -77,19 +91,20 @@ local joystick_ = nil
 local lookArea_ = nil
 
 local onClose_ = function() end
-local onOpenSafe_ = function() end
----@type fun(): boolean
-local isSafeCleared_ = function() return false end
----@type fun(): boolean
-local isSafeSearched_ = function() return false end
----@type fun(): boolean
-local isSafeOpened_ = function() return false end
+local onOpenSafe_ = function(chest) end
+local onOpenComputer_ = function(chest) end
+---@type fun(chest: number): boolean
+local isSafeCleared_ = function(chest) return false end
+---@type fun(chest: number): boolean
+local isSafeSearched_ = function(chest) return false end
+---@type fun(chest: number): boolean
+local isSafeOpened_ = function(chest) return false end
+---@type fun(chest: number): boolean
+local isComputerUnlocked_ = function(chest) return false end
 
 local titleText_ = "行政楼 · 经理室"
 local playerX_, playerZ_ = SPAWN_X, SPAWN_Z
 local yaw_, pitch_ = 0.0, 0.0
-local nearSafe_ = false
-local doorOpen_, doorOpenTarget_ = 0.0, 0.0
 local promptState_ = ""
 local clock_ = 0.0
 
@@ -163,6 +178,66 @@ local function AddSphere(parent, name, size, pos, mat)
     return AddModel(parent, cache:GetResource("Model", "Models/Sphere.mdl"), name, size, pos, mat)
 end
 
+-- 按原保险箱图片搭建：墨绿柜体、上下铜饰条、中央铜面板、绿色屏幕与圆盘密码锁。
+---@param scene Scene
+---@param name string
+---@param x number
+---@param z number
+---@param bodyMat Material
+---@param copperMat Material
+---@param brassMat Material
+---@param screenMat Material
+---@param cavityMat Material
+---@param metalMat Material
+---@param lootMat Material
+---@return Node
+local function BuildSafe(scene, name, x, z, bodyMat, copperMat, brassMat, screenMat, cavityMat, metalMat, lootMat)
+    local width, height, depth = 1.0, 1.45, 0.85
+    local baseY = 0.12
+    local centerY = baseY + height / 2
+    local frontZ = z - depth / 2
+
+    AddBox(scene, name .. "Back", Vector3(width, height, 0.08),
+        Vector3(x, centerY, z + depth / 2 - 0.04), bodyMat)
+    AddBox(scene, name .. "Left", Vector3(0.08, height, depth),
+        Vector3(x - width / 2 + 0.04, centerY, z), bodyMat)
+    AddBox(scene, name .. "Right", Vector3(0.08, height, depth),
+        Vector3(x + width / 2 - 0.04, centerY, z), bodyMat)
+    AddBox(scene, name .. "Top", Vector3(width, 0.08, depth), Vector3(x, baseY + height - 0.04, z), bodyMat)
+    AddBox(scene, name .. "Bottom", Vector3(width, 0.08, depth), Vector3(x, baseY + 0.04, z), bodyMat)
+    AddBox(scene, name .. "Cavity", Vector3(width - 0.20, height - 0.20, 0.05),
+        Vector3(x, centerY, z + depth / 2 - 0.12), cavityMat)
+    AddBox(scene, name .. "Shelf", Vector3(width - 0.26, 0.04, depth - 0.30),
+        Vector3(x, baseY + 0.52, z - 0.02), metalMat)
+    for index, corner in ipairs({ { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }) do
+        AddBox(scene, name .. "Foot" .. index, Vector3(0.14, 0.12, 0.14),
+            Vector3(x + corner[1] * (width / 2 - 0.10), 0.06, z + corner[2] * (depth / 2 - 0.10)), metalMat)
+    end
+    -- 柜内物资只是视觉点缀，真实掉落仍走破解后的搜刮界面。
+    AddBox(scene, name .. "LootA", Vector3(0.38, 0.22, 0.26), Vector3(x - 0.16, baseY + 0.65, z - 0.05), lootMat)
+    AddBox(scene, name .. "LootB", Vector3(0.28, 0.18, 0.22), Vector3(x + 0.22, baseY + 0.63, z + 0.02), lootMat)
+    AddBox(scene, name .. "LootC", Vector3(0.30, 0.24, 0.24), Vector3(x + 0.04, baseY + 0.16, z), metalMat)
+
+    -- 柜门挂在左侧铰链上；正面细节都挂到门上，开门时一起转出去。
+    local pivot = scene:CreateChild(name .. "DoorPivot")
+    pivot.position = Vector3(x - width / 2 + 0.02, centerY, frontZ - 0.04)
+    local doorX = width / 2
+    AddBox(pivot, name .. "Door", Vector3(width, height, 0.08), Vector3(doorX, 0, 0), bodyMat)
+    AddBox(pivot, name .. "BandTop", Vector3(width + 0.02, 0.06, 0.10),
+        Vector3(doorX, height / 2 - 0.10, -0.03), copperMat)
+    AddBox(pivot, name .. "BandBottom", Vector3(width + 0.02, 0.06, 0.10),
+        Vector3(doorX, -height / 2 + 0.13, -0.03), copperMat)
+    AddBox(pivot, name .. "Panel", Vector3(0.30, 0.94, 0.05), Vector3(doorX, 0.02, -0.06), copperMat)
+    AddBox(pivot, name .. "ScreenFrame", Vector3(0.30, 0.20, 0.02), Vector3(doorX, 0.31, -0.10), brassMat)
+    AddBox(pivot, name .. "Screen", Vector3(0.24, 0.15, 0.02), Vector3(doorX, 0.31, -0.115), screenMat)
+    AddBox(pivot, name .. "Slot", Vector3(0.05, 0.07, 0.02), Vector3(doorX, 0.13, -0.10), metalMat)
+    AddCylinder(pivot, name .. "Dial", Vector3(0.30, 0.07, 0.30), Vector3(doorX, -0.02, -0.12), brassMat,
+        Quaternion(90, 0, 0))
+    AddBox(pivot, name .. "Handle", Vector3(0.24, 0.28, 0.04), Vector3(doorX, -0.35, -0.07), copperMat)
+    AddBox(pivot, name .. "Label", Vector3(0.18, 0.09, 0.02), Vector3(doorX + 0.28, 0.16, -0.075), brassMat)
+    return pivot
+end
+
 ---@param scene Scene
 local function BuildScene(scene)
     local zone = scene:CreateChild("RoomZone"):CreateComponent("Zone")
@@ -188,8 +263,9 @@ local function BuildScene(scene)
     local brightMetal = Pbr(Color(0.42, 0.44, 0.47), 0.75, 0.30)
     local cavityMat = Pbr(Color(0.035, 0.04, 0.045), 0.1, 0.9)
     local goldMat = Pbr(Color(0.55, 0.42, 0.14), 0.7, 0.35, Color(0.35, 0.24, 0.06))
-    keypadMat_ = Pbr(Color(0.05, 0.16, 0.13), 0.2, 0.4, Color(0.12, 0.95, 0.62))
-    local stripMat = Pbr(Color(0.06, 0.10, 0.09), 0.2, 0.4, Color(0.18, 0.85, 0.55))
+    local safeBodyMat = Pbr(Color(0.045, 0.075, 0.065), 0.25, 0.55)
+    local copperMat = Pbr(Color(0.42, 0.27, 0.16), 0.8, 0.40, Color(0.06, 0.03, 0.015))
+    screenMat_ = Pbr(Color(0.05, 0.16, 0.13), 0.2, 0.4, Color(0.12, 0.95, 0.62))
     local lampMat = Pbr(Color(0.9, 0.82, 0.62), 0.0, 0.5, Color(1.4, 1.15, 0.75))
 
     -- 房间壳体：地板、天花板、四面墙。
@@ -247,10 +323,15 @@ local function BuildScene(scene)
     AddBox(scene, "DeskBrassEdge", Vector3(2.56, 0.03, 0.05), Vector3(deskX, 0.735, deskZ - 0.53), brassMat)
     AddBox(scene, "DeskFrontPanel", Vector3(2.2, 0.34, 0.06), Vector3(deskX, 0.52, deskZ - 0.50), mahoganyMat)
 
-    -- 桌面陈设：笔电、文件、笔筒与台灯。
-    AddBox(scene, "DeskLaptopBase", Vector3(0.46, 0.03, 0.32), Vector3(deskX + 0.32, 0.865, deskZ), brightMetal)
-    AddBox(scene, "DeskLaptopScreen", Vector3(0.46, 0.30, 0.02), Vector3(deskX + 0.32, 1.02, deskZ + 0.14),
-        Pbr(Color(0.04, 0.09, 0.13), 0.3, 0.2, Color(0.05, 0.22, 0.32)), Quaternion(-18, 0, 0))
+    -- 桌面陈设：笔记本、文件、笔筒与台灯。笔记本走游戏原有的电脑摩斯解密流程。
+    local laptop = scene:CreateChild("RoomLaptop")
+    laptop.position = Vector3(2.55, 0.85, 2.55)
+    AddBox(laptop, "LaptopBase", Vector3(0.54, 0.03, 0.36), Vector3(0, 0, 0), brightMetal)
+    AddBox(laptop, "LaptopKeys", Vector3(0.46, 0.012, 0.28), Vector3(0, 0.02, -0.02),
+        Pbr(Color(0.05, 0.07, 0.08), 0.2, 0.6))
+    AddBox(laptop, "LaptopScreen", Vector3(0.54, 0.34, 0.02), Vector3(0, 0.19, 0.16),
+        screenMat_, Quaternion(-20, 0, 0))
+    AddBox(laptop, "LaptopLogo", Vector3(0.08, 0.08, 0.01), Vector3(0, 0, -0.185), brassMat)
     AddBox(scene, "DeskPaperA", Vector3(0.30, 0.012, 0.22), Vector3(deskX - 0.62, 0.855, deskZ + 0.12), paperMat)
     AddBox(scene, "DeskPaperB", Vector3(0.28, 0.012, 0.20), Vector3(deskX - 0.60, 0.868, deskZ + 0.10), paperMat,
         Quaternion(0, 8, 0))
@@ -380,38 +461,20 @@ local function BuildScene(scene)
     AddBox(scene, "CoveFront", Vector3(9.2, 0.04, 0.06), Vector3(0, 3.10, -5.72), lampMat)
     AddBox(scene, "CoveBack", Vector3(9.2, 0.04, 0.06), Vector3(0, 3.10, 5.72), lampMat)
 
-    -- 保险箱：外壳由背板/侧板/顶底板拼成，打开柜门后能看到内部与物资。
-    local safeX, safeZ = 0.0, 5.35
-    AddBox(scene, "SafeBack", Vector3(1.7, 1.9, 0.08), Vector3(safeX, 0.95, safeZ + 0.46), darkMetal)
-    AddBox(scene, "SafeLeft", Vector3(0.10, 1.9, 1.0), Vector3(safeX - 0.80, 0.95, safeZ), darkMetal)
-    AddBox(scene, "SafeRight", Vector3(0.10, 1.9, 1.0), Vector3(safeX + 0.80, 0.95, safeZ), darkMetal)
-    AddBox(scene, "SafeTop", Vector3(1.7, 0.10, 1.0), Vector3(safeX, 1.85, safeZ), darkMetal)
-    AddBox(scene, "SafeBottom", Vector3(1.7, 0.10, 1.0), Vector3(safeX, 0.05, safeZ), darkMetal)
-    AddBox(scene, "SafeLine", Vector3(1.5, 1.66, 0.05), Vector3(safeX, 0.95, safeZ + 0.42), cavityMat)
-    AddBox(scene, "SafeShelf", Vector3(1.45, 0.04, 0.82), Vector3(safeX, 0.82, safeZ), midMetal)
-    -- 柜内物资：只做视觉点缀，真实掉落仍走破解后的搜刮界面。
-    AddBox(scene, "SafeLootA", Vector3(0.52, 0.30, 0.34), Vector3(-0.34, 1.02, safeZ), goldMat)
-    AddBox(scene, "SafeLootB", Vector3(0.42, 0.24, 0.30), Vector3(0.28, 0.99, safeZ), goldMat)
-    AddBox(scene, "SafeLootC", Vector3(0.30, 0.22, 0.26), Vector3(0.12, 0.22, safeZ), midMetal)
+    -- 两个按原保险箱图片搭建的保险箱：主箱在中间，副箱在左侧；各对应一个独立容器。
+    local mainPivot = BuildSafe(scene, "RoomSafeMain", 0.0, 5.35,
+        safeBodyMat, copperMat, brassMat, screenMat_, cavityMat, midMetal, goldMat)
+    local sidePivot = BuildSafe(scene, "RoomSafeSide", -2.80, 5.35,
+        safeBodyMat, copperMat, brassMat, screenMat_, cavityMat, midMetal, goldMat)
 
-    -- 门框前沿，让开口边缘更清楚。
-    AddBox(scene, "SafeFrameT", Vector3(1.7, 0.12, 0.06), Vector3(safeX, 1.86, 4.87), midMetal)
-    AddBox(scene, "SafeFrameB", Vector3(1.7, 0.12, 0.06), Vector3(safeX, 0.06, 4.87), midMetal)
-    AddBox(scene, "SafeFrameL", Vector3(0.12, 1.8, 0.06), Vector3(safeX - 0.79, 0.96, 4.87), midMetal)
-    AddBox(scene, "SafeFrameR", Vector3(0.12, 1.8, 0.06), Vector3(safeX + 0.79, 0.96, 4.87), midMetal)
-
-    -- 柜门挂在左侧铰链上，搜空后绕 Y 轴打开。
-    local pivot = scene:CreateChild("SafeDoorPivot")
-    pivot.position = Vector3(safeX - 0.72, 0.97, 4.79)
-    doorPivot_ = pivot
-    AddBox(pivot, "SafeDoor", Vector3(1.44, 1.68, 0.10), Vector3(0.72, 0, 0), midMetal)
-    AddCylinder(pivot, "SafeDial", Vector3(0.34, 0.08, 0.34), Vector3(1.06, 0.32, -0.09), brightMetal,
-        Quaternion(90, 0, 0))
-    AddBox(pivot, "SafeHandleA", Vector3(0.34, 0.05, 0.05), Vector3(1.14, -0.12, -0.09), brightMetal)
-    AddBox(pivot, "SafeHandleB", Vector3(0.05, 0.26, 0.05), Vector3(1.28, -0.12, -0.09), brightMetal)
-    AddBox(pivot, "SafeKeypad", Vector3(0.24, 0.36, 0.03), Vector3(0.30, 0.32, -0.08), keypadMat_)
-    AddBox(pivot, "SafeStripA", Vector3(0.03, 1.5, 0.03), Vector3(0.05, 0, -0.06), stripMat)
-    AddBox(pivot, "SafeStripB", Vector3(0.03, 1.5, 0.03), Vector3(1.39, 0, -0.06), stripMat)
+    targets_ = {
+        { kind = "safe", chest = safeChests_[1] or 0, name = "经理室保险箱",
+            focusX = 0.0, focusZ = 4.6, doorPivot = mainPivot, open = 0.0, openTarget = 0.0 },
+        { kind = "safe", chest = safeChests_[2] or 0, name = "副保险箱",
+            focusX = -2.8, focusZ = 4.6, doorPivot = sidePivot, open = 0.0, openTarget = 0.0 },
+        { kind = "computer", chest = computerChest_, name = "经理电脑终端",
+            focusX = 2.55, focusZ = 2.2, doorPivot = nil, open = 0.0, openTarget = 0.0 },
+    }
 
     -- 灯光：暖色主光、台灯与落地灯补光、窗外冷光，营造高级但不过分刺眼的层次。
     local mainLightNode = scene:CreateChild("RoomLightMain")
@@ -504,39 +567,57 @@ end
 
 local function RefreshPrompt()
     if not promptPanel_ or not promptLabel_ or not interactButton_ then return end
-    if not visible_ or not nearSafe_ then
+    local target = visible_ and focusTarget_ or nil
+    if not target then
         promptPanel_:Hide()
         return
     end
-    local cleared = isSafeCleared_()
-    local opened = isSafeOpened_() or isSafeSearched_()
-    local state = cleared and "empty" or opened and "opened" or "locked"
-    if state ~= promptState_ then
-        promptState_ = state
+    local state, label = "locked", ""
+    if target.kind == "safe" then
+        local cleared = isSafeCleared_(target.chest)
+        local opened = isSafeOpened_(target.chest) or isSafeSearched_(target.chest)
+        state = cleared and "empty" or opened and "opened" or "locked"
         if state == "empty" then
-            promptLabel_:SetText("保险箱已搜空")
-            promptLabel_:SetFontColor({ 130, 148, 146, 255 })
+            label = target.name .. " 已搜空"
         elseif state == "opened" then
-            promptLabel_:SetText("保险箱已打开 · 继续搜刮")
-            promptLabel_:SetFontColor({ 224, 237, 235, 255 })
-            interactButton_:SetText("继续搜刮")
+            label = target.name .. " 已打开 · 继续搜刮"
         else
-            promptLabel_:SetText("经理室保险箱 · 待破解")
-            promptLabel_:SetFontColor({ 224, 237, 235, 255 })
-            interactButton_:SetText("破解保险箱")
+            label = target.name .. " · 待破解"
+        end
+    else
+        local unlocked = isComputerUnlocked_(target.chest)
+        state = unlocked and "opened" or "locked"
+        label = unlocked and (target.name .. " · 查看资料") or (target.name .. " · 待解密")
+    end
+    local key = target.kind .. ":" .. tostring(target.chest) .. ":" .. state
+    if key ~= promptState_ then
+        promptState_ = key
+        promptLabel_:SetText(label)
+        promptLabel_:SetFontColor(state == "empty" and { 130, 148, 146, 255 } or { 224, 237, 235, 255 })
+        if state == "empty" then
+            interactButton_:SetVisible(false)
+        else
+            interactButton_:SetVisible(true)
+            if target.kind == "computer" then
+                interactButton_:SetText(state == "opened" and "查看资料" or "解密电脑")
+            else
+                interactButton_:SetText(state == "opened" and "继续搜刮" or "破解保险箱")
+            end
         end
     end
-    -- 不能只在状态切换时刷新按钮：首次靠近时 cleared 仍是 false，按钮必须此时出现。
-    interactButton_:SetVisible(not cleared)
     promptPanel_:Show()
 end
 
 ---@class RoomViewOptions
 ---@field title string?
----@field onOpenSafe fun()|nil
----@field isSafeCleared fun(): boolean|nil
----@field isSafeSearched fun(): boolean|nil
----@field isSafeOpened fun(): boolean|nil
+---@field safeChests integer[]?
+---@field computerChest integer?
+---@field onOpenSafe fun(chest: number)|nil
+---@field onOpenComputer fun(chest: number)|nil
+---@field isSafeCleared fun(chest: number): boolean|nil
+---@field isSafeSearched fun(chest: number): boolean|nil
+---@field isSafeOpened fun(chest: number): boolean|nil
+---@field isComputerUnlocked fun(chest: number): boolean|nil
 
 ---@param onClose fun()|nil
 ---@param options RoomViewOptions|nil
@@ -546,10 +627,15 @@ function RoomView.Build(onClose, options)
     ---@type RoomViewOptions
     local opts = {}
     if options then opts = options end
-    onOpenSafe_ = opts.onOpenSafe or function() end
-    isSafeCleared_ = opts.isSafeCleared or function() return false end
-    isSafeSearched_ = opts.isSafeSearched or function() return false end
+    onOpenSafe_ = opts.onOpenSafe or function(chest) end
+    onOpenComputer_ = opts.onOpenComputer or function(chest) end
+    isSafeCleared_ = opts.isSafeCleared or function(chest) return false end
+    isSafeSearched_ = opts.isSafeSearched or function(chest) return false end
     isSafeOpened_ = opts.isSafeOpened or isSafeSearched_
+    isComputerUnlocked_ = opts.isComputerUnlocked or function(chest) return false end
+    local chests = opts.safeChests or {}
+    safeChests_ = { chests[1] or 0, chests[2] or 0 }
+    computerChest_ = opts.computerChest or 0
     titleText_ = opts.title or titleText_
     if built_ then return root_ --[[@as Panel]] end
     built_ = true
@@ -665,12 +751,16 @@ function RoomView.Show()
 
     playerX_, playerZ_ = SPAWN_X, SPAWN_Z
     yaw_, pitch_ = 0.0, 0.0
-    nearSafe_ = false
+    focusTarget_ = nil
     promptState_ = ""
-    -- 已破解过就保持柜门打开；只有完全搜空才显示空箱。
-    doorOpenTarget_ = (isSafeOpened_() or isSafeSearched_()) and 1.0 or 0.0
-    doorOpen_ = doorOpenTarget_
-    if doorPivot_ then doorPivot_.rotation = Quaternion(-68.0 * doorOpen_, Vector3.UP) end
+    -- 已破解/搜刮过的柜门保持打开；完全搜空时的提示由 RefreshPrompt 处理。
+    for _, target in ipairs(targets_) do
+        if target.doorPivot then
+            target.openTarget = (isSafeOpened_(target.chest) or isSafeSearched_(target.chest)) and 1.0 or 0.0
+            target.open = target.openTarget
+            target.doorPivot.rotation = Quaternion(-70.0 * target.open, Vector3.UP)
+        end
+    end
     ApplyCamera()
 
     if joystick_ then
@@ -723,9 +813,14 @@ function RoomView.IsVisible()
 end
 
 function RoomView.Interact()
-    if not visible_ or not nearSafe_ then return end
-    if isSafeCleared_() then return end
-    onOpenSafe_()
+    local target = visible_ and focusTarget_ or nil
+    if not target then return end
+    if target.kind == "safe" then
+        if isSafeCleared_(target.chest) then return end
+        onOpenSafe_(target.chest)
+    else
+        onOpenComputer_(target.chest)
+    end
 end
 
 ---@param dt number
@@ -772,21 +867,30 @@ function RoomView.Update(dt)
         idleTime_ = 0.0
     end
 
-    -- 靠近保险箱才显示交互动作。
-    local dxSafe, dzSafe = playerX_ - SAFE_FOCUS_X, playerZ_ - SAFE_FOCUS_Z
-    nearSafe_ = dxSafe * dxSafe + dzSafe * dzSafe <= SAFE_INTERACT_DISTANCE * SAFE_INTERACT_DISTANCE
+    -- 选取最近的交互目标（保险箱/电脑），靠近才显示对应动作。
+    local nearest, nearestDist = nil, SAFE_INTERACT_DISTANCE * SAFE_INTERACT_DISTANCE
+    for _, target in ipairs(targets_) do
+        local dx, dz = playerX_ - target.focusX, playerZ_ - target.focusZ
+        local dist = dx * dx + dz * dz
+        if dist <= nearestDist then nearest, nearestDist = target, dist end
+    end
+    focusTarget_ = nearest
     RefreshPrompt()
 
-    -- 破解后柜门缓缓打开；同时保持密码键盘呼吸，作为可交互提示。
-    doorOpenTarget_ = (isSafeOpened_() or isSafeSearched_()) and 1.0 or 0.0
-    if math.abs(doorOpenTarget_ - doorOpen_) > 0.001 then
-        local step = math.min(1.0, dt * 5.0)
-        doorOpen_ = doorOpen_ + (doorOpenTarget_ - doorOpen_) * step
-        if doorPivot_ then doorPivot_.rotation = Quaternion(-68.0 * doorOpen_, Vector3.UP) end
+    -- 破解/搜刮过的柜门缓缓打开；保险箱与笔记本屏幕保持呼吸提示。
+    for _, target in ipairs(targets_) do
+        if target.doorPivot then
+            target.openTarget = (isSafeOpened_(target.chest) or isSafeSearched_(target.chest)) and 1.0 or 0.0
+            if math.abs(target.openTarget - target.open) > 0.001 then
+                local step = math.min(1.0, dt * 5.0)
+                target.open = target.open + (target.openTarget - target.open) * step
+                target.doorPivot.rotation = Quaternion(-70.0 * target.open, Vector3.UP)
+            end
+        end
     end
-    if keypadMat_ then
+    if screenMat_ then
         local pulse = 0.55 + 0.45 * math.sin(clock_ * 2.6)
-        keypadMat_:SetShaderParameter("MatEmissiveColor",
+        screenMat_:SetShaderParameter("MatEmissiveColor",
             Variant(Color(0.10 * pulse, 1.0 * pulse, 0.68 * pulse)))
     end
 

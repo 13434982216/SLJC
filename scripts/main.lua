@@ -355,7 +355,7 @@ function CreateUI()
         RoomView.Show()
     end))
     uiRoot_:AddChild(ComputerUI.Build(function()
-        ActionMapUI.Show()
+        if not FinishRoomFlow() then ActionMapUI.Show() end
     end, function(index)
         return ComputerUI.ShowRewards(index)
     end))
@@ -462,21 +462,29 @@ function CreateUI()
     uiRoot_:AddChild(CodexUI.Build(function()
         TradeUI.Show()
     end))
+    -- 经理室：主保险箱、副保险箱各一个容器，电脑终端复用游戏原有的摩斯解密流程。
+    local roomInfo = ActionSession.GetRoomInfo()
+    local roomSafes = { 37, 38 }
+    local roomComputer = 39
+    if roomInfo then
+        roomSafes = { roomInfo.chest, roomInfo.safe2 or roomInfo.chest + 1 }
+        roomComputer = roomInfo.computer or roomInfo.chest + 2
+    end
     uiRoot_:AddChild(RoomView.Build(function()
         if ActionSession.HasEnded() then return end
         ActionMapUI.Show()
     end, {
         title = "鹰嘴坝区 · 行政楼经理室",
+        safeChests = roomSafes,
+        computerChest = roomComputer,
         -- 房间里的实体保险箱走和地图保险箱相同的密码破解/搜刮流程。
-        onOpenSafe = function()
+        onOpenSafe = function(chest)
             if not ActionSession.IsActive() or ActionSession.HasEnded() then return end
-            local room = ActionSession.GetRoomInfo()
-            if not room then return end
-            containerIndex_ = room.chest
+            containerIndex_ = chest
             -- 已经破解过：直接回到搜刮界面，不再重开密码面板。
-            local crack = sessions_[room.chest]
+            local crack = sessions_[chest]
             if crack and crack.stage == "success" then
-                if LootUI.Show(room.chest) then
+                if LootUI.Show(chest) then
                     roomFlow_ = true
                     ActionMapUI.Hide()
                     RoomView.Hide(true)
@@ -484,24 +492,31 @@ function CreateUI()
                 return
             end
             -- 未破解：点击后立即进入密码面板，不再先显示平面箱体图片。
-            if StartSafeDecode(room.chest) then
+            if StartSafeDecode(chest) then
                 roomFlow_ = true
                 RoomView.Hide(true)
             end
         end,
-        isSafeCleared = function()
-            local room = ActionSession.GetRoomInfo()
-            return room ~= nil and ActionSession.IsLootCleared(room.chest)
+        -- 桌面笔记本：直接进入游戏已有的电脑摩斯解密与资料下载界面。
+        onOpenComputer = function(chest)
+            if not ActionSession.IsActive() or ActionSession.HasEnded() then return end
+            if not ComputerUI.Show(chest) then return end
+            roomFlow_ = true
+            ActionMapUI.Hide()
+            RoomView.Hide(true)
         end,
-        isSafeSearched = function()
-            local room = ActionSession.GetRoomInfo()
-            return room ~= nil and ActionSession.IsLootSearched(room.chest)
+        isSafeCleared = function(chest)
+            return ActionSession.IsLootCleared(chest)
         end,
-        isSafeOpened = function()
-            local room = ActionSession.GetRoomInfo()
-            if not room then return false end
-            local crack = sessions_[room.chest]
+        isSafeSearched = function(chest)
+            return ActionSession.IsLootSearched(chest)
+        end,
+        isSafeOpened = function(chest)
+            local crack = sessions_[chest]
             return crack ~= nil and crack.stage == "success"
+        end,
+        isComputerUnlocked = function(chest)
+            return ActionSession.IsComputerUnlocked(chest)
         end,
     }))
     raidHud_ = CreateRaidHud()
@@ -809,6 +824,15 @@ function OpenSafe()
     StartSafeDecode(containerIndex_)
 end
 
+-- 从经理室发起的界面结束后回到经理室；行动已结束时交给调用方收尾。
+---@return boolean
+function FinishRoomFlow()
+    if not roomFlow_ then return false end
+    roomFlow_ = false
+    if ActionSession.IsActive() and not ActionSession.HasEnded() then RoomView.Show() end
+    return true
+end
+
 function CloseSafe()
     GameAudio.SetLoop("safe_unlock", false)
     DamSafeUI.Hide()
@@ -818,11 +842,7 @@ function CloseSafe()
     ResetChestPointers()
     if overlay_ then overlay_:Hide() end
     if hintLabel_ then hintLabel_:Show() end
-    -- 从 3D 经理室发起的破解/搜刮结束后回到经理室，柜门此时按已打开状态显示。
-    if roomFlow_ then
-        roomFlow_ = false
-        if ActionSession.IsActive() and not ActionSession.HasEnded() then RoomView.Show() end
-    end
+    FinishRoomFlow()
     print("[保险箱] 关闭破解面板，保留当前进度")
 end
 

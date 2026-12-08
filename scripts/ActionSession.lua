@@ -98,8 +98,11 @@ local function IsChest(chest)
             local doors = safe.doors or 0
             if doors > 0 and chest > safe.chest and chest <= safe.chest + doors - 1 then return true end
         end
-        -- 3D 房间内的保险箱是独立容器，不参与地图点位编号。
-        if definition.room and chest == definition.room.chest then return true end
+        -- 3D 房间内的保险箱与电脑终端是独立容器，不参与地图点位编号。
+        if definition.room then
+            local room = definition.room
+            if chest == room.chest or chest == room.safe2 or chest == room.computer then return true end
+        end
     end
     return false
 end
@@ -133,8 +136,17 @@ function Session.GetContainerInfo(chest)
                     modelIndex = 1, lockStyle = safe.lockStyle }
             end
         end
-        if definition.room and definition.room.chest == chest then
-            return { id = chest, pointId = "safe", name = definition.room.name, locked = true, modelIndex = 1 }
+        if definition.room then
+            local room = definition.room
+            if room.chest == chest then
+                return { id = chest, pointId = "safe", name = room.name, locked = true, modelIndex = 1 }
+            end
+            if room.safe2 and room.safe2 == chest then
+                return { id = chest, pointId = "safe", name = "经理室 · 副保险箱", locked = true, modelIndex = 1 }
+            end
+            if room.computer and room.computer == chest then
+                return { id = chest, pointId = "computer", name = "经理室 · 电脑终端", locked = false, modelIndex = 1 }
+            end
         end
     end
     if chest <= SAFE_COUNT then
@@ -184,6 +196,15 @@ function Session.GetComputerDecode(chest)
         computerSessions_[chest] = MorseGame.New((seed_ + chest * 7919 + round_ * 104729) % 2147483647)
     end
     return computerSessions_[chest]
+end
+
+-- 只读查询，不会提前创建解密会话。
+---@param chest number
+---@return boolean
+function Session.IsComputerUnlocked(chest)
+    if not active_ or not IsChest(chest) then return false end
+    local state = computerSessions_[chest]
+    return state ~= nil and state.stage == "success"
 end
 
 function Session.CanSearch(chest)
