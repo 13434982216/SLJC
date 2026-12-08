@@ -536,6 +536,21 @@ function CreateUI()
     end
     -- 头像同样尽力从云端恢复：换设备且本地无档案时沿用上次选择。
     ProfileService.PullCloud()
+    -- TEMP-SHOT: 离屏截图验收经理室（门打开状态），验证后删除。
+    if os.getenv("SHOT_ROOM") == "1" then
+        DeploymentUI.Hide()
+        ActionMapUI.Hide()
+        RoomView.Show()
+        ---@type Viewport?
+        local viewport = renderer:GetViewport(0)
+        local roomScene = viewport and viewport.scene
+        if roomScene then
+            for _, name in ipairs({ "RoomSafeMainDoorPivot", "RoomSafeSideDoorPivot" }) do
+                local node = roomScene:GetChild(name, true)
+                if node then node.rotation = Quaternion(70.0, Vector3.UP) end
+            end
+        end
+    end
 end
 
 function CreateDecoderOverlay()
