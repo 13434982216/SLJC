@@ -838,7 +838,7 @@ function RoomView.Build(onClose, options)
         },
     }
     entryCard_ = UI.Panel {
-        position = "absolute", left = "50%", marginLeft = 74, bottom = 12,
+        position = "absolute", left = 80, bottom = 12,
         width = mobile_ and 46 or 52, height = mobile_ and 72 or 82,
         backgroundImage = "image/room_card.png", backgroundFit = "contain",
         backgroundColor = { 20, 28, 28, 255 }, borderWidth = 1, borderColor = { 150, 128, 86, 255 },
@@ -981,7 +981,7 @@ StartEntrySwipe = function()
     if entryCard_ then
         entryCard_:Animate({ keyframes = {
             [0] = { translateX = 0, translateY = 0, rotate = -8, opacity = 1 },
-            [1] = { translateX = -58, translateY = -74, rotate = 0, opacity = 0.15 },
+            [1] = { translateX = -34, translateY = -70, rotate = 0, opacity = 0.15 },
         }, duration = 0.4, fillMode = "forwards" })
     end
 end

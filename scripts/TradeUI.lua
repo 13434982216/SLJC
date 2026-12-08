@@ -812,7 +812,10 @@ local function RefreshGrid()
                         Text(nil, item.rarity, 9, item.color), UI.Spacer(), Text(nil, item.code, 7, C.dim) } },
                     ItemArt(item, compact_ and 94 or 114),
                     Text(nil, item.name, 11, C.white, { width = "100%", maxLines = 1 }),
-                    Text(nil, (tab_ == "sell" or item.category == "material") and "可售数量  " .. owned or "容量  " .. item.slots .. " 格", 9, C.muted),
+                    Text(nil, (tab_ == "sell" or item.category == "material") and "可售数量  " .. owned
+                        or item.cardMaxUses and ("每张 " .. item.cardMaxUses .. " 次 · 剩余 "
+                            .. (Inventory:GetCardUses(item.id) or 0) .. " 次")
+                        or "容量  " .. item.slots .. " 格", 9, C.muted),
                     UI.Panel { flexDirection = "row", height = 23, alignItems = "center", pointerEvents = "none", children = {
                         -- 广告解锁装备不标信用点价格，改成获取方式，避免玩家以为要花钱买。
                         Text(nil, adLocked and "看广告解锁" or Money.FormatMoney(unit), 12, C.gold,
