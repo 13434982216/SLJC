@@ -55,6 +55,12 @@ local scene_ = nil
 local cameraNode_ = nil
 ---@type Camera?
 local camera_ = nil
+---@class RoomHighlight
+---@field mat Material
+---@field emissive Color
+---@field baseDiffuse Color?
+---@field unlit boolean?
+
 ---@class RoomTarget
 ---@field kind string "safe"|"computer"|"loot"
 ---@field chest number
@@ -67,7 +73,7 @@ local camera_ = nil
 ---@field openAngle number
 ---@field openAxis Vector3
 ---@field actionLabel string?
----@field marker Node?
+---@field highlights RoomHighlight[]
 
 ---@type RoomTarget[]
 local targets_ = {}
@@ -75,8 +81,6 @@ local targets_ = {}
 local focusTarget_ = nil
 ---@type Material?
 local screenMat_ = nil
----@type Material?
-local lootMarkerMat_ = nil
 ---@type integer[]
 local safeChests_ = {}
 local computerChest_ = 0
@@ -340,7 +344,9 @@ local function BuildScene(scene)
     local brightMetal = Pbr(Color(0.42, 0.44, 0.47), 0.75, 0.30)
     local cavityMat = Pbr(Color(0.035, 0.04, 0.045), 0.1, 0.9)
     local goldMat = Pbr(Color(0.55, 0.42, 0.14), 0.7, 0.35, Color(0.35, 0.24, 0.06))
-    local safeBodyMat = Pbr(Color(0.045, 0.075, 0.065), 0.25, 0.55)
+    -- 两个保险箱各自持有独立的柜体材质，方便分别做可搜刮高亮。
+    local mainSafeBodyMat = Pbr(Color(0.045, 0.075, 0.065), 0.25, 0.55)
+    local sideSafeBodyMat = Pbr(Color(0.045, 0.075, 0.065), 0.25, 0.55)
     local copperMat = Pbr(Color(0.42, 0.27, 0.16), 0.8, 0.40, Color(0.06, 0.03, 0.015))
     screenMat_ = Pbr(Color(0.05, 0.16, 0.13), 0.2, 0.4, Color(0.12, 0.95, 0.62))
     local lampMat = Pbr(Color(0.9, 0.82, 0.62), 0.0, 0.5, Color(1.4, 1.15, 0.75))
@@ -403,7 +409,8 @@ local function BuildScene(scene)
     -- 桌面陈设：笔记本、文件、笔筒与台灯。笔记本走游戏原有的电脑摩斯解密流程。
     local laptop = scene:CreateChild("RoomLaptop")
     laptop.position = Vector3(2.20, 0.85, 2.55)
-    AddBox(laptop, "LaptopBase", Vector3(0.54, 0.03, 0.36), Vector3(0, 0, 0), brightMetal)
+    local laptopBodyMat = Pbr(Color(0.42, 0.44, 0.47), 0.75, 0.30)
+    AddBox(laptop, "LaptopBase", Vector3(0.54, 0.03, 0.36), Vector3(0, 0, 0), laptopBodyMat)
     AddBox(laptop, "LaptopKeys", Vector3(0.46, 0.012, 0.28), Vector3(0, 0.02, -0.02),
         Pbr(Color(0.05, 0.07, 0.08), 0.2, 0.6))
     AddBox(laptop, "LaptopScreen", Vector3(0.54, 0.34, 0.02), Vector3(0, 0.19, 0.16),
@@ -563,9 +570,9 @@ local function BuildScene(scene)
 
     -- 两个按原保险箱图片搭建的保险箱：主箱在中间，副箱在左侧；各对应一个独立容器。
     local mainPivot = BuildSafe(scene, "RoomSafeMain", 0.0, 5.35,
-        safeBodyMat, copperMat, brassMat, screenMat_, cavityMat, midMetal, goldMat)
+        mainSafeBodyMat, copperMat, brassMat, screenMat_, cavityMat, midMetal, goldMat)
     local sidePivot = BuildSafe(scene, "RoomSafeSide", -2.80, 5.35,
-        safeBodyMat, copperMat, brassMat, screenMat_, cavityMat, midMetal, goldMat)
+        sideSafeBodyMat, copperMat, brassMat, screenMat_, cavityMat, midMetal, goldMat)
 
     -- 大型武器箱：放在左侧落地窗下，打开箱盖后能看到内部枪械槽位。
     local caseX, caseZ = -4.36, 1.0
@@ -610,33 +617,37 @@ local function BuildScene(scene)
     AddModel(scene, cache:GetResource("Model", "Models/Plane.mdl"), "RoomCoat",
         Vector3(0.95, 1.0, 1.4), Vector3(1.95, 1.55, 5.87), coatMat, Quaternion(-90, 0, 0))
 
-    -- 可搜刮点标记：金色呼吸光点，方便在房间里快速定位。
-    lootMarkerMat_ = Pbr(Color(0.95, 0.78, 0.30), 0.2, 0.35, Color(1.6, 1.05, 0.35))
-    local function AddLootMarker(name, pos)
-        return AddSphere(scene, name, Vector3(0.11, 0.11, 0.11), pos, lootMarkerMat_)
-    end
-    local mainSafeMarker = AddLootMarker("LootMarkSafeMain", Vector3(0.0, 2.05, 4.85))
-    local sideSafeMarker = AddLootMarker("LootMarkSafeSide", Vector3(-2.8, 2.05, 4.85))
-    local laptopMarker = AddLootMarker("LootMarkLaptop", Vector3(2.20, 1.42, 2.55))
-    local weaponMarker = AddLootMarker("LootMarkWeapon", Vector3(-4.36, 0.80, 1.0))
-    local coatMarker = AddLootMarker("LootMarkCoat", Vector3(1.95, 2.40, 5.70))
+    -- 可搜刮高亮：不生成悬浮光球，改为让容器本体表面呼吸发光，未搜刮时持续提示。
+    local SAFE_GLOW = Color(0.95, 0.72, 0.26)
+    local CASE_GLOW = Color(0.95, 0.72, 0.26)
+    local LAPTOP_GLOW = Color(0.48, 0.82, 1.0)
+    local COAT_GLOW = Color(1.0, 0.92, 0.70)
+
+    ---@type RoomHighlight
+    local coatHighlight = { mat = coatMat, emissive = COAT_GLOW, unlit = true,
+        baseDiffuse = Color(0.88, 0.88, 0.86, 1.0) }
 
     targets_ = {
         { kind = "safe", chest = safeChests_[1] or 0, name = "经理室保险箱",
             focusX = 0.0, focusZ = 4.6, doorPivot = mainPivot, open = 0.0, openTarget = 0.0,
-            openAngle = 70.0, openAxis = Vector3.UP, marker = mainSafeMarker },
+            openAngle = 70.0, openAxis = Vector3.UP,
+            highlights = { { mat = mainSafeBodyMat, emissive = SAFE_GLOW } } },
         { kind = "safe", chest = safeChests_[2] or 0, name = "副保险箱",
             focusX = -2.8, focusZ = 4.6, doorPivot = sidePivot, open = 0.0, openTarget = 0.0,
-            openAngle = 70.0, openAxis = Vector3.UP, marker = sideSafeMarker },
+            openAngle = 70.0, openAxis = Vector3.UP,
+            highlights = { { mat = sideSafeBodyMat, emissive = SAFE_GLOW } } },
         { kind = "computer", chest = computerChest_, name = "经理电脑终端",
             focusX = 2.20, focusZ = 2.2, doorPivot = nil, open = 0.0, openTarget = 0.0,
-            openAngle = 0.0, openAxis = Vector3.UP, marker = laptopMarker },
+            openAngle = 0.0, openAxis = Vector3.UP,
+            highlights = { { mat = laptopBodyMat, emissive = LAPTOP_GLOW } } },
         { kind = "loot", chest = weaponChest_, name = "大型武器箱", actionLabel = "搜刮武器箱",
             focusX = -3.75, focusZ = 1.0, doorPivot = weaponLid, open = 0.0, openTarget = 0.0,
-            openAngle = 75.0, openAxis = Vector3.FORWARD, marker = weaponMarker },
+            openAngle = 75.0, openAxis = Vector3.FORWARD,
+            highlights = { { mat = caseBodyMat, emissive = CASE_GLOW } } },
         { kind = "loot", chest = coatChest_, name = "白大褂", actionLabel = "搜刮白大褂",
             focusX = 1.95, focusZ = 4.75, doorPivot = nil, open = 0.0, openTarget = 0.0,
-            openAngle = 0.0, openAxis = Vector3.UP, marker = coatMarker },
+            openAngle = 0.0, openAxis = Vector3.UP,
+            highlights = { coatHighlight } },
     }
 
     -- 灯光：暖色主光、台灯与落地灯补光、窗外冷光，营造高级但不过分刺眼的层次。
@@ -1369,17 +1380,21 @@ function RoomView.Update(dt)
         screenMat_:SetShaderParameter("MatEmissiveColor",
             Variant(Color(0.10 * pulse, 1.0 * pulse, 0.68 * pulse)))
     end
-    if lootMarkerMat_ then
-        local pulse = 0.55 + 0.45 * math.sin(clock_ * 3.6)
-        lootMarkerMat_:SetShaderParameter("MatEmissiveColor",
-            Variant(Color(1.6 * pulse, 1.05 * pulse, 0.34 * pulse)))
-        local markerScale = 0.11 * (0.85 + 0.35 * pulse)
-        for _, target in ipairs(targets_) do
-            local marker = target.marker
-            if marker then
-                local visible = not isSafeCleared_(target.chest)
-                if marker.enabled ~= visible then marker.enabled = visible end
-                if visible then marker.scale = Vector3(markerScale, markerScale, markerScale) end
+    -- 可搜刮容器表面呼吸高亮：未搜刮时整体发光，搜刮后熄灭。
+    local highlightPulse = 0.5 + 0.5 * math.sin(clock_ * 3.2)
+    for _, target in ipairs(targets_) do
+        local active = not isSafeCleared_(target.chest)
+        local intensity = active and (0.15 + 0.85 * highlightPulse) or 0.0
+        for _, highlight in ipairs(target.highlights) do
+            local base = highlight.baseDiffuse
+            if highlight.unlit and base then
+                local bright = active and (0.85 + 0.6 * intensity) or 1.0
+                highlight.mat:SetShaderParameter("MatDiffColor",
+                    Variant(Color(base.r * bright, base.g * bright, base.b * bright, base.a)))
+            else
+                local glow = highlight.emissive
+                highlight.mat:SetShaderParameter("MatEmissiveColor",
+                    Variant(Color(glow.r * intensity, glow.g * intensity, glow.b * intensity)))
             end
         end
     end
