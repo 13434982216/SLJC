@@ -330,7 +330,11 @@ local ROOM_LUCK_TIERS = {
 ---@return string key
 local function GetRoomBoost()
     if roomLuck_ then return roomLuck_.boost, roomLuck_.key end
-    local roll = (seed_ * 1664525 + 1013904223) % 100
+    -- Park–Miller 两轮打散，避免连续种子只落在少数档位。
+    local x = seed_ % 2147483647
+    x = (x * 48271) % 2147483647
+    x = (x * 48271) % 2147483647
+    local roll = math.floor(x * 100 / 2147483647)
     local tier = ROOM_LUCK_TIERS[#ROOM_LUCK_TIERS]
     for _, candidate in ipairs(ROOM_LUCK_TIERS) do
         if roll < candidate.threshold then tier = candidate; break end

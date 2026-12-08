@@ -3,7 +3,10 @@ local LootRoll = require("LootRoll")
 local Inventory = require("TradeInventory")
 
 local function LuckFor(seed)
-    local roll = (seed * 1664525 + 1013904223) % 100
+    local x = seed % 2147483647
+    x = (x * 48271) % 2147483647
+    x = (x * 48271) % 2147483647
+    local roll = math.floor(x * 100 / 2147483647)
     if roll < 22 then return -2, "bad" end
     if roll < 67 then return 0, "normal" end
     if roll < 94 then return 2, "good" end
@@ -25,7 +28,7 @@ function Start()
     local cost = 5200000 / 3
     local stats = {}
     local all = {}
-    for seed = 1, 160 do
+    for seed = 1, 300 do
         local boost, key = LuckFor(seed)
         local total = 0
         total = total + Sum(LootRoll.Generate(42, 1, "机密", seed, nil, nil, boost))
