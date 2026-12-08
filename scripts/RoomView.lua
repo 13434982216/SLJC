@@ -882,13 +882,14 @@ local function BuildReactorScene(scene)
         -- 最靠近武器箱的一台是可搜刮服务器：中间槽位折出屏幕。
         if index == #serverZs then
             serverScreenPivot = scene:CreateChild("ReactorServerScreenPivot")
-            serverScreenPivot.position = Vector3(5.56, 1.00, z)
+            -- 铰链在槽位上沿，打开时屏幕向下翻出、屏幕面朝上对着玩家。
+            serverScreenPivot.position = Vector3(5.56, 1.38, z)
             AddBox(serverScreenPivot, "ReactorServerScreenBezel", Vector3(0.06, 0.40, 0.70),
-                Vector3(-0.02, 0.20, 0), darkMetal)
+                Vector3(-0.02, -0.20, 0), darkMetal)
             AddBox(serverScreenPivot, "ReactorServerScreen", Vector3(0.02, 0.32, 0.58),
-                Vector3(-0.055, 0.20, 0), screenMat)
-            AddBox(serverScreenPivot, "ReactorServerScreenHandle", Vector3(0.03, 0.05, 0.20),
-                Vector3(-0.06, 0.07, 0), brassMat)
+                Vector3(-0.055, -0.20, 0), screenMat)
+            AddBox(serverScreenPivot, "ReactorServerScreenHandle", Vector3(0.03, 0.04, 0.20),
+                Vector3(-0.06, -0.37, 0), brassMat)
         end
     end
     AddInstances(scene, "ReactorRackBlades", "Models/Box.mdl", rackBladeMat, rackBlades)
@@ -1017,7 +1018,7 @@ local function BuildReactorScene(scene)
             highlights = { { mat = caseBodyMat, emissive = CASE_GLOW } } },
         { kind = "loot", chest = serverChest_, name = "服务器", actionLabel = "搜刮服务器",
             focusX = 5.0, focusZ = 1.45, doorPivot = serverScreenPivot, open = 0.0, openTarget = 0.0,
-            openAngle = 70.0, openAxis = Vector3.FORWARD,
+            openAngle = -70.0, openAxis = Vector3.FORWARD,
             highlights = { { mat = rackFrameMat, emissive = SERVER_GLOW } } },
         { kind = "loot", chest = coatChest_, name = "防辐射服", actionLabel = "搜刮防辐射服",
             focusX = 5.85, focusZ = 6.70, doorPivot = nil, open = 0.0, openTarget = 0.0,
