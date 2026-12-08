@@ -44,19 +44,19 @@
     "cover_horizontal_url": "https://img-tc.tapimg.com/market/images/Fo7R7ca6QPBRwqyb_tGWmhTYDNoS.png"
   },
   "test_qrcode": {
-    "url": "https://img-tc.tapimg.com/market/images/FqJj-DFSyfpvDRLOmUUSOFZkIpHZ.png",
-    "generated_at": "2026-12-08T12:41:34.170Z",
+    "url": "https://img-tc.tapimg.com/market/images/FkBgvl3UgrU2VIlZuw1EDCIiBch6.png",
+    "generated_at": "2026-12-08T13:27:08.236Z",
     "pending_upload": null,
-    "preview_url": "https://www.taptap.cn/qrcode/miniapp?id=tapmcncmpvgtyieps9&type=develop&version_id=756405",
+    "preview_url": "https://www.taptap.cn/qrcode/miniapp?id=tapmcncmpvgtyieps9&type=develop&version_id=756990",
     "mode": "develop",
-    "game_version": "1.0.50",
-    "map_version": "51",
-    "version_id": "756405",
+    "game_version": "1.0.51",
+    "map_version": "52",
+    "version_id": "756990",
     "miniapp_id": "tapmcncmpvgtyieps9",
-    "operation_id": "01a255ab-d9b7-73f3-8fcd-a7a82380d061"
+    "operation_id": "01a255d5-93d5-7a66-ae29-58aed98642ac"
   },
   "metadata": {
-    "updated_at": "2026-12-08T12:41:34.170Z",
+    "updated_at": "2026-12-08T13:27:08.236Z",
     "promo_dependent_hash": "60923e6de19009a1befacfae9dc1e6d4"
   },
   "dc_publish_sync": {
