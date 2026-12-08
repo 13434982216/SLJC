@@ -32,6 +32,8 @@ local action_ = nil
 ---@type Button?
 local equip_ = nil
 ---@type Button?
+local adGrant_ = nil
+---@type Button?
 local minus_ = nil
 ---@type Button?
 local plus_ = nil
@@ -845,6 +847,7 @@ local function RefreshDetail()
     if detailScroll_ then detailScroll_:ScrollToTop() end
     DestroyChildren(detail_)
     equip_ = nil
+    adGrant_ = nil
     local item = GetSelectedItem()
     detail_:AddChild(UI.Panel { flexDirection = "row", height = 22, children = {
         Text("tradeDetailTitle", "物品详情", 10, C.white), UI.Spacer(), Text(nil, item and item.code or "", 8, C.dim),
@@ -976,6 +979,16 @@ local function RefreshDetail()
     end, { width = "100%", height = 34, textColor = C.green })
     detail_:AddChild(equip_)
     equip_:SetVisible(tab_ == "buy" and item.category ~= "item")
+    adGrant_ = nil
+    if item.adGrant then
+        detail_:AddChild(Text("tradeAdGrantNote",
+            "看广告可免费获得 1 张房卡（每张 4 次），也可以直接用信用点购买。",
+            9, C.muted, { width = "100%", whiteSpace = "normal", maxLines = 2 }))
+        adGrant_ = Button("tradeAdGrant", "看广告免费获取 1 张房卡", function()
+            TradeUI.RequestAdGrant(selectedId_)
+        end, { width = "100%", height = 34, textColor = C.gold })
+        detail_:AddChild(adGrant_)
+    end
 end
 
 function TradeUI.Refresh()
@@ -1118,6 +1131,11 @@ function TradeUI.Refresh()
     if equip_ then
         equip_:SetDisabled(owned < 1 or isEquipped == true)
         equip_:SetText(isEquipped and "当前已装备" or "装备此物品")
+    end
+    if adGrant_ then
+        adGrant_:SetVisible(true)
+        adGrant_:SetDisabled(adRequest_ ~= nil)
+        adGrant_:SetText(adRequest_ and "广告播放中…" or "看广告免费获取 1 张房卡")
     end
     if minus_ then minus_:SetDisabled(quantity_ <= 1) end
     if plus_ then plus_:SetDisabled(quantity_ >= GetLimit()) end
@@ -1461,6 +1479,32 @@ end
 ---@return boolean
 function TradeUI.IsAdPending()
     return adRequest_ ~= nil
+end
+
+-- 看广告一键获取房卡：完整观看后直接获得 1 张（4 次），可重复，不占购买数量限制。
+---@param id string
+---@return boolean
+function TradeUI.RequestAdGrant(id)
+    if not TradeUI.IsVisible() or adRequest_ then return false end
+    local item = Inventory:GetItem(id)
+    if not item or item.adGrant ~= true then return false end
+    SetText("tradeStatus", "正在请求广告，完整观看后获得「" .. item.name .. "」1 张", C.gold)
+    local request
+    request = Ad.Show(function(result)
+        if adRequest_ == request then adRequest_, adPendingId_ = nil, nil end
+        if not (result and result.success == true) then
+            SetText("tradeStatus", Ad.Describe(result), C.red)
+            TradeUI.Refresh()
+            return
+        end
+        local ok, message = Inventory:GrantAdItem(id)
+        SetText("tradeStatus", message, ok and C.green or C.red)
+        if ok then TradeUI.SelectItem(id) else TradeUI.Refresh() end
+    end)
+    adRequest_, adPendingId_ = request, id
+    if request:IsCompleted() then adRequest_, adPendingId_ = nil, nil end
+    TradeUI.Refresh()
+    return true
 end
 
 -- 限时广告奖励的剩余时间每秒刷新一次；只改文案，不重建详情树，避免滚动位置被重置。

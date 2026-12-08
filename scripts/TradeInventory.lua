@@ -40,6 +40,7 @@ Inventory.__index = Inventory
 ---@field kind string? 物资类型键，仅物资使用，对应 LootCatalog.KindList
 ---@field cardMaxUses number? 门禁卡单张可使用次数
 ---@field cardGradient table? 交易行卡片专属背景渐变
+---@field adGrant boolean? true 表示可看广告直接获得 1 件（不占用广告解锁装备逻辑）
 
 ---@class TradeCompartment
 ---@field column number
@@ -91,7 +92,7 @@ Inventory.Items = {
     { id = "room_card", name = "经理室房卡", category = "item", grade = "gold", rarity = "金色",
         gridWidth = 1, gridHeight = 2, color = { 212, 168, 92, 255 },
         price = 4750000, slots = 0, weight = "0.02 kg", code = "CARD / 01",
-        image = "image/room_card.png", cardMaxUses = 4,
+        image = "image/room_card.png", cardMaxUses = 4, adGrant = true,
         cardGradient = { direction = "to-bottom", from = { 96, 26, 30, 255 }, to = { 30, 8, 10, 255 } },
         description = "行政楼经理室的专属门禁卡，每张可使用 4 次。进入经理室时在门禁上刷一次消耗 1 次，用尽后卡自动作废。" },
 }
@@ -1356,6 +1357,25 @@ function Inventory:IsAdUnlocked(id)
     if item == nil or item.adUnlock ~= true or self:GetCount(id) < 1 then return false end
     if item.adSeconds == nil then return true end
     return (self.adExpires[id] or 0) > SafeConfig.Now()
+end
+
+-- 看广告直接获得 1 件可叠加道具（房卡）；独立于限时广告装备逻辑。
+---@param id string
+---@return boolean ok
+---@return string message
+function Inventory:GrantAdItem(id)
+    local item = self:GetItem(id)
+    if not item or item.adGrant ~= true then return false, "该物品不支持看广告获取" end
+    if self:GetCount(id) + 1 > MAX_COUNT then return false, "持有数量已达上限" end
+    local snapshot = self:GetSnapshot()
+    snapshot.counts[id] = self:GetCount(id) + 1
+    local remaining = (self:GetCardUses(id) or 0) + (item.cardMaxUses or 0)
+    if item.cardMaxUses then
+        snapshot.cardUses = snapshot.cardUses or {}
+        snapshot.cardUses[id] = remaining
+    end
+    return self:Commit(snapshot, "观看广告获得 " .. item.name .. " ×1"
+        .. (item.cardMaxUses and ("（剩余 " .. remaining .. " 次）") or ""))
 end
 
 -- 限时广告奖励剩余秒数；长期有效或未持有返回 nil。
