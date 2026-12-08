@@ -225,7 +225,7 @@ local function BuildScene(scene)
     local marbleMat = Pbr(Color(0.86, 0.83, 0.78), 0.05, 0.22)
     local brassMat = Pbr(Color(0.72, 0.55, 0.24), 0.9, 0.28, Color(0.12, 0.09, 0.03))
     local mahoganyMat = Pbr(Color(0.20, 0.11, 0.07), 0.0, 0.45)
-    local nightGlassMat = Pbr(Color(0.03, 0.07, 0.12), 0.1, 0.12, Color(0.06, 0.16, 0.28))
+    local nightGlassMat = Pbr(Color(0.02, 0.05, 0.09), 0.1, 0.12, Color(0.03, 0.09, 0.16))
     local plantMat = Pbr(Color(0.09, 0.27, 0.13), 0.0, 0.85)
     local paperMat = Pbr(Color(0.88, 0.86, 0.80), 0.0, 0.9)
     local bottleGreenMat = Pbr(Color(0.06, 0.20, 0.10), 0.2, 0.18)
@@ -308,6 +308,15 @@ local function BuildScene(scene)
     AddBox(scene, "WindowMullionA", Vector3(0.06, 2.35, 0.05), Vector3(-4.84, 1.60, -0.05), brassMat)
     AddBox(scene, "WindowMullionB", Vector3(0.06, 2.35, 0.05), Vector3(-4.84, 1.60, 1.45), brassMat)
     AddBox(scene, "WindowRail", Vector3(0.06, 0.05, 4.9), Vector3(-4.84, 1.60, 0.70), brassMat)
+    -- 窗外城市灯火：贴在玻璃内侧的小暖光块，营造高层夜景。
+    local cityLightMat = Pbr(Color(1.0, 0.78, 0.40), 0.0, 0.4, Color(1.5, 0.95, 0.40))
+    ---@type number[][]
+    local cityLights = { { -2.0, 0.7 }, { -1.5, 1.2 }, { -0.9, 0.5 }, { -0.3, 1.6 }, { 0.4, 0.9 },
+        { 1.0, 1.9 }, { 1.6, 0.6 }, { 2.1, 1.3 }, { 0.2, 2.2 }, { -1.2, 2.0 }, { 1.9, 2.3 }, { -0.6, 0.3 } }
+    for index, light in ipairs(cityLights) do
+        AddBox(scene, "CityLight" .. index, Vector3(0.02, 0.06, 0.06),
+            Vector3(-4.86, 0.4 + light[2], 0.7 + light[1]), cityLightMat)
+    end
 
     -- 右侧开放式书柜与酒柜。
     local bookX, bookZ = 4.60, 3.60
@@ -359,8 +368,8 @@ local function BuildScene(scene)
     AddBox(scene, "ArtFrameBack", Vector3(1.7, 0.95, 0.06), Vector3(0, 2.62, 5.86), brassMat)
     AddBox(scene, "ArtCanvasBack", Vector3(1.5, 0.78, 0.03), Vector3(0, 2.62, 5.83),
         Pbr(Color(0.06, 0.12, 0.19), 0.0, 0.55))
-    AddBox(scene, "ArtFrameRight", Vector3(0.06, 1.1, 1.7), Vector3(4.86, 1.95, -4.3), brassMat)
-    AddBox(scene, "ArtCanvasRight", Vector3(0.03, 0.9, 1.5), Vector3(4.83, 1.95, -4.3),
+    AddBox(scene, "ArtFrameRight", Vector3(0.06, 1.1, 1.7), Vector3(4.86, 1.95, 0.8), brassMat)
+    AddBox(scene, "ArtCanvasRight", Vector3(0.03, 0.9, 1.5), Vector3(4.83, 1.95, 0.8),
         Pbr(Color(0.16, 0.08, 0.06), 0.0, 0.55))
 
     -- 天花板：黄铜主灯与四周暖光灯槽。
@@ -410,7 +419,7 @@ local function BuildScene(scene)
     local mainLight = mainLightNode:CreateComponent("Light")
     mainLight.lightType = LIGHT_POINT
     mainLight.color = Color(1.0, 0.84, 0.62)
-    mainLight.brightness = 2.9
+    mainLight.brightness = 2.4
     mainLight.range = 16.0
     mainLight.castShadows = false
 
@@ -419,7 +428,7 @@ local function BuildScene(scene)
     local deskLight = deskLightNode:CreateComponent("Light")
     deskLight.lightType = LIGHT_POINT
     deskLight.color = Color(1.0, 0.72, 0.42)
-    deskLight.brightness = 0.9
+    deskLight.brightness = 0.7
     deskLight.range = 4.0
     deskLight.castShadows = false
 
@@ -428,7 +437,7 @@ local function BuildScene(scene)
     local windowLight = windowLightNode:CreateComponent("Light")
     windowLight.lightType = LIGHT_POINT
     windowLight.color = Color(0.55, 0.72, 1.0)
-    windowLight.brightness = 0.9
+    windowLight.brightness = 0.7
     windowLight.range = 9.0
     windowLight.castShadows = false
 
