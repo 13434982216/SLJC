@@ -841,8 +841,7 @@ function RoomView.Build(onClose, options)
         position = "absolute", left = 80, bottom = 12,
         width = mobile_ and 46 or 52, height = mobile_ and 72 or 82,
         backgroundImage = "image/room_card.png", backgroundFit = "contain",
-        backgroundColor = { 20, 28, 28, 255 }, borderWidth = 1, borderColor = { 150, 128, 86, 255 },
-        rotate = -8,
+        backgroundColor = false, borderWidth = 0, rotate = -8,
     }
     local doorFace = { direction = "to-bottom", from = { 24, 38, 34, 255 }, to = { 12, 22, 21, 255 } }
     entryDoorLeft_ = UI.Panel {
