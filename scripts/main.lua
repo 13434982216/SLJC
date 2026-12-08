@@ -84,7 +84,7 @@ local session_ = nil
 local sessions_ = {}
 local containerIndex_ = 1
 local overlayOpen_ = false
--- 破解/搜刮由 3D 客房发起：结束后回到客房，而不是平面箱体页。
+-- 破解/搜刮由 3D 经理室发起：结束后回到经理室，而不是平面箱体页。
 local roomFlow_ = false
 local viewportWidth_ = 0
 local viewportHeight_ = 0
@@ -466,7 +466,7 @@ function CreateUI()
         if ActionSession.HasEnded() then return end
         ActionMapUI.Show()
     end, {
-        title = "鹰嘴坝区 · 行政楼客房",
+        title = "鹰嘴坝区 · 行政楼经理室",
         -- 房间里的实体保险箱走和地图保险箱相同的密码破解/搜刮流程。
         onOpenSafe = function()
             if not ActionSession.IsActive() or ActionSession.HasEnded() then return end
@@ -775,7 +775,7 @@ function ReturnToActionMap()
     ActionMapUI.Show()
 end
 
--- 直接进入密码破解面板：3D 客房跳过平面箱体预览，地图保险箱仍先展示箱体。
+-- 直接进入密码破解面板：3D 经理室跳过平面箱体预览，地图保险箱仍先展示箱体。
 ---@param index number
 ---@return boolean
 function StartSafeDecode(index)
@@ -818,7 +818,7 @@ function CloseSafe()
     ResetChestPointers()
     if overlay_ then overlay_:Hide() end
     if hintLabel_ then hintLabel_:Show() end
-    -- 从 3D 客房发起的破解/搜刮结束后回到客房，柜门此时按已打开状态显示。
+    -- 从 3D 经理室发起的破解/搜刮结束后回到经理室，柜门此时按已打开状态显示。
     if roomFlow_ then
         roomFlow_ = false
         if ActionSession.IsActive() and not ActionSession.HasEnded() then RoomView.Show() end
@@ -966,7 +966,7 @@ function HandleUpdate(eventType, eventData)
         ActionSession.Update(dt)
         if ActionSession.IsTimeUp() then FailAction() end
     end
-    -- 行动结束（超时/撤离）时自动收起 3D 客房，避免场景盖住结算界面。
+    -- 行动结束（超时/撤离）时自动收起 3D 经理室，避免场景盖住结算界面。
     if RoomView.IsVisible() and ActionSession.HasEnded() then RoomView.Hide() end
     UpdateRaidHud()
     ExtractionUI.UpdateLayout()
@@ -1014,7 +1014,7 @@ function HandleKeyDown(eventType, eventData)
     if not ResourcePreloader.IsReady() then return end
     if eventData:GetBool("Repeat") then return end
     local key = eventData:GetInt("Key")
-    -- 3D 客房独占输入：Esc 返回地图，E 靠近保险箱时直接破解。
+    -- 3D 经理室独占输入：Esc 返回地图，E 靠近保险箱时直接破解。
     if RoomView.IsVisible() then
         if key == KEY_ESCAPE then RoomView.Hide()
         elseif key == KEY_E then RoomView.Interact() end

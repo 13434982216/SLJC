@@ -17,7 +17,7 @@ local Config = {}
 
 ---@class ActionRoomMarker
 ---@field name string 3D 房间内保险箱名称
----@field title string 3D 房间标题（驾驶舱/客房）
+---@field title string 3D 房间标题（驾驶舱/经理室）
 ---@field x number
 ---@field y number
 ---@field chest integer 独立容器编号，不占用 safes 与补给点位
@@ -71,8 +71,8 @@ local maps = {
             -- 保管区一排 10 个柜门各自一个容器：27–36，整墙共用一个倒计时。
             { name = "坝顶 · 联锁保管区", x = 0.562, y = 0.170, chest = 27, lockStyle = "wall", doors = 10 },
         },
-        -- 房卡客房入口放在东侧办公楼屋顶，避免与坝顶保管区/普通保险箱图标重叠。
-        room = { name = "行政楼 · 客房保险箱", title = "鹰嘴坝区 · 行政楼客房",
+        -- 经理室入口放在东侧办公楼屋顶，避免与坝顶保管区/普通保险箱图标重叠。
+        room = { name = "行政楼 · 经理室保险箱", title = "鹰嘴坝区 · 行政楼经理室",
             x = 0.694, y = 0.253, chest = 37 },
         exit = { x = 0.2607, y = 0.5722, name = "水泥厂西南 · 固定撤离点" },
         dropExit = { x = 0.845, y = 0.185, name = "坝区东北 · 丢包撤离点" },

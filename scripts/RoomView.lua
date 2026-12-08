@@ -1,4 +1,4 @@
--- 房卡客房：从地图上的红色保险箱入口进入，是可自由走动的第一人称 3D 房间。
+-- 经理室：从地图上的红色保险箱入口进入，是可自由走动的第一人称 3D 房间。
 -- 桌面：按住左键拖动环视，WASD / 方向键移动，靠近保险箱按 E；
 -- 移动端：左侧摇杆移动，右侧滑动环视，靠近后点「破解保险箱」。
 -- 房间里的保险箱复用本局容器与既有破解流程，不新建奖励系统。
@@ -29,10 +29,17 @@ local IDLE_FPS_DELAY = 1.0
 
 -- 房间内不可穿越的平面包围盒（门槛、床、书桌、沙发、保险箱）；用平面坐标避免额外物理组件。
 local BLOCKERS = {
-    { minX = -0.95, maxX = 0.95, minZ = 4.70, maxZ = 5.95 },   -- 保险箱
-    { minX = -4.90, maxX = -2.55, minZ = -1.30, maxZ = 2.25 }, -- 床
-    { minX = 2.50, maxX = 4.30, minZ = -2.70, maxZ = -1.75 },  -- 书桌
-    { minX = 2.75, maxX = 4.35, minZ = 0.35, maxZ = 2.85 },    -- 沙发
+    { minX = -0.95, maxX = 0.95, minZ = 4.70, maxZ = 5.95 },    -- 保险箱
+    { minX = 0.95, maxX = 3.65, minZ = 2.10, maxZ = 3.30 },     -- 大班台
+    { minX = 1.85, maxX = 2.75, minZ = 3.30, maxZ = 4.10 },     -- 经理椅
+    { minX = 1.15, maxX = 1.95, minZ = 1.10, maxZ = 1.85 },     -- 客椅 A
+    { minX = 2.65, maxX = 3.45, minZ = 1.10, maxZ = 1.85 },     -- 客椅 B
+    { minX = -4.40, maxX = -1.90, minZ = -4.10, maxZ = -3.05 }, -- 沙发
+    { minX = -4.15, maxX = -2.15, minZ = -2.80, maxZ = -1.85 }, -- 茶几
+    { minX = 4.30, maxX = 4.95, minZ = 2.60, maxZ = 4.60 },     -- 书柜
+    { minX = 4.30, maxX = 4.95, minZ = -2.85, maxZ = -0.75 },   -- 酒柜
+    { minX = -4.65, maxX = -4.05, minZ = -5.45, maxZ = -4.85 }, -- 绿植 A
+    { minX = 4.05, maxX = 4.65, minZ = 4.55, maxZ = 5.15 },     -- 绿植 B
 }
 
 local visible_, built_ = false, false
@@ -78,7 +85,7 @@ local isSafeSearched_ = function() return false end
 ---@type fun(): boolean
 local isSafeOpened_ = function() return false end
 
-local titleText_ = "行政楼 · 客房"
+local titleText_ = "行政楼 · 经理室"
 local playerX_, playerZ_ = SPAWN_X, SPAWN_Z
 local yaw_, pitch_ = 0.0, 0.0
 local nearSafe_ = false
@@ -118,7 +125,7 @@ end
 local function TextureMaterial(uri, fallback)
     local mat = cache:GetResource("Material", uri)
     if not mat then
-        print("[客房] 材质缺失，使用备用纯色：" .. uri)
+        print("[经理室] 材质缺失，使用备用纯色：" .. uri)
         return fallback
     end
     return mat --[[@as Material]]
@@ -152,6 +159,10 @@ local function AddCylinder(parent, name, size, pos, mat, rot)
     return AddModel(parent, cache:GetResource("Model", "Models/Cylinder.mdl"), name, size, pos, mat, rot)
 end
 
+local function AddSphere(parent, name, size, pos, mat)
+    return AddModel(parent, cache:GetResource("Model", "Models/Sphere.mdl"), name, size, pos, mat)
+end
+
 ---@param scene Scene
 local function BuildScene(scene)
     local zone = scene:CreateChild("RoomZone"):CreateComponent("Zone")
@@ -159,7 +170,7 @@ local function BuildScene(scene)
     zone.backgroundColor = Color(0.02, 0.025, 0.03)
     -- 室内没有天空球，用平坦环境光托底，再靠房间里的点光塑造层次。
     zone.ambientSource = AMBIENT_COLOR
-    zone.ambientColor = Color(0.18, 0.20, 0.24)
+    zone.ambientColor = Color(0.18, 0.16, 0.15)
 
     local floorMat = TextureMaterial("uuid://G43HiRFgrh9VScIcXnDO4xGs",
         Pbr(Color(0.24, 0.18, 0.13), 0.0, 0.55))
@@ -171,7 +182,6 @@ local function BuildScene(scene)
         Pbr(Color(0.28, 0.18, 0.10), 0.0, 0.5))
     local leatherMat = TextureMaterial("uuid://BtiNefgEFw9WIRIi6Mflh8ik",
         Pbr(Color(0.20, 0.14, 0.12), 0.0, 0.6))
-    local clothMat = Pbr(Color(0.78, 0.74, 0.66), 0.0, 0.92)
     local rugMat = Pbr(Color(0.30, 0.10, 0.10), 0.0, 0.95)
     local darkMetal = Pbr(Color(0.07, 0.08, 0.09), 0.35, 0.55)
     local midMetal = Pbr(Color(0.14, 0.15, 0.17), 0.45, 0.48)
@@ -211,38 +221,155 @@ local function BuildScene(scene)
     AddBox(scene, "CardReader", Vector3(0.19, 0.28, 0.03), Vector3(1.06, 1.32, -ROOM_HALF_D + 0.14),
         Pbr(Color(0.04, 0.12, 0.10), 0.2, 0.35, Color(0.15, 0.95, 0.62)))
 
-    -- 地毯与床。
-    AddBox(scene, "Rug", Vector3(4.6, 0.03, 5.4), Vector3(1.0, 0.015, 0.4), rugMat)
-    AddBox(scene, "BedBase", Vector3(2.0, 0.36, 3.4), Vector3(-3.75, 0.18, 0.5), woodMat)
-    AddBox(scene, "Mattress", Vector3(1.9, 0.26, 3.2), Vector3(-3.72, 0.49, 0.5), clothMat)
-    AddBox(scene, "Headboard", Vector3(0.12, 1.0, 3.4), Vector3(-4.78, 0.75, 0.5), leatherMat)
-    AddBox(scene, "Pillow", Vector3(0.9, 0.16, 0.62), Vector3(-3.85, 0.68, 1.45), clothMat)
-    AddBox(scene, "Duvet", Vector3(1.9, 0.07, 2.0), Vector3(-3.72, 0.64, 0.05),
-        Pbr(Color(0.18, 0.22, 0.26), 0.0, 0.85))
+    -- 经理室：深色实木、真皮与黄铜收边，配大理石台面和夜景落地窗。
+    local marbleMat = Pbr(Color(0.86, 0.83, 0.78), 0.05, 0.22)
+    local brassMat = Pbr(Color(0.72, 0.55, 0.24), 0.9, 0.28, Color(0.12, 0.09, 0.03))
+    local mahoganyMat = Pbr(Color(0.20, 0.11, 0.07), 0.0, 0.45)
+    local nightGlassMat = Pbr(Color(0.03, 0.07, 0.12), 0.1, 0.12, Color(0.06, 0.16, 0.28))
+    local plantMat = Pbr(Color(0.09, 0.27, 0.13), 0.0, 0.85)
+    local paperMat = Pbr(Color(0.88, 0.86, 0.80), 0.0, 0.9)
+    local bottleGreenMat = Pbr(Color(0.06, 0.20, 0.10), 0.2, 0.18)
+    local bottleAmberMat = Pbr(Color(0.35, 0.18, 0.05), 0.2, 0.18)
 
-    -- 书桌与沙发。
-    AddBox(scene, "DeskTop", Vector3(1.7, 0.08, 0.85), Vector3(3.4, 0.76, -2.2), woodMat)
-    for index, dx in ipairs({ -0.74, 0.74 }) do
-        for _, dz in ipairs({ -0.32, 0.32 }) do
-            AddBox(scene, "DeskLeg" .. index .. "_" .. tostring(dz), Vector3(0.08, 0.76, 0.08),
-                Vector3(3.4 + dx, 0.38, -2.2 + dz), midMetal)
+    -- 大班台下铺深红地毯，四边压黄铜条。
+    AddBox(scene, "OfficeRug", Vector3(4.4, 0.04, 3.8), Vector3(2.1, 0.02, 1.9), rugMat)
+    AddBox(scene, "RugTrimFront", Vector3(4.4, 0.02, 0.06), Vector3(2.1, 0.045, 0.03), brassMat)
+    AddBox(scene, "RugTrimBack", Vector3(4.4, 0.02, 0.06), Vector3(2.1, 0.045, 3.77), brassMat)
+    AddBox(scene, "RugTrimLeft", Vector3(0.06, 0.02, 3.8), Vector3(-0.07, 0.045, 1.9), brassMat)
+    AddBox(scene, "RugTrimRight", Vector3(0.06, 0.02, 3.8), Vector3(4.27, 0.045, 1.9), brassMat)
+
+    -- 大班台：实木台面 + 真皮书写垫 + 黄铜边线。
+    local deskX, deskZ = 2.3, 2.7
+    AddBox(scene, "DeskTop", Vector3(2.6, 0.10, 1.1), Vector3(deskX, 0.78, deskZ), mahoganyMat)
+    AddBox(scene, "DeskLeatherInlay", Vector3(2.2, 0.02, 0.8), Vector3(deskX, 0.845, deskZ), leatherMat)
+    AddBox(scene, "DeskPedestalL", Vector3(0.62, 0.74, 0.92), Vector3(deskX - 0.82, 0.37, deskZ), mahoganyMat)
+    AddBox(scene, "DeskPedestalR", Vector3(0.62, 0.74, 0.92), Vector3(deskX + 0.82, 0.37, deskZ), mahoganyMat)
+    AddBox(scene, "DeskBrassEdge", Vector3(2.56, 0.03, 0.05), Vector3(deskX, 0.735, deskZ - 0.53), brassMat)
+    AddBox(scene, "DeskFrontPanel", Vector3(2.2, 0.34, 0.06), Vector3(deskX, 0.52, deskZ - 0.50), mahoganyMat)
+
+    -- 桌面陈设：笔电、文件、笔筒与台灯。
+    AddBox(scene, "DeskLaptopBase", Vector3(0.46, 0.03, 0.32), Vector3(deskX + 0.32, 0.865, deskZ), brightMetal)
+    AddBox(scene, "DeskLaptopScreen", Vector3(0.46, 0.30, 0.02), Vector3(deskX + 0.32, 1.02, deskZ + 0.14),
+        Pbr(Color(0.04, 0.09, 0.13), 0.3, 0.2, Color(0.05, 0.22, 0.32)), Quaternion(-18, 0, 0))
+    AddBox(scene, "DeskPaperA", Vector3(0.30, 0.012, 0.22), Vector3(deskX - 0.62, 0.855, deskZ + 0.12), paperMat)
+    AddBox(scene, "DeskPaperB", Vector3(0.28, 0.012, 0.20), Vector3(deskX - 0.60, 0.868, deskZ + 0.10), paperMat,
+        Quaternion(0, 8, 0))
+    AddCylinder(scene, "DeskPenCup", Vector3(0.10, 0.16, 0.10), Vector3(deskX - 0.95, 0.88, deskZ - 0.22), brassMat)
+    AddCylinder(scene, "DeskLampBase", Vector3(0.20, 0.03, 0.20), Vector3(deskX - 0.95, 0.85, deskZ + 0.25), brassMat)
+    AddCylinder(scene, "DeskLampStem", Vector3(0.035, 0.42, 0.035), Vector3(deskX - 0.95, 1.06, deskZ + 0.25), brassMat)
+    AddCylinder(scene, "DeskLampShade", Vector3(0.32, 0.18, 0.32), Vector3(deskX - 0.95, 1.30, deskZ + 0.25),
+        Pbr(Color(0.85, 0.74, 0.52), 0.1, 0.5, Color(0.9, 0.7, 0.42)))
+
+    -- 经理高背皮椅与两把客椅。
+    local chairX, chairZ = 2.3, 3.55
+    AddBox(scene, "ExecChairSeat", Vector3(0.76, 0.12, 0.72), Vector3(chairX, 0.54, chairZ), leatherMat)
+    AddBox(scene, "ExecChairBack", Vector3(0.76, 1.08, 0.16), Vector3(chairX, 1.08, chairZ + 0.36), leatherMat)
+    AddBox(scene, "ExecChairHeadrest", Vector3(0.56, 0.22, 0.14), Vector3(chairX, 1.66, chairZ + 0.37), leatherMat)
+    AddBox(scene, "ExecChairArmL", Vector3(0.10, 0.14, 0.68), Vector3(chairX - 0.42, 0.68, chairZ), brassMat)
+    AddBox(scene, "ExecChairArmR", Vector3(0.10, 0.14, 0.68), Vector3(chairX + 0.42, 0.68, chairZ), brassMat)
+    AddCylinder(scene, "ExecChairPost", Vector3(0.10, 0.44, 0.10), Vector3(chairX, 0.24, chairZ), brightMetal)
+    AddCylinder(scene, "ExecChairBase", Vector3(0.66, 0.05, 0.66), Vector3(chairX, 0.06, chairZ), brightMetal)
+    for index, gx in ipairs({ 1.55, 3.05 }) do
+        AddBox(scene, "GuestSeat" .. index, Vector3(0.70, 0.12, 0.66), Vector3(gx, 0.50, 1.45), leatherMat)
+        AddBox(scene, "GuestBack" .. index, Vector3(0.70, 0.62, 0.14), Vector3(gx, 0.84, 1.15), leatherMat)
+        for leg, offset in ipairs({ { -0.28, 1.30 }, { 0.28, 1.30 }, { -0.28, 1.62 }, { 0.28, 1.62 } }) do
+            AddBox(scene, "GuestLeg" .. index .. "_" .. leg, Vector3(0.06, 0.50, 0.06),
+                Vector3(gx + offset[1], 0.25, offset[2]), brassMat)
         end
     end
-    AddBox(scene, "SofaBase", Vector3(1.6, 0.5, 2.5), Vector3(3.55, 0.3, 1.6), leatherMat)
-    AddBox(scene, "SofaBack", Vector3(0.26, 0.95, 2.5), Vector3(4.32, 0.85, 1.6), leatherMat)
-    AddBox(scene, "SofaArmA", Vector3(1.6, 0.62, 0.24), Vector3(3.55, 0.55, 0.32), leatherMat)
-    AddBox(scene, "SofaArmB", Vector3(1.6, 0.62, 0.24), Vector3(3.55, 0.55, 2.88), leatherMat)
 
-    -- 墙面装饰：深色框 + 冷色调画面。
-    AddBox(scene, "ArtFrame", Vector3(0.05, 1.2, 1.9), Vector3(-ROOM_HALF_W + 0.12, 1.85, 1.0), darkMetal)
-    AddBox(scene, "ArtCanvas", Vector3(0.02, 1.0, 1.7), Vector3(-ROOM_HALF_W + 0.15, 1.85, 1.0),
-        Pbr(Color(0.10, 0.16, 0.22), 0.0, 0.6))
+    -- 左侧真皮沙发、大理石茶几与黄铜落地灯。
+    local sofaX, sofaZ = -3.15, -3.55
+    AddBox(scene, "SofaBase", Vector3(2.4, 0.48, 0.95), Vector3(sofaX, 0.32, sofaZ), leatherMat)
+    AddBox(scene, "SofaBack", Vector3(2.4, 0.98, 0.22), Vector3(sofaX, 0.84, sofaZ - 0.37), leatherMat)
+    AddBox(scene, "SofaArmA", Vector3(0.22, 0.64, 0.95), Vector3(sofaX - 1.09, 0.56, sofaZ), leatherMat)
+    AddBox(scene, "SofaArmB", Vector3(0.22, 0.64, 0.95), Vector3(sofaX + 1.09, 0.56, sofaZ), leatherMat)
+    AddBox(scene, "SofaCushionA", Vector3(1.05, 0.14, 0.80), Vector3(sofaX - 0.55, 0.60, sofaZ + 0.02),
+        Pbr(Color(0.34, 0.09, 0.09), 0.0, 0.7))
+    AddBox(scene, "SofaCushionB", Vector3(1.05, 0.14, 0.80), Vector3(sofaX + 0.55, 0.60, sofaZ + 0.02),
+        Pbr(Color(0.34, 0.09, 0.09), 0.0, 0.7))
+    AddBox(scene, "CoffeeTableTop", Vector3(1.8, 0.08, 0.95), Vector3(sofaX, 0.44, sofaZ + 1.25), marbleMat)
+    AddBox(scene, "CoffeeTableShelf", Vector3(1.5, 0.05, 0.72), Vector3(sofaX, 0.16, sofaZ + 1.25), mahoganyMat)
+    for index, corner in ipairs({ { -0.78, -0.35 }, { 0.78, -0.35 }, { -0.78, 0.35 }, { 0.78, 0.35 } }) do
+        AddBox(scene, "CoffeeLeg" .. index, Vector3(0.06, 0.40, 0.06),
+            Vector3(sofaX + corner[1], 0.22, sofaZ + 1.25 + corner[2]), brassMat)
+    end
+    AddCylinder(scene, "FloorLampBase", Vector3(0.36, 0.04, 0.36), Vector3(-4.42, 0.03, -1.55), brassMat)
+    AddCylinder(scene, "FloorLampPole", Vector3(0.05, 1.7, 0.05), Vector3(-4.42, 0.88, -1.55), brassMat)
+    AddCylinder(scene, "FloorLampShade", Vector3(0.46, 0.32, 0.46), Vector3(-4.42, 1.80, -1.55),
+        Pbr(Color(0.85, 0.74, 0.52), 0.1, 0.5, Color(0.8, 0.62, 0.36)))
 
-    -- 吸顶灯：中心主灯 + 两盏侧灯，给房间提供暖色层次。
-    AddBox(scene, "LightFixture", Vector3(0.9, 0.08, 0.9), Vector3(0, 3.16, 0), darkMetal)
-    AddBox(scene, "LightPanel", Vector3(0.7, 0.03, 0.7), Vector3(0, 3.11, 0), lampMat)
-    AddBox(scene, "DownlightA", Vector3(0.34, 0.03, 0.34), Vector3(0, 3.17, 3.0), lampMat)
-    AddBox(scene, "DownlightB", Vector3(0.34, 0.03, 0.34), Vector3(0, 3.17, -3.0), lampMat)
+    -- 左侧落地窗：黄铜分格 + 深蓝夜景。
+    AddBox(scene, "WindowGlass", Vector3(0.03, 2.35, 4.9), Vector3(-4.88, 1.60, 0.70), nightGlassMat)
+    AddBox(scene, "WindowFrameT", Vector3(0.10, 0.14, 5.05), Vector3(-4.83, 2.84, 0.70), mahoganyMat)
+    AddBox(scene, "WindowFrameB", Vector3(0.10, 0.14, 5.05), Vector3(-4.83, 0.40, 0.70), mahoganyMat)
+    AddBox(scene, "WindowFrameL", Vector3(0.10, 2.58, 0.14), Vector3(-4.83, 1.62, -1.78), mahoganyMat)
+    AddBox(scene, "WindowFrameR", Vector3(0.10, 2.58, 0.14), Vector3(-4.83, 1.62, 3.18), mahoganyMat)
+    AddBox(scene, "WindowMullionA", Vector3(0.06, 2.35, 0.05), Vector3(-4.84, 1.60, -0.05), brassMat)
+    AddBox(scene, "WindowMullionB", Vector3(0.06, 2.35, 0.05), Vector3(-4.84, 1.60, 1.45), brassMat)
+    AddBox(scene, "WindowRail", Vector3(0.06, 0.05, 4.9), Vector3(-4.84, 1.60, 0.70), brassMat)
+
+    -- 右侧开放式书柜与酒柜。
+    local bookX, bookZ = 4.60, 3.60
+    AddBox(scene, "BookcaseBack", Vector3(0.06, 2.2, 1.9), Vector3(bookX + 0.21, 1.10, bookZ), mahoganyMat)
+    AddBox(scene, "BookcaseSideA", Vector3(0.48, 2.2, 0.06), Vector3(bookX, 1.10, bookZ - 0.92), mahoganyMat)
+    AddBox(scene, "BookcaseSideB", Vector3(0.48, 2.2, 0.06), Vector3(bookX, 1.10, bookZ + 0.92), mahoganyMat)
+    AddBox(scene, "BookcaseTop", Vector3(0.48, 0.07, 1.9), Vector3(bookX, 2.16, bookZ), mahoganyMat)
+    AddBox(scene, "BookcaseBottom", Vector3(0.48, 0.07, 1.9), Vector3(bookX, 0.035, bookZ), mahoganyMat)
+    for row = 1, 3 do
+        AddBox(scene, "BookShelf" .. row, Vector3(0.44, 0.04, 1.8), Vector3(bookX, 0.56 * row, bookZ), brassMat)
+    end
+    ---@type number[][]
+    local bookColors = { { 0.50, 0.08, 0.08 }, { 0.08, 0.22, 0.34 }, { 0.42, 0.30, 0.10 }, { 0.18, 0.30, 0.18 } }
+    for row = 1, 3 do
+        for slot = 1, 5 do
+            local color = bookColors[(row + slot) % 4 + 1]
+            AddBox(scene, "Book" .. row .. "_" .. slot, Vector3(0.26, 0.30, 0.10),
+                Vector3(bookX - 0.02, 0.56 * row + 0.17, bookZ - 0.70 + (slot - 1) * 0.19),
+                Pbr(Color(color[1], color[2], color[3]), 0.0, 0.75))
+        end
+    end
+
+    local wineX, wineZ = 4.62, -1.80
+    AddBox(scene, "WineBack", Vector3(0.06, 1.75, 2.0), Vector3(wineX + 0.19, 0.90, wineZ), mahoganyMat)
+    AddBox(scene, "WineSideA", Vector3(0.44, 1.75, 0.06), Vector3(wineX, 0.90, wineZ - 0.97), mahoganyMat)
+    AddBox(scene, "WineSideB", Vector3(0.44, 1.75, 0.06), Vector3(wineX, 0.90, wineZ + 0.97), mahoganyMat)
+    AddBox(scene, "WineTop", Vector3(0.44, 0.08, 1.94), Vector3(wineX, 1.74, wineZ), marbleMat)
+    AddBox(scene, "WineBottom", Vector3(0.44, 0.08, 1.94), Vector3(wineX, 0.04, wineZ), mahoganyMat)
+    AddBox(scene, "WineShelf1", Vector3(0.40, 0.04, 1.9), Vector3(wineX, 0.62, wineZ), brassMat)
+    AddBox(scene, "WineShelf2", Vector3(0.40, 0.04, 1.9), Vector3(wineX, 1.20, wineZ), brassMat)
+    for row = 1, 2 do
+        for slot = 1, 6 do
+            local mat = (row + slot) % 2 == 0 and bottleGreenMat or bottleAmberMat
+            AddCylinder(scene, "WineBottle" .. row .. "_" .. slot, Vector3(0.09, 0.34, 0.09),
+                Vector3(wineX - 0.02, 0.58 * row + 0.23, wineZ - 0.78 + (slot - 1) * 0.31), mat)
+        end
+    end
+
+    -- 角落绿植与墙面画作。
+    local function AddPlant(x, z, scale)
+        AddCylinder(scene, "PlantPot_" .. x, Vector3(0.48, 0.5, 0.48), Vector3(x, 0.25, z), brassMat)
+        AddSphere(scene, "PlantFoliageA_" .. x, Vector3(0.9 * scale, 1.15 * scale, 0.9 * scale),
+            Vector3(x, 1.25 * scale, z), plantMat)
+        AddSphere(scene, "PlantFoliageB_" .. x, Vector3(0.6 * scale, 0.8 * scale, 0.6 * scale),
+            Vector3(x + 0.18, 0.85 * scale, z - 0.12), plantMat)
+    end
+    AddPlant(-4.35, -5.15, 1.0)
+    AddPlant(4.35, 4.85, 0.9)
+    AddBox(scene, "ArtFrameBack", Vector3(1.7, 0.95, 0.06), Vector3(0, 2.62, 5.86), brassMat)
+    AddBox(scene, "ArtCanvasBack", Vector3(1.5, 0.78, 0.03), Vector3(0, 2.62, 5.83),
+        Pbr(Color(0.06, 0.12, 0.19), 0.0, 0.55))
+    AddBox(scene, "ArtFrameRight", Vector3(0.06, 1.1, 1.7), Vector3(4.86, 1.95, -4.3), brassMat)
+    AddBox(scene, "ArtCanvasRight", Vector3(0.03, 0.9, 1.5), Vector3(4.83, 1.95, -4.3),
+        Pbr(Color(0.16, 0.08, 0.06), 0.0, 0.55))
+
+    -- 天花板：黄铜主灯与四周暖光灯槽。
+    AddBox(scene, "CeilingPlate", Vector3(1.5, 0.06, 1.5), Vector3(0, 3.16, 0), brassMat)
+    AddBox(scene, "CeilingGlow", Vector3(1.15, 0.03, 1.15), Vector3(0, 3.11, 0), lampMat)
+    AddBox(scene, "CoveLeft", Vector3(0.06, 0.04, 11.2), Vector3(-4.72, 3.10, 0), lampMat)
+    AddBox(scene, "CoveRight", Vector3(0.06, 0.04, 11.2), Vector3(4.72, 3.10, 0), lampMat)
+    AddBox(scene, "CoveFront", Vector3(9.2, 0.04, 0.06), Vector3(0, 3.10, -5.72), lampMat)
+    AddBox(scene, "CoveBack", Vector3(9.2, 0.04, 0.06), Vector3(0, 3.10, 5.72), lampMat)
 
     -- 保险箱：外壳由背板/侧板/顶底板拼成，打开柜门后能看到内部与物资。
     local safeX, safeZ = 0.0, 5.35
@@ -277,22 +404,40 @@ local function BuildScene(scene)
     AddBox(pivot, "SafeStripA", Vector3(0.03, 1.5, 0.03), Vector3(0.05, 0, -0.06), stripMat)
     AddBox(pivot, "SafeStripB", Vector3(0.03, 1.5, 0.03), Vector3(1.39, 0, -0.06), stripMat)
 
-    -- 灯光：主暖光 + 保险箱冷色补光 + 门口补光。无阴影，移动端更稳。
+    -- 灯光：暖色主光、台灯与落地灯补光、窗外冷光，营造高级但不过分刺眼的层次。
     local mainLightNode = scene:CreateChild("RoomLightMain")
     mainLightNode.position = Vector3(0, 2.95, 0)
     local mainLight = mainLightNode:CreateComponent("Light")
     mainLight.lightType = LIGHT_POINT
-    mainLight.color = Color(1.0, 0.86, 0.66)
-    mainLight.brightness = 2.6
-    mainLight.range = 15.0
+    mainLight.color = Color(1.0, 0.84, 0.62)
+    mainLight.brightness = 2.9
+    mainLight.range = 16.0
     mainLight.castShadows = false
+
+    local deskLightNode = scene:CreateChild("RoomLightDesk")
+    deskLightNode.position = Vector3(1.35, 1.55, 2.95)
+    local deskLight = deskLightNode:CreateComponent("Light")
+    deskLight.lightType = LIGHT_POINT
+    deskLight.color = Color(1.0, 0.72, 0.42)
+    deskLight.brightness = 0.9
+    deskLight.range = 4.0
+    deskLight.castShadows = false
+
+    local windowLightNode = scene:CreateChild("RoomLightWindow")
+    windowLightNode.position = Vector3(-3.9, 2.1, 0.7)
+    local windowLight = windowLightNode:CreateComponent("Light")
+    windowLight.lightType = LIGHT_POINT
+    windowLight.color = Color(0.55, 0.72, 1.0)
+    windowLight.brightness = 0.9
+    windowLight.range = 9.0
+    windowLight.castShadows = false
 
     local safeLightNode = scene:CreateChild("RoomLightSafe")
     safeLightNode.position = Vector3(0, 2.5, 4.4)
     local safeLight = safeLightNode:CreateComponent("Light")
     safeLight.lightType = LIGHT_POINT
     safeLight.color = Color(0.62, 0.82, 1.0)
-    safeLight.brightness = 1.5
+    safeLight.brightness = 1.4
     safeLight.range = 8.0
     safeLight.castShadows = false
 
@@ -301,7 +446,7 @@ local function BuildScene(scene)
     local entryLight = entryLightNode:CreateComponent("Light")
     entryLight.lightType = LIGHT_POINT
     entryLight.color = Color(0.80, 0.88, 1.0)
-    entryLight.brightness = 1.4
+    entryLight.brightness = 1.2
     entryLight.range = 8.0
     entryLight.castShadows = false
 end
@@ -318,7 +463,7 @@ local function EnsureScene()
     camera_.fov = 68.0
     camera_.nearClip = 0.05
     camera_.farClip = 60.0
-    print("[客房] 3D 客房场景已创建")
+    print("[经理室] 3D 经理室场景已创建")
 end
 
 ---@param limited boolean
@@ -367,7 +512,7 @@ local function RefreshPrompt()
             promptLabel_:SetFontColor({ 224, 237, 235, 255 })
             interactButton_:SetText("继续搜刮")
         else
-            promptLabel_:SetText("客房保险箱 · 待破解")
+            promptLabel_:SetText("经理室保险箱 · 待破解")
             promptLabel_:SetFontColor({ 224, 237, 235, 255 })
             interactButton_:SetText("破解保险箱")
         end
@@ -424,7 +569,7 @@ function RoomView.Build(onClose, options)
     }
 
     promptLabel_ = UI.Label {
-        id = "roomSafeState", text = "客房保险箱 · 待破解", fontSize = 13, fontWeight = "bold",
+        id = "roomSafeState", text = "经理室保险箱 · 待破解", fontSize = 13, fontWeight = "bold",
         fontColor = { 224, 237, 235, 255 }, pointerEvents = "none",
     }
     interactButton_ = UI.Button {
@@ -490,7 +635,7 @@ function RoomView.Build(onClose, options)
     end
 
     interactButton_:SetVisible(false)
-    print("[客房] 房卡客房界面已创建")
+    print("[经理室] 房卡经理室界面已创建")
     return root_
 end
 
@@ -539,7 +684,7 @@ function RoomView.Show()
     idleTime_ = 0.0
     clock_ = 0.0
     if root_ then root_:Show() end
-    print("[客房] 刷房卡进入 3D 客房")
+    print("[经理室] 刷房卡进入 3D 经理室")
 end
 
 ---@param silent boolean?
@@ -561,7 +706,7 @@ function RoomView.Hide(silent)
     if uiRoot then uiRoot:SetStyle({ backgroundColor = UI_ROOT_BG }) end
     if root_ then root_:Hide() end
     if not silent then onClose_() end
-    print("[客房] 离开房卡客房")
+    print("[经理室] 离开房卡经理室")
 end
 
 function RoomView.IsVisible()
