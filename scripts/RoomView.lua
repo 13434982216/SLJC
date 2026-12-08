@@ -831,7 +831,7 @@ function RoomView.Build(onClose, options)
         lookArea_ = VirtualControls.CreateTouchLookArea({
             regionPreset = "right_half", sensitivity = 0.18,
             on_look = function(deltaYaw, deltaPitch)
-                if not visible_ then return end
+                if not visible_ or loading_ then return end
                 yaw_ = yaw_ + deltaYaw
                 pitch_ = Clamp(pitch_ + deltaPitch, -PITCH_LIMIT, PITCH_LIMIT)
             end,
