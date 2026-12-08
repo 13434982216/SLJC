@@ -214,7 +214,7 @@ local function RefreshPicker()
     RefreshFramePicker()
 end
 
---- 看一次激励广告解锁头像框：完整观看才累加进度，达标后自动装备。
+--- 看一次激励广告开通/续租会员头像框：完整观看后增加 7 天并自动装备。
 ---@param id string
 local function StartFrameAd(id)
     if adRequest_ then
