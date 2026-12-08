@@ -12,7 +12,7 @@ local RoomView = {}
 local ROOM_HALF_W, ROOM_HALF_D = 5.0, 6.0
 local WALL_THICKNESS = 0.2
 local EYE_HEIGHT = 1.62
-local PLAYER_RADIUS = 0.35
+local PLAYER_RADIUS = 0.28
 local MOVE_SPEED = 3.0
 local MOUSE_SENSITIVITY = 0.12
 local PITCH_LIMIT = 78.0
@@ -35,7 +35,7 @@ local BLOCKERS = {
     { minX = -3.40, maxX = -2.20, minZ = 4.70, maxZ = 5.95 },   -- 副保险箱
     { minX = -4.95, maxX = -3.90, minZ = 0.20, maxZ = 1.80 },   -- 大型武器箱
     { minX = 0.75, maxX = 3.15, minZ = 2.10, maxZ = 3.30 },     -- 大班台
-    { minX = 1.50, maxX = 2.40, minZ = 3.30, maxZ = 4.10 },     -- 经理椅
+    { minX = 1.50, maxX = 2.40, minZ = 2.80, maxZ = 3.60 },     -- 经理椅（收进大班台后方，避免堵住白大褂）
     { minX = 0.80, maxX = 1.60, minZ = 1.10, maxZ = 1.85 },     -- 客椅 A
     { minX = 2.30, maxX = 3.10, minZ = 1.10, maxZ = 1.85 },     -- 客椅 B
     { minX = -4.40, maxX = -1.90, minZ = -4.10, maxZ = -3.05 }, -- 沙发
@@ -426,7 +426,7 @@ local function BuildScene(scene)
         Pbr(Color(0.85, 0.74, 0.52), 0.1, 0.5, Color(0.9, 0.7, 0.42)))
 
     -- 经理高背皮椅与两把客椅。
-    local chairX, chairZ = 1.95, 3.55
+    local chairX, chairZ = 1.95, 3.05
     AddBox(scene, "ExecChairSeat", Vector3(0.76, 0.12, 0.72), Vector3(chairX, 0.54, chairZ), leatherMat)
     AddBox(scene, "ExecChairBack", Vector3(0.76, 1.08, 0.16), Vector3(chairX, 1.08, chairZ + 0.36), leatherMat)
     AddBox(scene, "ExecChairHeadrest", Vector3(0.56, 0.22, 0.14), Vector3(chairX, 1.66, chairZ + 0.37), leatherMat)
