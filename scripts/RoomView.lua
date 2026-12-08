@@ -758,7 +758,7 @@ function RoomView.Show()
         if target.doorPivot then
             target.openTarget = (isSafeOpened_(target.chest) or isSafeSearched_(target.chest)) and 1.0 or 0.0
             target.open = target.openTarget
-            target.doorPivot.rotation = Quaternion(-70.0 * target.open, Vector3.UP)
+            target.doorPivot.rotation = Quaternion(70.0 * target.open, Vector3.UP)
         end
     end
     ApplyCamera()
@@ -884,7 +884,7 @@ function RoomView.Update(dt)
             if math.abs(target.openTarget - target.open) > 0.001 then
                 local step = math.min(1.0, dt * 5.0)
                 target.open = target.open + (target.openTarget - target.open) * step
-                target.doorPivot.rotation = Quaternion(-70.0 * target.open, Vector3.UP)
+                target.doorPivot.rotation = Quaternion(70.0 * target.open, Vector3.UP)
             end
         end
     end
