@@ -3,7 +3,7 @@ local ActionSession = require("ActionSession")
 local Inventory = require("TradeInventory")
 
 function Start()
-    local ok = ActionSession.Begin("nuclear", "普通", 12345)
+    local ok = ActionSession.Begin("nuclear", "机密", 12345)
     print("[CHECK] begin=" .. tostring(ok))
     local room = ActionSession.GetRoomInfo()
     print("[CHECK] room=" .. tostring(room and room.title) .. " card=" .. tostring(room and room.cardId))
