@@ -102,7 +102,7 @@ local function IsChest(chest)
         if definition.room then
             local room = definition.room
             if chest == room.chest or chest == room.safe2 or chest == room.computer
-                or chest == room.weaponCase or chest == room.coat then return true end
+                or chest == room.weaponCase or chest == room.coat or chest == room.server then return true end
         end
     end
     return false
@@ -158,6 +158,10 @@ function Session.GetContainerInfo(chest)
             if room.coat and room.coat == chest then
                 return { id = chest, pointId = "coat", name = room.coatName or (prefix .. " · 白大褂"),
                     locked = false, modelIndex = 1, lootKind = "single_slot" }
+            end
+            if room.server and room.server == chest then
+                return { id = chest, pointId = "server", name = room.serverName or (prefix .. " · 服务器"),
+                    locked = false, modelIndex = 1 }
             end
         end
     end
@@ -314,7 +318,7 @@ local function IsRoomContainer(chest)
     local room = definition and definition.room
     if not room then return false end
     return chest == room.chest or chest == room.safe2 or chest == room.computer
-        or chest == room.weaponCase or chest == room.coat
+        or chest == room.weaponCase or chest == room.coat or chest == room.server
 end
 
 ---@param chest number

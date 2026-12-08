@@ -22,7 +22,7 @@ local SAFE_INTERACT_DISTANCE = 2.3
 -- 反应堆总控制中心：比经理室更大的工业控制空间。
 local REACTOR_HALF_W, REACTOR_HALF_D = 6.5, 8.0
 local REACTOR_HEIGHT = 3.8
-local REACTOR_SPAWN_X, REACTOR_SPAWN_Z = 0.0, -6.4
+local REACTOR_SPAWN_X, REACTOR_SPAWN_Z = 2.6, -1.2
 
 local UI_ROOT_BG = { 8, 9, 10, 255 }
 local UI_ROOT_TRANSPARENT = { 0, 0, 0, 0 }
@@ -60,6 +60,7 @@ local REACTOR_BLOCKERS = {
     { minX = 4.55, maxX = 5.45, minZ = 2.55, maxZ = 4.25 },     -- 应急武器箱
     { minX = -6.50, maxX = -5.55, minZ = -3.60, maxZ = 2.60 },  -- 左侧机柜
     { minX = 5.55, maxX = 6.50, minZ = -4.40, maxZ = 0.60 },    -- 右侧机柜
+    { minX = 5.50, maxX = 6.50, minZ = 0.90, maxZ = 2.00 },     -- 可搜刮服务器机柜
     { minX = 5.10, maxX = 6.50, minZ = 7.40, maxZ = 8.00 },     -- 防辐射服柜
 }
 
@@ -112,6 +113,7 @@ local safeChests_ = {}
 local computerChest_ = 0
 local weaponChest_ = 0
 local coatChest_ = 0
+local serverChest_ = 0
 
 ---@type Panel?
 local root_ = nil
@@ -826,15 +828,14 @@ local function BuildReactorScene(scene)
         AddBox(scene, "ReactorRackLFace" .. index, Vector3(0.04, 1.8, 1.1),
             Vector3(-5.54, 1.03, z), midMetal)
     end
-    -- 右侧机柜排。
-    for index = 1, 3 do
-        local z = -3.4 + (index - 1) * 1.5
-        AddBox(scene, "ReactorRackR" .. index, Vector3(0.88, 2.05, 1.24),
-            Vector3(6.0, 1.03, z), wallDark)
-        AddBox(scene, "ReactorRackRFace" .. index, Vector3(0.04, 1.8, 1.06),
-            Vector3(5.54, 1.03, z), midMetal)
-    end
+    -- 右侧机柜排：按参考图做成带黄色边框的服务器机柜，最靠近武器箱的一台可搜刮。
+    local rackFrameMat = Pbr(Color(0.52, 0.47, 0.16), 0.25, 0.55)
+    local rackBladeMat = Pbr(Color(0.09, 0.10, 0.12), 0.45, 0.50)
+    local rackVentMat = Pbr(Color(0.06, 0.14, 0.22), 0.30, 0.45, Color(0.12, 0.50, 0.85))
     local ledGreen, ledAmber, ledRed = {}, {}, {}
+    local rackBlades, rackVents = {}, {}
+    local serverZs = { -3.40, -1.90, -0.40, 1.45 }
+    -- 左侧机柜指示灯（沿用旧机柜）。
     for index = 1, 4 do
         local z = -3.0 + (index - 1) * 1.55
         for row = 1, 5 do
@@ -844,15 +845,54 @@ local function BuildReactorScene(scene)
             ledList[#ledList + 1] = { pos = Vector3(-5.51, y, z + 0.18), scale = Vector3(0.02, 0.035, 0.05) }
         end
     end
-    for index = 1, 3 do
-        local z = -3.4 + (index - 1) * 1.5
-        for row = 1, 6 do
-            local y = 0.38 + row * 0.25
+    local serverScreenPivot
+    for index, z in ipairs(serverZs) do
+        local frontX = 5.56
+        AddBox(scene, "ReactorServerBody" .. index, Vector3(0.78, 2.50, 1.05),
+            Vector3(5.95, 1.25, z), wallDark)
+        AddBox(scene, "ReactorServerFace" .. index, Vector3(0.02, 2.20, 0.92),
+            Vector3(frontX - 0.01, 1.25, z), cavityMat)
+        AddBox(scene, "ReactorServerBandT" .. index, Vector3(0.07, 0.07, 1.05),
+            Vector3(frontX, 2.43, z), rackFrameMat)
+        AddBox(scene, "ReactorServerBandB" .. index, Vector3(0.07, 0.07, 1.05),
+            Vector3(frontX, 0.07, z), rackFrameMat)
+        AddBox(scene, "ReactorServerRailA" .. index, Vector3(0.07, 2.42, 0.07),
+            Vector3(frontX, 1.25, z - 0.49), rackFrameMat)
+        AddBox(scene, "ReactorServerRailB" .. index, Vector3(0.07, 2.42, 0.07),
+            Vector3(frontX, 1.25, z + 0.49), rackFrameMat)
+        AddBox(scene, "ReactorServerFoot" .. index, Vector3(0.82, 0.06, 1.12),
+            Vector3(5.95, 0.03, z), rackFrameMat)
+        ledGreen[#ledGreen + 1] = { pos = Vector3(frontX - 0.03, 2.30, z - 0.30),
+            scale = Vector3(0.03, 0.05, 0.08) }
+        -- 8 排刀片服务器与指示灯。
+        for row = 1, 8 do
+            local y = 0.60 + (row - 1) * 0.215
+            rackBlades[#rackBlades + 1] = { pos = Vector3(frontX - 0.03, y, z),
+                scale = Vector3(0.03, 0.14, 0.84) }
             local bucket = (row + index) % 3
             local ledList = bucket == 0 and ledGreen or bucket == 1 and ledAmber or ledRed
-            ledList[#ledList + 1] = { pos = Vector3(5.51, y, z + 0.16), scale = Vector3(0.02, 0.03, 0.045) }
+            ledList[#ledList + 1] = { pos = Vector3(frontX - 0.055, y, z + 0.32),
+                scale = Vector3(0.02, 0.03, 0.05) }
+        end
+        -- 底部蓝色储位灯。
+        for vent = 1, 3 do
+            rackVents[#rackVents + 1] = { pos = Vector3(frontX - 0.035, 0.30, z - 0.30 + (vent - 1) * 0.30),
+                scale = Vector3(0.03, 0.34, 0.20) }
+        end
+        -- 最靠近武器箱的一台是可搜刮服务器：中间槽位折出屏幕。
+        if index == #serverZs then
+            serverScreenPivot = scene:CreateChild("ReactorServerScreenPivot")
+            serverScreenPivot.position = Vector3(5.56, 1.00, z)
+            AddBox(serverScreenPivot, "ReactorServerScreenBezel", Vector3(0.06, 0.40, 0.70),
+                Vector3(-0.02, 0.20, 0), darkMetal)
+            AddBox(serverScreenPivot, "ReactorServerScreen", Vector3(0.02, 0.32, 0.58),
+                Vector3(-0.055, 0.20, 0), screenMat)
+            AddBox(serverScreenPivot, "ReactorServerScreenHandle", Vector3(0.03, 0.05, 0.20),
+                Vector3(-0.06, 0.07, 0), brassMat)
         end
     end
+    AddInstances(scene, "ReactorRackBlades", "Models/Box.mdl", rackBladeMat, rackBlades)
+    AddInstances(scene, "ReactorRackVents", "Models/Box.mdl", rackVentMat, rackVents)
     AddInstances(scene, "ReactorLedGreen", "Models/Box.mdl", screenMat, ledGreen)
     AddInstances(scene, "ReactorLedAmber", "Models/Box.mdl", amberLedMat, ledAmber)
     AddInstances(scene, "ReactorLedRed", "Models/Box.mdl", redLedMat, ledRed)
@@ -953,6 +993,7 @@ local function BuildReactorScene(scene)
     local SAFE_GLOW = Color(0.95, 0.72, 0.26)
     local CONSOLE_GLOW = Color(0.20, 0.75, 1.0)
     local CASE_GLOW = Color(0.95, 0.72, 0.26)
+    local SERVER_GLOW = Color(0.95, 0.76, 0.24)
     local SUIT_GLOW = Color(1.0, 0.92, 0.70)
     ---@type RoomHighlight
     local suitHighlight = { mat = suitMat, emissive = SUIT_GLOW, unlit = true, baseDiffuse = suitBaseColor }
@@ -974,6 +1015,10 @@ local function BuildReactorScene(scene)
             focusX = 4.0, focusZ = 3.4, doorPivot = weaponLid, open = 0.0, openTarget = 0.0,
             openAngle = 75.0, openAxis = Vector3.FORWARD,
             highlights = { { mat = caseBodyMat, emissive = CASE_GLOW } } },
+        { kind = "loot", chest = serverChest_, name = "服务器", actionLabel = "搜刮服务器",
+            focusX = 5.0, focusZ = 1.45, doorPivot = serverScreenPivot, open = 0.0, openTarget = 0.0,
+            openAngle = 70.0, openAxis = Vector3.FORWARD,
+            highlights = { { mat = rackFrameMat, emissive = SERVER_GLOW } } },
         { kind = "loot", chest = coatChest_, name = "防辐射服", actionLabel = "搜刮防辐射服",
             focusX = 5.85, focusZ = 6.70, doorPivot = nil, open = 0.0, openTarget = 0.0,
             openAngle = 0.0, openAxis = Vector3.UP,
@@ -1163,6 +1208,7 @@ end
 ---@field computerChest integer?
 ---@field weaponChest integer?
 ---@field coatChest integer?
+---@field serverChest integer?
 
 ---@param options RoomViewConfigureOptions
 function RoomView.Configure(options)
@@ -1174,6 +1220,7 @@ function RoomView.Configure(options)
     computerChest_ = options.computerChest or 0
     weaponChest_ = options.weaponChest or 0
     coatChest_ = options.coatChest or 0
+    serverChest_ = options.serverChest or 0
 
     if roomKey_ == "reactor" then
         roomHalfW_, roomHalfD_ = REACTOR_HALF_W, REACTOR_HALF_D

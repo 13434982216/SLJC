@@ -31,6 +31,8 @@ local Config = {}
 ---@field computer integer? 房间内电脑终端容器编号
 ---@field weaponCase integer? 房间内大型武器箱容器编号
 ---@field coat integer? 房间内白大褂容器编号
+---@field server integer? 房间内服务器机柜容器编号
+---@field serverName string? 服务器机柜显示名
 ---@field cardId string? 进入房间需要刷的门禁卡物品 id
 
 ---@class ActionMapDefinition
@@ -165,7 +167,8 @@ local maps = {
             computerName = "总控中心 · 主控终端",
             weaponCaseName = "总控中心 · 应急武器箱",
             coatName = "总控中心 · 防辐射服",
-            x = 0.345, y = 0.235, chest = 42, safe2 = 43, computer = 44, weaponCase = 45, coat = 46,
+            serverName = "总控中心 · 服务器",
+            x = 0.345, y = 0.235, chest = 42, safe2 = 43, computer = 44, weaponCase = 45, coat = 46, server = 47,
             cardId = "reactor_room_card" },
         exit = { x = 0.040, y = 0.505, name = "厂区西门 · 固定撤离点" },
         dropExit = { x = 0.910, y = 0.820, name = "厂区东南 · 丢包撤离点" },

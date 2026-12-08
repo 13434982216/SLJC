@@ -369,6 +369,7 @@ function CreateUI()
             computerChest = room.computer or (room.chest + 2),
             weaponChest = room.weaponCase or (room.chest + 3),
             coatChest = room.coat or (room.chest + 4),
+            serverChest = room.server,
         })
         ActionMapUI.Hide()
         RoomView.ShowEntry({
