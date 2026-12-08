@@ -3,6 +3,7 @@
 -- 这里统一用 nvgTextBox + nvgTextBoxBounds 逐个文本块测量与断行，宽高都由实测结果决定。
 local UI = require("urhox-libs/UI")
 local Money = require("DeploymentConfig")
+local Inventory = require("TradeInventory")
 
 ---@class ItemTipModule
 ---@field Show fun(item: TradeItem, bounds: {x: number, y: number, w: number, h: number}?)
@@ -38,7 +39,7 @@ local RARITY_COLORS = {
     ["绿色"] = { 108, 174, 133, 255 }, ["白色"] = { 168, 178, 181, 255 },
 }
 
-local CATEGORY_NAMES = { rig = "胸挂", backpack = "背包", material = "物资", safe = "安全箱" }
+local CATEGORY_NAMES = { rig = "胸挂", backpack = "背包", material = "物资", safe = "安全箱", item = "门禁卡" }
 
 local state_ = {
     visible = false, item = nil, bounds = nil, opacity = 0, registered = false,
@@ -86,6 +87,10 @@ function ItemTip.Build(item)
         rows[#rows + 1] = { key = "重量", value = item.weight }
     end
     if item.skinKey then rows[#rows + 1] = { key = "外观", value = item.pink and "皮肤·粉色" or "皮肤" } end
+    if item.cardMaxUses then
+        local uses = Inventory:GetCardUses(item.id) or 0
+        rows[#rows + 1] = { key = "使用", value = "每张 " .. item.cardMaxUses .. " 次 · 剩余 " .. uses .. " 次" }
+    end
     -- 广告解锁装备不消耗也不回收信用点，标价只用于价值展示会误导玩家，改为说明获取方式。
     if item.adUnlock then
         rows[#rows + 1] = { key = "获取", value = item.adSeconds and "看广告获得（12 小时）" or "看广告解锁" }

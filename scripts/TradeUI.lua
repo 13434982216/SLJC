@@ -913,7 +913,8 @@ local function RefreshDetail()
     end
     detail_:AddChild(ItemArt(item, compact_ and 102 or 140))
     detail_:AddChild(Text("tradeDetailName", item.name, 17, C.white, { fontWeight = "bold", width = "100%", maxLines = 2 }))
-    detail_:AddChild(Text(nil, item.rarity .. "  /  " .. (item.category == "rig" and "胸挂" or item.category == "backpack" and "背包" or "可售物资"), 9, item.color))
+    detail_:AddChild(Text(nil, item.rarity .. "  /  " .. (item.category == "rig" and "胸挂"
+        or item.category == "backpack" and "背包" or item.category == "item" and "门禁卡" or "可售物资"), 9, item.color))
     if item.category ~= "material" then
         detail_:AddChild(Text(nil, item.description, 10, C.muted, { width = "100%", whiteSpace = "normal", maxLines = 3 }))
     end
@@ -928,6 +929,11 @@ local function RefreshDetail()
     elseif tab_ == "sell" then
         local columns, rows = Inventory:GetMaterialFootprint(item.id)
         detail_:AddChild(Text(nil, "物资占格  " .. columns .. " × " .. rows .. "   /   重量  " .. item.weight, 10, C.white))
+    end
+    if item.cardMaxUses then
+        local uses = Inventory:GetCardUses(item.id) or 0
+        detail_:AddChild(Text("tradeCardUses", "每张可使用 " .. item.cardMaxUses
+            .. " 次 · 当前剩余 " .. uses .. " 次", 10, C.gold))
     end
     detail_:AddChild(Text("tradeDetailOwned", "", 10, C.green))
     -- 广告解锁装备（红级背包本体与皮肤）不走信用点交易，这里展示解锁状态与获取方式。
@@ -963,7 +969,7 @@ local function RefreshDetail()
         SetText("tradeStatus", message, ok and C.green or C.red)
     end, { width = "100%", height = 34, textColor = C.green })
     detail_:AddChild(equip_)
-    equip_:SetVisible(tab_ == "buy")
+    equip_:SetVisible(tab_ == "buy" and item.category ~= "item")
 end
 
 function TradeUI.Refresh()
@@ -1002,8 +1008,11 @@ function TradeUI.Refresh()
     local unit = item and (tab_ == "sell" and Inventory:GetSellPrice(item.id) or item.price) or 0
     SetText("tradeTotal", item and Money.FormatMoney(unit * quantity_) .. " 信用点" or "")
     SetText("tradeTotalTitle", tab_ == "sell" and "预计收入" or "支付总额")
-    SetText("tradeListTitle", category_ == "rig" and "胸挂专区" or category_ == "backpack" and "背包专区" or "仓库物资")
-    SetText("tradeListNote", tab_ ~= "sell" and "购买后入库，首件自动装备"
+    SetText("tradeListTitle", category_ == "rig" and "胸挂专区" or category_ == "backpack" and "背包专区"
+        or category_ == "item" and "经理室房卡" or "仓库物资")
+    SetText("tradeListNote", tab_ ~= "sell"
+        and (category_ == "item" and "购买后存入仓库，进入经理室时刷卡消耗 1 次"
+            or "购买后入库，首件自动装备")
         or category_ == "material" and "" or "装备按原价 50% 回收")
     local listHeader = root_:FindById("tradeListHeader")
     -- 出售页平时隐藏标题行以让网格占满高度；批量模式需要露出「全选」入口。
@@ -1081,11 +1090,17 @@ function TradeUI.Refresh()
         if button then button:SetStyle({ backgroundColor = tab_ == key and { 24, 69, 56, 255 } or C.surface,
             borderColor = tab_ == key and C.green or C.border, textColor = tab_ == key and C.green or C.muted }) end
     end
-    -- 购买页只显示胸挂/背包；出售页显示三种分类（物资 + 可回收装备）。
-    for _, key in ipairs({ "rig", "backpack", "material" }) do
+    -- 购买页显示胸挂/背包/道具；出售页显示三种分类（物资 + 可回收装备）。
+    for _, key in ipairs({ "rig", "backpack", "item", "material" }) do
         local button = root_:FindById("tradeCategory_" .. key)
         if button then
-            button:SetVisible(tab_ == "sell" or key ~= "material")
+            local visible
+            if tab_ == "sell" then
+                visible = key == "material" or key == "rig" or key == "backpack"
+            else
+                visible = key ~= "material"
+            end
+            button:SetVisible(visible)
             button:SetStyle({ borderColor = category_ == key and C.green or C.border,
                 textColor = category_ == key and C.green or C.muted })
         end
@@ -1125,7 +1140,7 @@ function TradeUI.Refresh()
             label = remaining and ("使用中 · 剩余 " .. FormatRemaining(remaining)) or "已解锁 · 使用下方装备按钮"
         elseif not canTrade then label = tab_ == "sell" and "暂无可售物品" or "信用点不足"
         elseif tab_ == "sell" then label = item.category == "material" and "出售物资  →" or "出售装备  →"
-        else label = "购买装备  →" end
+        else label = item.category == "item" and "购买房卡  →" or "购买装备  →" end
         action_:SetText(label)
         action_:SetDisabled(not canTrade or (adLocked and adRequest_ ~= nil))
     end
@@ -1145,7 +1160,7 @@ end
 
 function TradeUI.SelectCategory(category)
     if pending_ or (tab_ == "sell" and category ~= "material" and category ~= "rig" and category ~= "backpack")
-        or (tab_ == "buy" and category ~= "rig" and category ~= "backpack") then return end
+        or (tab_ == "buy" and category ~= "rig" and category ~= "backpack" and category ~= "item") then return end
     category_ = category
     selectedId_, quantity_ = "", 1
     if tab_ == "buy" then
@@ -1230,7 +1245,8 @@ function TradeUI.RequestTrade()
     SetText("tradeConfirmBalance", "结算后余额  " .. Money.FormatMoney(Inventory:GetBalance() + (tab_ == "sell" and total or -total)))
     SetText("tradeConfirmNote", tab_ == "sell" and (item.category == "material"
         and "确认后扣除对应物资，立即结算，无手续费。"
-        or "装备按原价 50% 回收；若正装备会先卸下，内容物回库。") or "确认后扣除信用点，装备存入仓库。")
+        or "装备按原价 50% 回收；若正装备会先卸下，内容物回库。") or (item.category == "item"
+        and "确认后扣除信用点，房卡存入仓库，每张可使用 4 次。" or "确认后扣除信用点，装备存入仓库。"))
     if confirm_ then confirm_:Show() end
 end
 
@@ -1547,6 +1563,7 @@ function TradeUI.Build(onBack, onCodex, onVault)
             Text(nil, "交易分类", 10, C.muted, { height = 26 }),
             Button("tradeCategory_rig", "胸挂", function() TradeUI.SelectCategory("rig") end, { width = "100%" }),
             Button("tradeCategory_backpack", "背包", function() TradeUI.SelectCategory("backpack") end, { width = "100%" }),
+            Button("tradeCategory_item", "门禁卡", function() TradeUI.SelectCategory("item") end, { width = "100%" }),
             Button("tradeCategory_material", "仓库物资", function() TradeUI.SelectCategory("material") end, { width = "100%", visible = false }),
             UI.Spacer(),
             Text(nil, "当前装配", 10, C.muted),

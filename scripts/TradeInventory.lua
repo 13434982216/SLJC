@@ -38,6 +38,7 @@ Inventory.__index = Inventory
 ---@field adUnlock boolean? true 表示只能完整观看激励视频后解锁
 ---@field adSeconds number? 广告获得后的有效期秒数，nil 表示解锁后长期有效
 ---@field kind string? 物资类型键，仅物资使用，对应 LootCatalog.KindList
+---@field cardMaxUses number? 门禁卡单张可使用次数
 
 ---@class TradeCompartment
 ---@field column number
@@ -86,6 +87,11 @@ Inventory.Items = {
     { id = "gold", name = "金条", category = "material", grade = "gold", rarity = "金色", gridWidth = 2, gridHeight = 1, color = { 239, 197, 107, 255 },
         price = 80000, slots = 0, weight = "1.0 kg", code = "VALUABLE / 02",
         description = "旧版概念金条，保留原占格及价格兼容旧存档；不进入新随机掉落池，不等同正式物品万足金条。出售后结算信用点。", footprintVerified = false },
+    { id = "room_card", name = "经理室房卡", category = "item", grade = "gold", rarity = "金色",
+        gridWidth = 1, gridHeight = 2, color = { 212, 168, 92, 255 },
+        price = 120000, slots = 0, weight = "0.02 kg", code = "CARD / 01",
+        image = "image/room_card.png", cardMaxUses = 4,
+        description = "行政楼经理室的专属门禁卡，每张可使用 4 次。进入经理室时在门禁上刷一次消耗 1 次，用尽后卡自动作废。" },
 }
 
 for level, tier in ipairs(SafeConfig.Tiers) do
@@ -218,6 +224,23 @@ local function TimedAdExpiries(counts, adExpires)
     return result
 end
 
+-- 快照只保留仍持有的门禁卡剩余次数；旧存档缺省按满次数补齐。
+---@param counts table<string, number>
+---@param cardUses table<string, number>
+---@return table<string, number>?
+local function CardUsesSnapshot(counts, cardUses)
+    local result
+    for _, item in ipairs(Inventory.Items) do
+        local maxUses = item.cardMaxUses
+        local count = counts[item.id] or 0
+        if maxUses and count > 0 then
+            result = result or {}
+            result[item.id] = math.min(maxUses * count, cardUses[item.id] or maxUses * count)
+        end
+    end
+    return result
+end
+
 function Inventory.New(balance)
     local self = setmetatable({}, Inventory)
     self:init(balance)
@@ -246,6 +269,9 @@ function Inventory:init(balance)
     -- 限时广告奖励：物品 id → 到期时间戳。只记录 adSeconds 类物品，其余广告解锁仍长期有效。
     ---@type table<string, number>
     self.adExpires = {}
+    -- 门禁卡剩余使用次数：物品 id → 剩余次数；缺省按“持有张数 × 单张次数”计。
+    ---@type table<string, number>
+    self.cardUses = {}
     -- 藏宝阁独立持有量与摆格，不计入 counts，也不参与常规仓库的整理、出售与撤离结算。
     ---@type TreasureVault
     self.vault = TreasureVault.New(self)
@@ -264,6 +290,42 @@ end
 
 function Inventory:GetCount(id)
     return self.counts[id] or 0
+end
+
+-- 门禁卡剩余可用次数；未持有或不是门禁卡返回 nil，持有但已耗尽返回 0。
+---@param id string
+---@return number? uses
+function Inventory:GetCardUses(id)
+    local item = self:GetItem(id)
+    if not item or not item.cardMaxUses then return nil end
+    local count = self:GetCount(id)
+    if count < 1 then return 0 end
+    return math.max(1, math.min(item.cardMaxUses * count,
+        self.cardUses[id] or item.cardMaxUses * count))
+end
+
+-- 刷门禁时消耗 1 次；用尽后自动扣除一张卡。
+---@param id string
+---@return boolean ok
+---@return string message
+---@return number remaining
+function Inventory:UseRoomCard(id)
+    local item = self:GetItem(id)
+    if not item or not item.cardMaxUses then return false, "该物品不是门禁卡", 0 end
+    local uses = self:GetCardUses(id) or 0
+    if self:GetCount(id) < 1 or uses < 1 then return false, "没有可用的房卡", 0 end
+    local snapshot = self:GetSnapshot()
+    local remaining = uses - 1
+    snapshot.cardUses = snapshot.cardUses or {}
+    if remaining > 0 then
+        snapshot.cardUses[id] = remaining
+        snapshot.counts[id] = math.ceil(remaining / item.cardMaxUses)
+    else
+        snapshot.cardUses[id] = nil
+        snapshot.counts[id] = nil
+    end
+    local ok, message = self:Commit(snapshot, "使用 " .. item.name .. "，剩余 " .. remaining .. " 次")
+    return ok, message or "使用房卡失败", remaining
 end
 
 function Inventory:GetEquipped(category)
@@ -685,6 +747,7 @@ function Inventory:GetSnapshot()
         defaultSafeVersion = DEFAULT_SAFE_VERSION,
         dailySafe = self.dailySafe and SafeConfig.Copy(self.dailySafe) or nil,
         adExpires = TimedAdExpiries(counts, self.adExpires),
+        cardUses = CardUsesSnapshot(counts, self.cardUses),
         vault = self.vault:Serialize(),
         balance = self.balance, counts = counts, carry = carry,
         warehouseLevel = self.warehouseLevel,
@@ -750,6 +813,19 @@ function Inventory:Restore(snapshot)
             if not timed or timed.adSeconds == nil or (counts[id] or 0) < 1
                 or not IsWhole(expiresAt, SafeConfig.MAX_TIMESTAMP) or expiresAt < 1 then return false end
             adExpires[id] = expiresAt
+        end
+    end
+    -- 门禁卡剩余次数：只接受目录里声明了 cardMaxUses 且仍持有的物品。
+    ---@type table<string, number>
+    local cardUses = {}
+    if snapshot.cardUses ~= nil then
+        if type(snapshot.cardUses) ~= "table" then return false end
+        for id, uses in pairs(snapshot.cardUses) do
+            local card = self:GetItem(id)
+            local count = counts[id] or 0
+            local maxUses = card and card.cardMaxUses or nil
+            if not maxUses or count < 1 or not IsWhole(uses, maxUses * count) or uses < 1 then return false end
+            cardUses[id] = uses
         end
     end
     -- 藏宝阁独立持有：只校验，不并入 counts，也不占用常规仓库容量。
@@ -948,6 +1024,7 @@ function Inventory:Restore(snapshot)
     self.warehouseLevel = warehouseLevel
     self.dailySafe = legacySafeState and SafeConfig.Copy(legacySafeState) or nil
     self.adExpires = adExpires
+    self.cardUses = cardUses
     self.vault:Apply(vaultState)
     self.revision = self.revision + 1
     if grantDefaultSafe then print("[安全箱迁移] 已补发两格基础安全箱，保留已有装备、物资与余额") end
@@ -1228,6 +1305,11 @@ function Inventory:Buy(id, quantity)
     local snapshot = self:GetSnapshot()
     snapshot.balance = snapshot.balance - total
     snapshot.counts[id] = self:GetCount(id) + quantity
+    if item.cardMaxUses then
+        snapshot.cardUses = snapshot.cardUses or {}
+        snapshot.cardUses[id] = (self.cardUses[id] or self:GetCount(id) * item.cardMaxUses)
+            + quantity * item.cardMaxUses
+    end
     local firstEquipment = snapshot.equipped[item.category] == ""
     if firstEquipment then snapshot.equipped[item.category] = id end
     return self:Commit(snapshot, "购买 " .. item.name .. " ×" .. quantity

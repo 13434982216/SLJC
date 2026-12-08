@@ -5,6 +5,7 @@
 local UI = require("urhox-libs/UI")
 local PlatformUtils = require("urhox-libs/Platform/PlatformUtils")
 local VirtualControls = require("urhox-libs/UI/VirtualControls")
+local GameAudio = require("GameAudio")
 
 local RoomView = {}
 
@@ -97,6 +98,36 @@ local loadingPercentLabel_ = nil
 local loadingStatusLabel_ = nil
 local loading_ = false
 local loadElapsed_, loadProgress_ = 0.0, 0.0
+
+---@class RoomEntryOptions
+---@field cardImage string?
+---@field remaining number
+---@field onSwipe fun(): boolean, number?
+---@field onCancel fun()|nil
+---@field onEnter fun()
+
+local entryActive_ = false
+local entryState_ = "waiting"
+local entryTimer_ = 0.0
+---@type RoomEntryOptions?
+local entryOptions_ = nil
+---@type Panel?
+local entryPanel_ = nil
+---@type Panel?
+local entryDoorLeft_ = nil
+---@type Panel?
+local entryDoorRight_ = nil
+---@type Panel?
+local entryCard_ = nil
+---@type Panel?
+local entryLed_ = nil
+---@type Label?
+local entryStatusLabel_ = nil
+---@type Label?
+local entryRemainLabel_ = nil
+---@type Button?
+local entryButton_ = nil
+local StartEntrySwipe, HideEntry, UpdateEntry
 
 ---@type VirtualJoystick?
 local joystick_ = nil
@@ -794,6 +825,93 @@ function RoomView.Build(onClose, options)
         },
     }
 
+    -- 门禁刷卡界面：先刷卡再进入经理室。
+    local entryDoorHeight = mobile_ and 190 or 250
+    entryLed_ = UI.Panel { width = 10, height = 10, borderRadius = 5, backgroundColor = { 210, 70, 60, 255 } }
+    local cardReader = UI.Panel {
+        position = "absolute", left = 18, top = mobile_ and 52 or 78, width = 54, height = 84,
+        backgroundColor = { 15, 26, 26, 255 }, borderWidth = 1, borderColor = { 120, 100, 58, 255 },
+        alignItems = "center", justifyContent = "center", gap = 6, children = {
+            UI.Panel { width = 34, height = 3, backgroundColor = { 60, 70, 66, 255 } },
+            entryLed_,
+            UI.Label { text = "CARD", fontSize = 7, fontColor = { 150, 128, 86, 255 }, letterSpacing = 1 },
+        },
+    }
+    entryCard_ = UI.Panel {
+        position = "absolute", left = "50%", marginLeft = 74, bottom = 12,
+        width = mobile_ and 46 or 52, height = mobile_ and 72 or 82,
+        backgroundImage = "image/room_card.png", backgroundFit = "contain",
+        backgroundColor = { 20, 28, 28, 255 }, borderWidth = 1, borderColor = { 150, 128, 86, 255 },
+        rotate = -8,
+    }
+    local doorFace = { direction = "to-bottom", from = { 24, 38, 34, 255 }, to = { 12, 22, 21, 255 } }
+    entryDoorLeft_ = UI.Panel {
+        position = "absolute", left = 0, top = 0, bottom = 0, width = "50%",
+        backgroundGradient = doorFace, borderRightWidth = 1, borderRightColor = { 92, 78, 46, 255 },
+        children = {
+            UI.Panel { position = "absolute", right = 16, top = "50%", marginTop = -30, width = 6, height = 60,
+                backgroundColor = { 150, 128, 86, 255 } },
+            UI.Panel { position = "absolute", right = 0, top = 0, bottom = 0, width = 3,
+                backgroundColor = { 70, 60, 36, 255 } },
+        },
+    }
+    entryDoorRight_ = UI.Panel {
+        position = "absolute", right = 0, top = 0, bottom = 0, width = "50%",
+        backgroundGradient = doorFace, borderLeftWidth = 1, borderLeftColor = { 92, 78, 46, 255 },
+        children = {
+            UI.Panel { position = "absolute", left = 16, top = "50%", marginTop = -30, width = 6, height = 60,
+                backgroundColor = { 150, 128, 86, 255 } },
+            cardReader,
+            entryCard_,
+        },
+    }
+    local entryDoor = UI.Panel {
+        id = "roomEntryDoor", width = "100%", height = entryDoorHeight, overflow = "hidden",
+        borderWidth = 1, borderColor = { 92, 78, 46, 255 }, backgroundColor = { 8, 14, 15, 255 },
+        children = { entryDoorLeft_, entryDoorRight_ },
+    }
+    entryStatusLabel_ = UI.Label { text = "请使用房卡刷开门禁", fontSize = 11,
+        fontColor = { 176, 190, 186, 255 }, width = "100%", textAlign = "center" }
+    entryRemainLabel_ = UI.Label { text = "房卡剩余 0 次", fontSize = 10,
+        fontColor = { 212, 168, 92, 255 }, width = "100%", textAlign = "center" }
+    entryButton_ = UI.Button {
+        text = "刷卡进入", height = 46, fontSize = 14, borderRadius = 0, flexGrow = 1,
+        backgroundColor = { 212, 168, 92, 255 }, textColor = { 24, 16, 4, 255 },
+        hoverBackgroundColor = { 232, 190, 118, 255 }, pressedBackgroundColor = { 180, 140, 72, 255 },
+        boxShadow = false, onClick = function() StartEntrySwipe() end,
+    }
+    local cancelEntry = UI.Button {
+        text = "取消", width = 88, height = 46, fontSize = 12, borderRadius = 0,
+        backgroundColor = { 22, 34, 36, 255 }, textColor = { 176, 190, 186, 255 },
+        borderWidth = 1, borderColor = { 84, 110, 114, 255 }, boxShadow = false,
+        onClick = function() HideEntry(false) end,
+    }
+    entryPanel_ = UI.Panel {
+        id = "roomEntry", position = "absolute", top = 0, left = 0, right = 0, bottom = 0,
+        backgroundColor = { 5, 9, 10, 255 }, zIndex = 600, justifyContent = "center",
+        alignItems = "center", pointerEvents = "auto", visible = false,
+        children = {
+            UI.SafeAreaView { width = "100%", height = "100%", padding = 18,
+                justifyContent = "center", alignItems = "center", children = {
+                    UI.Panel { width = "92%", maxWidth = 520, padding = 20, gap = 12,
+                        borderWidth = 1, borderColor = { 96, 80, 46, 255 }, borderTopWidth = 3,
+                        borderTopColor = { 212, 168, 92, 255 }, backgroundColor = { 12, 22, 24, 252 },
+                        children = {
+                            UI.Panel { width = 40, height = 4, backgroundColor = { 212, 168, 92, 255 } },
+                            UI.Label { text = "经理室 · 门禁", fontSize = 24, fontWeight = "bold",
+                                fontColor = { 232, 220, 192, 255 }, letterSpacing = 2 },
+                            UI.Label { text = "EXECUTIVE OFFICE ACCESS", fontSize = 9,
+                                fontColor = { 150, 128, 86, 255 }, letterSpacing = 4 },
+                            entryDoor,
+                            entryStatusLabel_,
+                            entryRemainLabel_,
+                            UI.Panel { width = "100%", flexDirection = "row", gap = 10,
+                                children = { entryButton_, cancelEntry } },
+                        } },
+                } },
+        },
+    }
+
     local crosshair = UI.Panel {
         id = "roomCrosshair", position = "absolute", left = "50%", top = "50%", width = 6, height = 6,
         marginLeft = -3, marginTop = -3, borderRadius = 3, backgroundColor = { 255, 255, 255, 150 },
@@ -813,6 +931,7 @@ function RoomView.Build(onClose, options)
             hintPanel_,
             promptPanel_,
             loadingPanel_,
+            entryPanel_,
         },
     }
 
@@ -843,6 +962,95 @@ function RoomView.Build(onClose, options)
     interactButton_:SetVisible(false)
     print("[经理室] 房卡经理室界面已创建")
     return root_
+end
+
+local function ResetEntryVisuals()
+    if entryDoorLeft_ then entryDoorLeft_:SetStyle({ translateX = 0 }) end
+    if entryDoorRight_ then entryDoorRight_:SetStyle({ translateX = 0 }) end
+    if entryCard_ then entryCard_:SetStyle({ translateX = 0, translateY = 0, rotate = -8, opacity = 1 }) end
+    if entryLed_ then entryLed_:SetStyle({ backgroundColor = { 210, 70, 60, 255 } }) end
+    if entryButton_ then entryButton_:SetDisabled(false) end
+    if entryStatusLabel_ then entryStatusLabel_:SetText("请使用房卡刷开门禁") end
+end
+
+StartEntrySwipe = function()
+    if not entryActive_ or entryState_ ~= "waiting" then return end
+    entryState_, entryTimer_ = "swiping", 0.0
+    if entryButton_ then entryButton_:SetDisabled(true) end
+    if entryStatusLabel_ then entryStatusLabel_:SetText("读卡中…") end
+    if entryCard_ then
+        entryCard_:Animate({ keyframes = {
+            [0] = { translateX = 0, translateY = 0, rotate = -8, opacity = 1 },
+            [1] = { translateX = -58, translateY = -74, rotate = 0, opacity = 0.15 },
+        }, duration = 0.4, fillMode = "forwards" })
+    end
+end
+
+HideEntry = function(enter)
+    if not entryActive_ then return end
+    entryActive_, entryState_ = false, "waiting"
+    if entryPanel_ then entryPanel_:Hide() end
+    local options = entryOptions_
+    entryOptions_ = nil
+    if root_ then root_:Hide() end
+    if options then
+        if enter then options.onEnter() elseif options.onCancel then options.onCancel() end
+    end
+    print(enter and "[经理室] 门禁已解锁，进入经理室" or "[经理室] 取消刷卡，返回地图")
+end
+
+UpdateEntry = function(dt)
+    if not entryActive_ then return end
+    entryTimer_ = entryTimer_ + dt
+    if entryState_ == "swiping" and entryTimer_ >= 0.42 then
+        local ok, remaining = false, 0
+        if entryOptions_ then ok, remaining = entryOptions_.onSwipe() end
+        if ok then
+            entryState_, entryTimer_ = "opening", 0.0
+            GameAudio.Play("card_beep")
+            if entryLed_ then entryLed_:SetStyle({ backgroundColor = { 70, 220, 150, 255 } }) end
+            if entryStatusLabel_ then entryStatusLabel_:SetText("滴 · 门禁已解锁") end
+            if entryRemainLabel_ then entryRemainLabel_:SetText("房卡剩余 " .. tostring(remaining) .. " 次") end
+            if entryDoorLeft_ then entryDoorLeft_:Animate({ keyframes = {
+                [0] = { translateX = 0 }, [1] = { translateX = -160 } }, duration = 0.55, fillMode = "forwards" }) end
+            if entryDoorRight_ then entryDoorRight_:Animate({ keyframes = {
+                [0] = { translateX = 0 }, [1] = { translateX = 160 } }, duration = 0.55, fillMode = "forwards" }) end
+        else
+            entryState_, entryTimer_ = "failed", 0.0
+            if entryLed_ then entryLed_:SetStyle({ backgroundColor = { 230, 90, 70, 255 } }) end
+            if entryStatusLabel_ then entryStatusLabel_:SetText("刷卡失败：房卡不足或存档写入失败") end
+        end
+    elseif entryState_ == "opening" and entryTimer_ >= 0.8 then
+        HideEntry(true)
+    elseif entryState_ == "failed" and entryTimer_ >= 1.2 then
+        entryState_ = "waiting"
+        ResetEntryVisuals()
+    end
+end
+
+---@param options RoomEntryOptions
+function RoomView.ShowEntry(options)
+    if not built_ then RoomView.Build() end
+    if visible_ then RoomView.Hide(true) end
+    entryOptions_ = options
+    entryActive_, entryState_, entryTimer_ = true, "waiting", 0.0
+    visible_ = false
+    if entryCard_ and options.cardImage then entryCard_:SetStyle({ backgroundImage = options.cardImage }) end
+    if entryRemainLabel_ then entryRemainLabel_:SetText("房卡剩余 " .. options.remaining .. " 次") end
+    ResetEntryVisuals()
+    local uiRoot = UI.GetRoot()
+    if uiRoot then uiRoot:SetStyle({ backgroundColor = UI_ROOT_BG }) end
+    if entryPanel_ then entryPanel_:Show() end
+    if root_ then root_:Show() end
+    print("[经理室] 门禁等待刷卡，房卡剩余 " .. options.remaining .. " 次")
+end
+
+function RoomView.IsEntryActive()
+    return entryActive_
+end
+
+function RoomView.CancelEntry()
+    HideEntry(false)
 end
 
 function RoomView.Show()
@@ -985,6 +1193,7 @@ end
 
 ---@param dt number
 function RoomView.Update(dt)
+    if entryActive_ then UpdateEntry(dt); return end
     if not visible_ then return end
     if loading_ then UpdateLoading(dt); return end
     if not scene_ then return end

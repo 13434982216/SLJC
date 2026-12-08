@@ -351,8 +351,23 @@ function CreateUI()
     end, function()
         local room = ActionSession.GetRoomInfo()
         if not room or not ActionSession.IsActive() or ActionSession.HasEnded() then return end
+        local cardId = room.cardId or "room_card"
+        local uses = Inventory:GetCardUses(cardId) or 0
+        if uses < 1 then
+            UI.Toast.Show("经理室门禁需要「经理室房卡」· 可在交易行购买", { duration = 4, variant = "error" })
+            return
+        end
         ActionMapUI.Hide()
-        RoomView.Show()
+        RoomView.ShowEntry({
+            cardImage = "image/room_card.png",
+            remaining = uses,
+            onSwipe = function()
+                local ok, _, left = Inventory:UseRoomCard(cardId)
+                return ok, left
+            end,
+            onCancel = function() ActionMapUI.Show() end,
+            onEnter = function() RoomView.Show() end,
+        })
     end))
     uiRoot_:AddChild(ComputerUI.Build(function()
         if not FinishRoomFlow() then ActionMapUI.Show() end
@@ -1034,7 +1049,11 @@ function HandleKeyDown(eventType, eventData)
     if not ResourcePreloader.IsReady() then return end
     if eventData:GetBool("Repeat") then return end
     local key = eventData:GetInt("Key")
-    -- 3D 经理室独占输入：Esc 返回地图，E 靠近保险箱时直接破解。
+    -- 3D 经理室门禁 / 场景独占输入：Esc 返回，E 靠近保险箱或电脑时直接交互。
+    if RoomView.IsEntryActive() then
+        if key == KEY_ESCAPE then RoomView.CancelEntry() end
+        return
+    end
     if RoomView.IsVisible() then
         if key == KEY_ESCAPE then RoomView.Hide()
         elseif key == KEY_E then RoomView.Interact() end

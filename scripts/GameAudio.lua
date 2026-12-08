@@ -19,6 +19,8 @@ local EFFECTS = {
     loot_small_gold = { path = "audio/物资音效/小金.mp3", gain = 0.82, looped = false },
     -- 交易行卖出结算时的金币到手声。
     coin_sell = { path = "audio/sfx/coin_sell.wav", gain = 0.55, looped = false },
+    -- 经理室门禁刷卡成功的“滴”声。
+    card_beep = { path = "audio/sfx/card_beep.wav", gain = 0.7, looped = false },
     -- 八哥许愿池语音：投入被拒、贬值、三档升值与被叼走。
     wish_worthless = { path = "audio/BaGe/一文不值.mp3", gain = 0.85, looped = false },
     wish_unlucky = { path = "audio/BaGe/倒霉蛋.mp3", gain = 0.85, looped = false },
