@@ -88,7 +88,7 @@ function ItemTip.Build(item)
     if item.skinKey then rows[#rows + 1] = { key = "外观", value = item.pink and "皮肤·粉色" or "皮肤" } end
     -- 广告解锁装备不消耗也不回收信用点，标价只用于价值展示会误导玩家，改为说明获取方式。
     if item.adUnlock then
-        rows[#rows + 1] = { key = "获取", value = item.adSeconds and "看广告获得（24 小时）" or "看广告解锁" }
+        rows[#rows + 1] = { key = "获取", value = item.adSeconds and "看广告获得（12 小时）" or "看广告解锁" }
     end
     -- 价值单独成行并放大显示，这是玩家最关心的信息。
     local value

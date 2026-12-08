@@ -68,8 +68,8 @@ local function Run()
     Click("openSafeCases")
     Check(Page.IsVisible(), "部署入口没有打开领取页")
 
-    -- 默认账号自带基础箱：首次启用时从当前时刻起算 24 小时。
-    Check(Inventory:GetSafeRemaining(1, now) == Config.DAY_SECONDS, "初始基础箱未开始计时")
+    -- 默认账号自带基础箱：首次启用时从当前时刻起算 12 小时。
+    Check(Inventory:GetSafeRemaining(1, now) == Config.VALID_SECONDS, "初始基础箱未开始计时")
     Check(Inventory:GetContainerCapacity("safe") == 2, "初始基础箱容量异常")
     Check(not Inventory:ClaimDailySafe(1, now), "初始基础箱有效期内重复领取被接受")
     Check(not Inventory:ClaimDailySafe(2, now), "未看广告获得二级")
@@ -151,7 +151,7 @@ local function Run()
     Check(Inventory:GetDailySafe().ads[4] == 4, "快照不是深拷贝")
 
     -- 到期回收：物资回库，权益清零。
-    now = now + Config.DAY_SECONDS
+    now = now + Config.VALID_SECONDS
     Service.Update(1)
     Check(Inventory:GetContainerCapacity("safe") == 0, "到期后仍装备过期箱")
     Check(Inventory:GetCount("gold") == gold and Inventory:GetWarehouseCount("gold") == gold
@@ -163,11 +163,11 @@ local function Run()
 
     -- 各级独立计时：先领的箱子先到期，不影响后领的高级箱。
     Check(Inventory:ClaimDailySafe(1, now), "到期后无法重新领取")
-    now = now + Config.DAY_SECONDS / 2
+    now = now + Config.VALID_SECONDS / 2
     for _ = 1, 4 do Service.Watch(4); Complete() end
     Check(Inventory:GetContainerCapacity("safe") == 9, "重新领取高级箱失败")
     -- 一级先到期时只回收一级，四级仍有效并保持装备。
-    now = now + Config.DAY_SECONDS / 2 + 1
+    now = now + Config.VALID_SECONDS / 2 + 1
     Service.Update(1)
     Check(Inventory:GetSafeRemaining(1, now) == 0, "一级到期后未回收")
     Check(Inventory:GetSafeRemaining(4, now) > 0, "四级被一并回收")

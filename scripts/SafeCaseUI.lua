@@ -300,7 +300,7 @@ function Page.Show()
     if not root_ then return end
     root_:Show()
     if feedback_ then
-        feedback_:SetText("各等级广告次数独立累计，领取后有效期 24 小时，到期需重新领取")
+        feedback_:SetText("各等级广告次数独立累计，领取后有效期 12 小时，到期需重新领取")
         feedback_:SetFontColor(C.dim)
     end
     Page.UpdateLayout(true)
@@ -435,7 +435,7 @@ function Page.Build(onBack)
             Text(nil, "领取规则", 11, C.text, { fontWeight = "bold", height = 18, letterSpacing = 1 }),
             Rule("广告次数按等级独立累计，互不占用", C.dim),
             Rule("完整观看才计次；提前关闭不计入进度", C.dim),
-            Rule("有效期从领取时刻起算 24 小时，到期后可再次领取", C.gold),
+            Rule("有效期从领取时刻起算 12 小时，到期后可再次领取", C.gold),
             Rule("到期箱内物资自动回库，数量与信用点不会丢失", C.gold),
         } }
 

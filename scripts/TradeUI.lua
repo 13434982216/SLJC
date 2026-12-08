@@ -308,7 +308,7 @@ local function Button(id, text, callback, props)
     return UI.Button(p)
 end
 
--- 剩余有效期压缩成「23 小时 40 分」这种短文案，避免详情行被撑爆。
+-- 剩余有效期压缩成「11 小时 40 分」这种短文案，避免详情行被撑爆。
 ---@param seconds number
 ---@return string
 local function FormatRemaining(seconds)
@@ -892,7 +892,7 @@ local function RefreshDetail()
                         -- 才能明确指向玩家正在看的这一套皮肤。
                         if variant.adUnlock and not Inventory:IsAdUnlocked(variant.id) then
                             TradeUI.SelectItem(variant.id)
-                            SetText("tradeStatus", "点击「看广告解锁」完整观看一次广告即可获得 24 小时使用权", C.gold)
+                            SetText("tradeStatus", "点击「看广告解锁」完整观看一次广告即可获得 12 小时使用权", C.gold)
                         else
                             TradeUI.SelectItem(variant.id)
                         end
@@ -940,7 +940,7 @@ local function RefreshDetail()
                 and ("已获得 · 剩余 " .. FormatRemaining(remaining) .. "，到期自动卸下")
                 or "已解锁 · 可直接切换使用"
         elseif item.adSeconds then
-            state = "未解锁 · 完整观看一次广告即可获得 24 小时使用权"
+            state = "未解锁 · 完整观看一次广告即可获得 12 小时使用权"
         else
             state = "未解锁 · 完整观看一次广告即可获得"
         end
@@ -1119,7 +1119,7 @@ function TradeUI.Refresh()
         end
         local label
         if not item then label = "请选择物品"
-        elseif adLocked then label = adRequest_ and "广告播放中…" or (item.adSeconds and "看广告获得 24 小时  →" or "看广告解锁  →")
+        elseif adLocked then label = adRequest_ and "广告播放中…" or (item.adSeconds and "看广告获得 12 小时  →" or "看广告解锁  →")
         elseif adOwned then
             local remaining = item.adSeconds and Inventory:GetAdRemaining(item.id)
             label = remaining and ("使用中 · 剩余 " .. FormatRemaining(remaining)) or "已解锁 · 使用下方装备按钮"
@@ -1415,7 +1415,7 @@ function TradeUI.RequestAdUnlock(id)
         return false
     end
     SetText("tradeStatus", item.adSeconds
-        and ("正在请求广告，完整观看后获得「" .. item.name .. "」24 小时使用权")
+        and ("正在请求广告，完整观看后获得「" .. item.name .. "」12 小时使用权")
         or ("正在请求广告，完整观看后解锁「" .. item.name .. "」"), C.gold)
     local request
     request = Ad.Show(function(result)
@@ -1452,9 +1452,9 @@ local function RefreshAdTimer()
     local unlocked = Inventory:IsAdUnlocked(item.id)
     SetText("tradeAdState", unlocked
         and ("已获得 · 剩余 " .. FormatRemaining(remaining) .. "，到期自动卸下")
-        or "未解锁 · 完整观看一次广告即可获得 24 小时使用权", unlocked and C.green or C.gold)
+        or "未解锁 · 完整观看一次广告即可获得 12 小时使用权", unlocked and C.green or C.gold)
     if action_ then
-        if not unlocked then action_:SetText("看广告获得 24 小时  →")
+        if not unlocked then action_:SetText("看广告获得 12 小时  →")
         else action_:SetText("使用中 · 剩余 " .. FormatRemaining(remaining)) end
     end
 end

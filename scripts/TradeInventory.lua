@@ -93,14 +93,14 @@ for level, tier in ipairs(SafeConfig.Tiers) do
     for _, item in ipairs(Inventory.Items) do if item.id == tier.id then existing = item; break end end
     if existing then
         existing.name, existing.image = tier.name, tier.image
-        existing.weight, existing.description = "限时 24 小时",
-            "限时安全箱，从领取时刻起算 24 小时有效；到期后箱内物资自动回库。"
+        existing.weight, existing.description = "限时 12 小时",
+            "限时安全箱，从领取时刻起算 12 小时有效；到期后箱内物资自动回库。"
     else
         Inventory.Items[#Inventory.Items + 1] = { id = tier.id, name = tier.name, category = "safe", grade = "green",
             rarity = "绿色", gridWidth = tier.columns, gridHeight = tier.rows, color = { 72, 225, 172, 255 },
-            price = 0, slots = tier.slots, columns = tier.columns, rows = tier.rows, weight = "限时 24 小时",
+            price = 0, slots = tier.slots, columns = tier.columns, rows = tier.rows, weight = "限时 12 小时",
             code = "SAFE / 0" .. level, purchasable = false, image = tier.image,
-            description = "限时安全箱，从领取时刻起算 24 小时有效；到期后箱内物资自动回库。" }
+            description = "限时安全箱，从领取时刻起算 12 小时有效；到期后箱内物资自动回库。" }
     end
 end
 
@@ -1042,7 +1042,7 @@ function Inventory:EnsureDailySafe(now)
         for level, tier in ipairs(SafeConfig.Tiers) do
             local held = (snapshot.counts[tier.id] or 0) > 0 or snapshot.equipped.safe == tier.id
             if held then
-                state.expiresAt[level] = math.min(SafeConfig.MAX_TIMESTAMP, now + SafeConfig.DAY_SECONDS)
+                state.expiresAt[level] = math.min(SafeConfig.MAX_TIMESTAMP, now + SafeConfig.VALID_SECONDS)
                 state.ads[level] = tier.ads
             end
         end
@@ -1103,8 +1103,8 @@ function Inventory:ClaimDailySafe(level, now)
     if state.expiresAt[level] > now then return false, "该等级安全箱仍在有效期内，到期后才能再次领取" end
     if state.ads[level] < tier.ads then return false, "请先完整观看所需广告" end
     local snapshot = self:GetSnapshot()
-    -- 有效期从领取时刻起算 24 小时，不按自然日重置。
-    state.expiresAt[level] = math.min(SafeConfig.MAX_TIMESTAMP, now + SafeConfig.DAY_SECONDS)
+    -- 有效期从领取时刻起算 12 小时，不按自然日重置。
+    state.expiresAt[level] = math.min(SafeConfig.MAX_TIMESTAMP, now + SafeConfig.VALID_SECONDS)
     snapshot.dailySafe = state
     snapshot.counts[tier.id] = 1
     local currentLevel = SafeConfig.Level(snapshot.equipped.safe)
@@ -1492,7 +1492,7 @@ function Inventory:Equip(id)
     if not item or item.category == "material" or self:GetCount(id) < 1 then return false, "请先购买该装备" end
     -- 限时广告奖励到期后即便还没被定时任务回收，也不允许再装回身上。
     if item.adUnlock == true and item.adSeconds ~= nil and not self:IsAdUnlocked(id) then
-        return false, "该物品的 24 小时使用期已结束，请重新观看广告获得"
+        return false, "该物品的 12 小时使用期已结束，请重新观看广告获得"
     end
     if self.equipped[item.category] == id then return false, "该装备已装备" end
     local snapshot = self:GetSnapshot()

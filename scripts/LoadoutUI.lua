@@ -498,7 +498,7 @@ local function RefreshCarry()
     equipSlots_.safe = safeSlot
     local safeChildren = {
         Header("safe", safeCase and "安全箱：" .. safeUsed .. "/" .. Inventory:GetContainerCapacity("safe") or "安全箱",
-            "安全箱从领取时刻起算 24 小时有效，到期后箱内物资自动回库。"),
+            "安全箱从领取时刻起算 12 小时有效，到期后箱内物资自动回库。"),
         UI.Panel { width = "100%", flexDirection = "row", alignItems = "flex-start", gap = 10, children = {
             safeSlot,
             UI.Panel { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 6, children = {

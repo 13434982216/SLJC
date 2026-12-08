@@ -35,8 +35,8 @@ local function Bag(column, row, width, height)
     return { column = column, row = row, width = width, height = height }
 end
 
--- 红级背包与它的皮肤都只保留一天：从看完广告到手时起算 24 小时，到期自动卸下并移出背包。
-local AD_SECONDS = 86400
+-- 红级背包与它的皮肤都只保留 12 小时：从看完广告到手时起算 12 小时，到期自动卸下并移出背包。
+local AD_SECONDS = 12 * 60 * 60
 
 local function Pack(id, name, price, slots, grade, bags, note, pending, adUnlock)
     return { id = "pack_" .. id, name = name, category = "backpack",
@@ -47,13 +47,13 @@ local function Pack(id, name, price, slots, grade, bags, note, pending, adUnlock
         adUnlock = adUnlock == true, adSeconds = adUnlock == true and AD_SECONDS or nil,
         purchasable = adUnlock ~= true,
         description = note .. (adUnlock == true
-            and "。只能完整观看一次激励视频后获得，不消耗信用点；从到手时起 24 小时内有效，到期自动卸下并移出背包。"
+            and "。只能完整观看一次激励视频后获得，不消耗信用点；从到手时起 12 小时内有效，到期自动卸下并移出背包。"
             or "。价格为本项目的本地固定参考价；卸下或换装放不下时，内容物全部回库。") }
 end
 
 ---@type TradeItem[]
 Catalog.Items = {
-    -- 顶级红级背包：容量高于原有 80 格白色包，只能通过完整观看激励视频获得一天使用权。
+    -- 顶级红级背包：容量高于原有 80 格白色包，只能通过完整观看激励视频获得 12 小时使用权。
     -- 85 = 8×8 主仓 64 + 两个 4×3/3×3 底部袋 12+9；90 = 9×8 主仓 72 + 三个 3×2 底部袋 18。
     Pack("redex85", "REX-85 重型登山包", 1600000, 85, "red", {
         Bag(1, 1, 8, 8), Bag(1, 9, 4, 3), Bag(5, 9, 3, 3),
@@ -127,13 +127,13 @@ for _, base in ipairs(Catalog.Items) do
                 skinName = skin.name,
                 pink = skin.pink == true,
                 adUnlock = adUnlock,
-                -- 皮肤的限时与本体一致：同样从到手时起算 24 小时。
+                -- 皮肤的限时与本体一致：同样从到手时起算 12 小时。
                 adSeconds = adUnlock and AD_SECONDS or nil,
                 purchasable = not adUnlock,
                 description = adUnlock
                     and ("动物主题皮肤，外观为" .. (skin.pink and "粉色" or "") .. skin.name
                         .. "造型，容量与分袋同 " .. base.name
-                        .. "。只能完整观看一次激励视频后获得，不消耗信用点；从到手时起 24 小时内有效，"
+                        .. "。只能完整观看一次激励视频后获得，不消耗信用点；从到手时起 12 小时内有效，"
                         .. "到期自动卸下并移出背包，可在原版与本皮肤之间自由切换。")
                     or ("动物主题皮肤，外观为" .. skin.name .. "造型，容量与分袋同 "
                         .. base.name .. "，售价为原价两倍。"),

@@ -67,10 +67,10 @@ local function CheckData()
             and item.slots == spec[3] and item.price == spec[4], "型号数据不符：" .. item.id)
         assert(not seen[item.id] and item.category == "backpack")
         seen[item.id] = true
-        -- REX-85 / REX-90 改为看广告获得：不可用信用点购买，且必须走广告解锁（限时 24 小时）。
+        -- REX-85 / REX-90 改为看广告获得：不可用信用点购买，且必须走广告解锁（限时 12 小时）。
         if item.id == "pack_redex85" or item.id == "pack_redex90" then
             assert(item.adUnlock == true and item.purchasable == false, "红级背包未改为看广告获得：" .. item.id)
-            assert(item.adSeconds == 86400, "红级背包未设置 24 小时有效期：" .. item.id)
+            assert(item.adSeconds == 43200, "红级背包未设置 12 小时有效期：" .. item.id)
             local paid = Inventory.New(item.price)
             assert(not paid:Buy(item.id, 1) and paid:GetCount(item.id) == 0, "红级背包仍可用信用点购买：" .. item.id)
             assert(paid:GrantAdReward(item.id) and paid:GetCount(item.id) == 1
@@ -78,8 +78,8 @@ local function CheckData()
             -- 到手即开始计时：到期前仍有效，到点自动回收。
             local expiry = paid:GetAdExpiry(item.id)
             local remaining = paid:GetAdRemaining(item.id)
-            assert(expiry > 0 and remaining ~= nil and remaining > 86390 and remaining <= 86400,
-                "红级背包到手后未开始 24 小时计时：" .. item.id)
+            assert(expiry > 0 and remaining ~= nil and remaining > 43190 and remaining <= 43200,
+                "红级背包到手后未开始 12 小时计时：" .. item.id)
             assert(paid:EnsureAdRewards(expiry - 1) and paid:GetCount(item.id) == 1, "未到期就回收了红级背包：" .. item.id)
             assert(paid:EnsureAdRewards(expiry) and paid:GetCount(item.id) == 0
                 and not paid:IsAdUnlocked(item.id), "红级背包到期后未回收：" .. item.id)
@@ -183,7 +183,7 @@ local function CheckData()
             assert(account:GetContainerCapacity("backpack") == base.slots, "广告皮肤容量不符：" .. skin.id)
             assert(not account:GrantAdReward(skin.id) and account:GetCount(skin.id) == 1, "重复解锁叠加了多件：" .. skin.id)
             -- 到期回收后可以再次完整观看广告重新获得，仍然只保留一件。
-            assert(account:EnsureAdRewards(account:GetAdExpiry(skin.id) + 86400)
+            assert(account:EnsureAdRewards(account:GetAdExpiry(skin.id) + 43200)
                 and account:GetCount(skin.id) == 0, "限时广告皮肤到期后未回收：" .. skin.id)
             assert(account:GrantAdReward(skin.id) and account:GetCount(skin.id) == 1
                 and account:IsAdUnlocked(skin.id), "到期后无法再次看广告获得：" .. skin.id)
@@ -217,7 +217,7 @@ local function CheckData()
         assert(account:GetSellPrice(id) == nil and not account:Sell(id, 1) and account:GetBalance() == 0,
             "看广告获得的红级背包可出售套现：" .. id)
         -- 到期后重新看广告可以获得，且不会叠加成两件。
-        assert(account:EnsureAdRewards(account:GetAdExpiry(id) + 86400) and account:GetCount(id) == 0,
+        assert(account:EnsureAdRewards(account:GetAdExpiry(id) + 43200) and account:GetCount(id) == 0,
             "红级背包到期后未回收：" .. id)
         assert(account:GrantAdReward(id) and account:GetCount(id) == 1, "红级背包到期后无法再次获得：" .. id)
     end
@@ -245,7 +245,7 @@ local function CheckData()
             "胸挂皮肤图资源无效：" .. skin.id)
         if skin.adUnlock then
             adRigSkins = adRigSkins + 1
-            assert(skin.purchasable == false and skin.adSeconds == 86400, "红级胸挂皮肤未设为广告限时：" .. skin.id)
+            assert(skin.purchasable == false and skin.adSeconds == 43200, "红级胸挂皮肤未设为广告限时：" .. skin.id)
             local account = Inventory.New(skin.price)
             assert(not account:Buy(skin.id, 1) and account:GetCount(skin.id) == 0, "红级胸挂皮肤可用信用点购买：" .. skin.id)
             assert(account:GrantAdReward(skin.id) and account:IsAdUnlocked(skin.id)
@@ -260,15 +260,15 @@ local function CheckData()
         end
     end
     assert(paidRigSkins == 15 and adRigSkins == 2, "胸挂普通/广告皮肤数量不符：" .. paidRigSkins .. "/" .. adRigSkins)
-    -- 红级胸挂（REX-30A / REX-30B）只能看广告获得，限时 24 小时，到期自动卸下并移出仓库。
+    -- 红级胸挂（REX-30A / REX-30B）只能看广告获得，限时 12 小时，到期自动卸下并移出仓库。
     local redRigs = 0
     for _, item in ipairs(RigCatalog.Items) do
         local texture = cache:GetResource("Texture2D", item.image)
         assert(texture and texture:GetWidth() == 256 and texture:GetHeight() == 256, "胸挂图资源无效：" .. item.id)
         if item.adUnlock then
             redRigs = redRigs + 1
-            assert(item.grade == "red" and item.purchasable == false and item.adSeconds == 86400,
-                "红级胸挂未设置为看广告获得的 24 小时限时装备：" .. item.id)
+            assert(item.grade == "red" and item.purchasable == false and item.adSeconds == 43200,
+                "红级胸挂未设置为看广告获得的 12 小时限时装备：" .. item.id)
             assert(item.slots == 30, "红级胸挂容量应为 30 格：" .. item.id)
             local account = Inventory.New(item.price)
             assert(not account:Buy(item.id, 1) and account:GetCount(item.id) == 0, "红级胸挂仍可用信用点购买：" .. item.id)
@@ -277,7 +277,7 @@ local function CheckData()
             assert(account:GetEquipped("rig").id == item.id and account:GetContainerCapacity("rig") == item.slots,
                 "红级胸挂容量不符：" .. item.id)
             local expiry = account:GetAdExpiry(item.id)
-            assert(expiry > 0 and (account:GetAdRemaining(item.id) or 0) > 86390, "红级胸挂未开始 24 小时计时：" .. item.id)
+            assert(expiry > 0 and (account:GetAdRemaining(item.id) or 0) > 43190, "红级胸挂未开始 12 小时计时：" .. item.id)
             assert(account:EnsureAdRewards(expiry - 1) and account:GetCount(item.id) == 1, "未到期就回收了红级胸挂：" .. item.id)
             assert(account:EnsureAdRewards(expiry) and account:GetCount(item.id) == 0
                 and not account:IsAdUnlocked(item.id) and not account:GetEquipped("rig"), "红级胸挂到期后未回收：" .. item.id)
@@ -420,7 +420,7 @@ AfterReady(200, function()
             assert(tip.value == nil, "广告皮肤不应显示信用点价值：" .. entry.id)
             local found = false
             for _, row in ipairs(tip.rows) do
-                if row.key == "获取" and (row.value == "看广告解锁" or row.value == "看广告获得（24 小时）") then found = true end
+                if row.key == "获取" and (row.value == "看广告解锁" or row.value == "看广告获得（12 小时）") then found = true end
             end
             assert(found, "广告皮肤详情缺少获取方式：" .. entry.id)
         elseif entry.price and entry.price > 0 then
@@ -432,7 +432,7 @@ AfterReady(200, function()
     assert(tipped > 60, "悬浮详情覆盖物资过少：" .. tipped)
     assert(valued > 60, "有价值物资过少：" .. valued)
     print("[悬浮验证] " .. tipped .. " 件物资详情完整，其中 " .. valued .. " 件带价值")
-    -- 胸挂详情：有皮肤的 15 款要有皮肤切换入口并能往返；红级 2 款无皮肤，显示看广告拿 24 小时。
+    -- 胸挂详情：有皮肤的 15 款要有皮肤切换入口并能往返；红级 2 款无皮肤，显示看广告拿 12 小时。
     Trade.SelectCategory("rig")
     local RigCatalog = require("RigCatalog")
     local rigCardCount, redCardCount = 0, 0
@@ -453,8 +453,8 @@ AfterReady(200, function()
                 "红级胸挂皮肤切换入口不可见：" .. item.id)
             assert(Widget("tradeQuantityRow"):IsVisible() == false, "看广告胸挂仍显示数量控件：" .. item.id)
             local state = Widget("tradeAdState"):GetText()
-            assert(state:find("未解锁", 1, true) ~= nil and state:find("24 小时", 1, true) ~= nil,
-                "红级胸挂详情缺少 24 小时获取说明：" .. item.id)
+            assert(state:find("未解锁", 1, true) ~= nil and state:find("12 小时", 1, true) ~= nil,
+                "红级胸挂详情缺少 12 小时获取说明：" .. item.id)
             assert(Widget("tradeAction"):GetText():find("看广告", 1, true) ~= nil, "红级胸挂缺少看广告入口：" .. item.id)
         else
             local base = Widget("tradeSkinBase")
@@ -467,7 +467,7 @@ AfterReady(200, function()
             assert(Widget("tradeDetailName"):GetText() == item.name, "胸挂点击原版未切回：" .. item.id)
         end
     end
-    -- 红级胸挂不能靠信用点购买，必须完整观看广告才入库，并立刻进入 24 小时倒计时。
+    -- 红级胸挂不能靠信用点购买，必须完整观看广告才入库，并立刻进入 12 小时倒计时。
     local Ad = require("SafeCaseAd")
     local balanceBefore, rigBefore = Inventory:GetBalance(), Inventory:GetCount("rig_rex30b")
     Trade.SelectItem("rig_rex30b")
@@ -479,7 +479,7 @@ AfterReady(200, function()
     assert(Inventory:GetCount("rig_rex30b") == rigBefore + 1 and Inventory:IsAdUnlocked("rig_rex30b"),
         "完整观看广告后未获得红级胸挂")
     assert(Inventory:GetBalance() == balanceBefore, "看广告获得胸挂扣除了信用点")
-    assert((Inventory:GetAdRemaining("rig_rex30b") or 0) > 86390, "红级胸挂到手后未开始 24 小时计时")
+    assert((Inventory:GetAdRemaining("rig_rex30b") or 0) > 43190, "红级胸挂到手后未开始 12 小时计时")
     Ad.SetSdk(nil)
     Trade.SelectCategory("backpack")
     print("[胸挂验证] 15 款胸挂卡片、皮肤切换往返与 2 款红级看广告获得通过")

@@ -9,11 +9,11 @@ local COLORS = {
 
 local GRADE_NAMES = { red = "红色", purple = "紫色", blue = "蓝色", green = "绿色", white = "白色" }
 
--- 红级胸挂只能完整观看激励视频后获得：从到手时起算 24 小时，到期自动卸下并移出仓库。
-local AD_SECONDS = 86400
+-- 红级胸挂只能完整观看激励视频后获得：从到手时起算 12 小时，到期自动卸下并移出仓库。
+local AD_SECONDS = 12 * 60 * 60
 
 -- 每款胸挂一整套动物皮肤：同一容量与分袋，仅外观不同，售价为原价两倍。
--- 红级胸挂的皮肤同样只能看广告获得，跟随本体限时 24 小时。
+-- 红级胸挂的皮肤同样只能看广告获得，跟随本体限时 12 小时。
 local SKINS = {
     rex30a = { key = "bee", name = "小蜜蜂", image = "rex30a_bee", adUnlock = true },
     rex30b = { key = "owl", name = "小猫头鹰", image = "rex30b_owl", adUnlock = true },
@@ -46,13 +46,13 @@ local function Rig(id, name, image, price, slots, grade, bags, note, pending, ad
         adUnlock = adUnlock == true, adSeconds = adUnlock == true and AD_SECONDS or nil,
         purchasable = adUnlock ~= true,
         description = note .. (adUnlock == true
-            and "。只能完整观看一次激励视频后获得，不消耗信用点；从到手时起算 24 小时内有效，到期自动卸下并移出仓库。"
+            and "。只能完整观看一次激励视频后获得，不消耗信用点；从到手时起算 12 小时内有效，到期自动卸下并移出仓库。"
             or "。价格为参考截图的本地固定价格；卸下或换装放不下时，内容物全部回库。") }
 end
 
 ---@type TradeItem[]
 Catalog.Items = {
-    -- 顶级红级胸挂：容量高于原有紫色 20 格 GIR，只能通过完整观看激励视频获得一天使用权。
+    -- 顶级红级胸挂：容量高于原有紫色 20 格 GIR，只能通过完整观看激励视频获得 12 小时使用权。
     -- 30 格统一按 5×6 布局：上半部 5×3 插板仓 15，下半部 5×2 弹夹仓 10，底部 5×1 横袋 5。
     Rig("rex30a", "REX-30A 重型突击胸挂", "rex30a", 0, 30, "red", {
         Bag(1, 1, 5, 3), Bag(1, 4, 5, 2), Bag(1, 6, 5, 1),
@@ -141,12 +141,12 @@ for _, base in ipairs(Catalog.Items) do
             skinKey = skin.key,
             skinName = skin.name,
             adUnlock = adUnlock,
-            -- 皮肤的限时与本体一致：同样从到手时起算 24 小时。
+            -- 皮肤的限时与本体一致：同样从到手时起算 12 小时。
             adSeconds = adUnlock and AD_SECONDS or nil,
             purchasable = not adUnlock,
             description = adUnlock
                 and ("动物主题皮肤，外观为" .. skin.name .. "造型，容量与分袋同 " .. base.name
-                    .. "。只能完整观看一次激励视频后获得，不消耗信用点；从到手时起 24 小时内有效，"
+                    .. "。只能完整观看一次激励视频后获得，不消耗信用点；从到手时起 12 小时内有效，"
                     .. "到期自动卸下并移出仓库，可在原版与本皮肤之间自由切换。")
                 or ("动物主题皮肤，外观为" .. skin.name .. "造型，容量与分袋同 "
                     .. base.name .. "，售价为原价两倍。"),

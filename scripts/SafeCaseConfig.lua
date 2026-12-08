@@ -2,7 +2,8 @@
 -- 本文件只描述数据与规则，不涉及界面和广告调用。
 local Config = {}
 
-Config.DAY_SECONDS = 86400 -- 有效期：从领取时刻起算 24 小时
+Config.DAY_SECONDS = 86400 -- 自然日长度，仅用于旧版按自然日快照的迁移
+Config.VALID_SECONDS = 12 * 60 * 60 -- 有效期：从领取时刻起算 12 小时
 Config.STATE_VERSION = 2 -- v2 起保证到期后广告进度归零
 Config.UTC_OFFSET = 8 * 3600
 Config.MAX_TIMESTAMP = 4102444800 -- 2100-01-01，用于校验云快照中的时间戳
