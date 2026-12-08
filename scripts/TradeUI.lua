@@ -32,7 +32,7 @@ local action_ = nil
 ---@type Button?
 local equip_ = nil
 ---@type Button?
-local adGrant_ = nil
+local adAction_ = nil
 ---@type Button?
 local minus_ = nil
 ---@type Button?
@@ -847,7 +847,6 @@ local function RefreshDetail()
     if detailScroll_ then detailScroll_:ScrollToTop() end
     DestroyChildren(detail_)
     equip_ = nil
-    adGrant_ = nil
     local item = GetSelectedItem()
     detail_:AddChild(UI.Panel { flexDirection = "row", height = 22, children = {
         Text("tradeDetailTitle", "物品详情", 10, C.white), UI.Spacer(), Text(nil, item and item.code or "", 8, C.dim),
@@ -979,16 +978,6 @@ local function RefreshDetail()
     end, { width = "100%", height = 34, textColor = C.green })
     detail_:AddChild(equip_)
     equip_:SetVisible(tab_ == "buy" and item.category ~= "item")
-    adGrant_ = nil
-    if item.adGrant then
-        detail_:AddChild(Text("tradeAdGrantNote",
-            "看广告可免费获得 1 张房卡（每张 4 次），也可以直接用信用点购买。",
-            9, C.muted, { width = "100%", whiteSpace = "normal", maxLines = 2 }))
-        adGrant_ = Button("tradeAdGrant", "看广告免费获取 1 张房卡", function()
-            TradeUI.RequestAdGrant(selectedId_)
-        end, { width = "100%", height = 34, textColor = C.gold })
-        detail_:AddChild(adGrant_)
-    end
 end
 
 function TradeUI.Refresh()
@@ -1132,10 +1121,11 @@ function TradeUI.Refresh()
         equip_:SetDisabled(owned < 1 or isEquipped == true)
         equip_:SetText(isEquipped and "当前已装备" or "装备此物品")
     end
-    if adGrant_ then
-        adGrant_:SetVisible(true)
-        adGrant_:SetDisabled(adRequest_ ~= nil)
-        adGrant_:SetText(adRequest_ and "广告播放中…" or "看广告免费获取 1 张房卡")
+    if adAction_ then
+        local canAd = item ~= nil and item.adGrant == true and tab_ == "buy"
+        adAction_:SetVisible(canAd)
+        adAction_:SetDisabled(not canAd or adRequest_ ~= nil)
+        adAction_:SetText(adRequest_ and "广告播放中…" or "看广告免费获取 1 张房卡")
     end
     if minus_ then minus_:SetDisabled(quantity_ <= 1) end
     if plus_ then plus_:SetDisabled(quantity_ >= GetLimit()) end
@@ -1608,6 +1598,9 @@ function TradeUI.Build(onBack, onCodex, onVault)
         width = "100%", height = 46, fontSize = 13, backgroundColor = C.green,
         hoverBackgroundColor = { 109, 242, 193, 255 }, textColor = { 9, 32, 27, 255 }, borderWidth = 0,
     })
+    adAction_ = Button("tradeAdAction", "看广告免费获取 1 张房卡", function()
+        TradeUI.RequestAdGrant(selectedId_)
+    end, { width = "100%", height = 38, fontSize = 12, textColor = C.gold, borderColor = C.gold })
     sidebar_ = UI.Panel { width = 168, height = "100%", padding = 12, gap = 10,
         backgroundColor = C.surface, borderWidth = 1, borderColor = C.border, children = {
             Text(nil, "交易分类", 10, C.muted, { height = 26 }),
@@ -1692,6 +1685,7 @@ function TradeUI.Build(onBack, onCodex, onVault)
                                         UI.Panel { id = "tradeTotalRow", flexDirection = "row", height = 26, alignItems = "center", children = {
                                             Text("tradeTotalTitle", "支付总额", 9, C.muted), UI.Spacer(), Text("tradeTotal", "", 12, C.gold) } },
                                         action_,
+                                        adAction_,
                                     } },
                                 } },
                         } },
