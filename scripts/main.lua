@@ -568,6 +568,12 @@ function CreateUI()
     end
     -- 头像同样尽力从云端恢复：换设备且本地无档案时沿用上次选择。
     ProfileService.PullCloud()
+    -- TEMP-SHOT: 验收房卡红色交易背景，验证后删除。
+    if os.getenv("SHOT_TRADE") == "1" then
+        DeploymentUI.Hide()
+        TradeUI.Show("buy")
+        TradeUI.SelectCategory("item")
+    end
 end
 
 function CreateDecoderOverlay()

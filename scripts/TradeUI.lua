@@ -380,7 +380,7 @@ end
 local function UprightItemArt(item, height, transparent)
     if item.image then
         return UI.Panel { width = "100%", height = height, pointerEvents = "none", padding = 3,
-            backgroundColor = false, boxShadow = false,
+            backgroundColor = false, backgroundGradient = item.cardGradient, boxShadow = false,
             children = { UI.Panel { width = "100%", height = "100%", backgroundImage = item.image,
                 backgroundFit = "contain", backgroundColor = false, boxShadow = false, pointerEvents = "none" } } }
     end
@@ -799,9 +799,12 @@ local function RefreshGrid()
             local checked = batchMode and checked_[item.id] == true
             local card = UI.Panel {
                 id = "tradeItem_" .. item.id, height = compact_ and 216 or 240, minWidth = 0,
-                borderWidth = checked and 2 or 1, borderColor = checked and C.green or C.border,
+                borderWidth = checked and 2 or 1,
+                borderColor = checked and C.green or (item.cardGradient and { 198, 64, 64, 255 } or C.border),
                 boxShadow = checked and CHECK_GLOW or false,
-                backgroundColor = C.surface, padding = 10, gap = 7, overflow = "hidden",
+                backgroundColor = item.cardGradient and false or C.surface,
+                backgroundGradient = item.cardGradient,
+                padding = 10, gap = 7, overflow = "hidden",
                 onClick = function(_, event)
                     if event and not event:IsPrimaryAction() then return end
                     -- 批量模式整卡点击即勾选/取消，不再依赖角落的小按钮。

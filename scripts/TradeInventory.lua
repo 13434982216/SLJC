@@ -39,6 +39,7 @@ Inventory.__index = Inventory
 ---@field adSeconds number? 广告获得后的有效期秒数，nil 表示解锁后长期有效
 ---@field kind string? 物资类型键，仅物资使用，对应 LootCatalog.KindList
 ---@field cardMaxUses number? 门禁卡单张可使用次数
+---@field cardGradient table? 交易行卡片专属背景渐变
 
 ---@class TradeCompartment
 ---@field column number
@@ -91,6 +92,7 @@ Inventory.Items = {
         gridWidth = 1, gridHeight = 2, color = { 212, 168, 92, 255 },
         price = 4750000, slots = 0, weight = "0.02 kg", code = "CARD / 01",
         image = "image/room_card.png", cardMaxUses = 4,
+        cardGradient = { direction = "to-bottom", from = { 96, 26, 30, 255 }, to = { 30, 8, 10, 255 } },
         description = "行政楼经理室的专属门禁卡，每张可使用 4 次。进入经理室时在门禁上刷一次消耗 1 次，用尽后卡自动作废。" },
 }
 
