@@ -24,6 +24,7 @@ local Config = {}
 ---@field safe2 integer? 房间内第二个保险箱容器编号
 ---@field computer integer? 房间内电脑终端容器编号
 ---@field weaponCase integer? 房间内大型武器箱容器编号
+---@field coat integer? 房间内白大褂容器编号
 ---@field cardId string? 进入房间需要刷的门禁卡物品 id
 
 ---@class ActionMapDefinition
@@ -77,7 +78,7 @@ local maps = {
         },
         -- 经理室入口放在东侧办公楼屋顶，避免与坝顶保管区/普通保险箱图标重叠。
         room = { name = "行政楼 · 经理室保险箱", title = "鹰嘴坝区 · 行政楼经理室",
-            x = 0.694, y = 0.253, chest = 37, safe2 = 38, computer = 39, weaponCase = 40,
+            x = 0.694, y = 0.253, chest = 37, safe2 = 38, computer = 39, weaponCase = 40, coat = 41,
             cardId = "room_card" },
         exit = { x = 0.2607, y = 0.5722, name = "水泥厂西南 · 固定撤离点" },
         dropExit = { x = 0.845, y = 0.185, name = "坝区东北 · 丢包撤离点" },

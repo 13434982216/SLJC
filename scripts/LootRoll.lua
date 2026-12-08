@@ -26,10 +26,11 @@ end
 -- 红色走保险箱专属奖池 SafeRedWeights（含收藏类大红），金色仍按原 DROP_WEIGHTS。
 ---@param mode string?
 ---@param rng (fun(): number)?
+---@param profile table?
 ---@return TradeItem?
-function LootRoll.Roll(mode, rng)
+function LootRoll.Roll(mode, rng, profile)
     rng = rng or math.random
-    local profile = Catalog.DropProfiles[LootRoll.ResolveMode(mode)]
+    profile = profile or Catalog.DropProfiles[LootRoll.ResolveMode(mode)]
     local weights = profile.weights
     local total = weights.empty + weights.gold + weights.red
     local roll = rng() * total
@@ -127,29 +128,123 @@ local function Place(container, item, round, chest, occupied)
 end
 
 -- 独立局种子+箱编号：相同局/箱不受开箱顺序、破解字符或其他 math.random 调用影响。
+-- 经理室等高价值房间的掉落加成：增加抽签次数，并把低价值/空签权重移向高价值。
+---@param profile table
+---@param boost integer
+---@param pointProfile boolean
+---@return table
+local function BoostProfile(profile, boost, pointProfile)
+    local weights = {}
+    for key, value in pairs(profile.weights) do weights[key] = value end
+    local itemWeights
+    if pointProfile then
+        itemWeights = {}
+        for key, value in pairs(profile.itemWeights) do itemWeights[key] = value end
+        local take = math.min(weights.empty or 0, boost * 3)
+        weights.empty = (weights.empty or 0) - take
+        local target = (weights.red or 0) > 0 and "red" or (weights.gold or 0) > 0 and "gold" or "purple"
+        weights[target] = (weights[target] or 0) + take
+    else
+        local shift = math.min(weights.gold or 0, boost * 4)
+        weights.gold = (weights.gold or 0) - shift
+        weights.red = (weights.red or 0) + shift
+    end
+    return { rollsMin = profile.rollsMin + boost, rollsMax = profile.rollsMax + boost,
+        weights = weights, itemWeights = itemWeights, columns = profile.columns, rows = profile.rows }
+end
+
 ---@param chest number
 ---@param round number
 ---@param mode string?
 ---@param seed number
 ---@param map string?
 ---@param pointId string?
+---@param boost integer?
 ---@return LootContainer?
-function LootRoll.Generate(chest, round, mode, seed, map, pointId)
+function LootRoll.Generate(chest, round, mode, seed, map, pointId, boost)
     local rng = LootRoll.NewRandom(seed + chest * 104729 + round * 7919)
     local profile = pointId and SupplyConfig.GetProfile(map, mode, pointId)
         or not pointId and Catalog.DropProfiles[LootRoll.ResolveMode(mode)]
     if not profile then return nil end
+    if boost and boost > 0 then profile = BoostProfile(profile, boost, pointId ~= nil) end
     local rolls = profile.rollsMin + math.floor(rng() * (profile.rollsMax - profile.rollsMin + 1))
     ---@type LootContainer
     local container = { entries = {}, columns = 8, rows = 8 }
     local occupied = {}
     for _ = 1, rolls do
-        local item = pointId and LootRoll.RollProfile(profile, rng) or not pointId and LootRoll.Roll(mode, rng)
+        local item = pointId and LootRoll.RollProfile(profile, rng) or not pointId and LootRoll.Roll(mode, rng, profile)
         if item then Place(container, item, round, chest, occupied) end
     end
     print("[点位爆率] " .. (map or "兼容保险箱") .. " / " .. LootRoll.ResolveMode(mode) .. " / " .. (pointId or "safe")
         .. "，容器 " .. chest .. " 抽取 " .. rolls .. " 次，生成 " .. #container.entries .. " 件；"
         .. (pointId and pointId ~= "safe" and "补给空槽不保底、不重抽" or "保险箱按难度必出多件，本局重开不刷新"))
+    return container
+end
+
+-- 白大褂等“只出 1 格物资”的容器：只从 1×1 物资池抽取，红品质对应稀有单格收藏品。
+local ONE_SLOT_WEIGHTS = {
+    normal = { green = 24, blue = 34, purple = 27, gold = 14, red = 1 },
+    confidential = { green = 16, blue = 30, purple = 30, gold = 20, red = 4 },
+    topSecret = { green = 10, blue = 26, purple = 30, gold = 26, red = 8 },
+}
+local ONE_SLOT_ROLLS = { normal = { 3, 4 }, confidential = { 4, 5 }, topSecret = { 5, 6 } }
+
+---@param chest number
+---@param round number
+---@param mode string?
+---@param seed number
+---@param boost integer?
+---@return LootContainer
+function LootRoll.GenerateSingleSlot(chest, round, mode, seed, boost)
+    local rng = LootRoll.NewRandom(seed + chest * 104729 + round * 7919)
+    local modeId = LootRoll.ResolveMode(mode)
+    local source = ONE_SLOT_WEIGHTS[modeId] or ONE_SLOT_WEIGHTS.normal
+    local weights = {}
+    for key, value in pairs(source) do weights[key] = value end
+    local extra = boost or 0
+    if extra > 0 then
+        local take = math.min(weights.green or 0, extra * 3)
+        weights.green = weights.green - take
+        weights.gold = weights.gold + take
+    end
+    local range = ONE_SLOT_ROLLS[modeId] or ONE_SLOT_ROLLS.normal
+    local rolls = range[1] + math.floor(rng() * (range[2] - range[1] + 1)) + extra
+    ---@type LootContainer
+    local container = { entries = {}, columns = 8, rows = 8 }
+    local occupied = {}
+    local grades = { "green", "blue", "purple", "gold", "red" }
+    for _ = 1, rolls do
+        local total = 0
+        for _, grade in ipairs(grades) do total = total + (weights[grade] or 0) end
+        local draw, selected = rng() * total, "green"
+        for _, grade in ipairs(grades) do
+            local weight = weights[grade] or 0
+            if draw < weight then selected = grade; break end
+            draw = draw - weight
+        end
+        local candidates, itemTotal = {}, 0
+        for _, items in ipairs({ Catalog.Items, Catalog.SupplyItems }) do
+            for _, item in ipairs(items) do
+                if item.grade == selected and item.gridWidth == 1 and item.gridHeight == 1 then
+                    local weight = item.dropWeight or 1
+                    candidates[#candidates + 1] = { item = item, weight = weight }
+                    itemTotal = itemTotal + weight
+                end
+            end
+        end
+        if itemTotal > 0 then
+            local choice = rng() * itemTotal
+            for _, candidate in ipairs(candidates) do
+                if choice < candidate.weight then
+                    Place(container, candidate.item, round, chest, occupied)
+                    break
+                end
+                choice = choice - candidate.weight
+            end
+        end
+    end
+    print("[点位爆率] " .. modeId .. " / 单格池，容器 " .. chest .. " 抽取 " .. rolls
+        .. " 次，生成 " .. #container.entries .. " 件")
     return container
 end
 

@@ -66,6 +66,7 @@ local camera_ = nil
 ---@field openTarget number
 ---@field openAngle number
 ---@field openAxis Vector3
+---@field actionLabel string?
 
 ---@type RoomTarget[]
 local targets_ = {}
@@ -77,6 +78,7 @@ local screenMat_ = nil
 local safeChests_ = {}
 local computerChest_ = 0
 local weaponChest_ = 0
+local coatChest_ = 0
 
 ---@type Panel?
 local root_ = nil
@@ -589,6 +591,26 @@ local function BuildScene(scene)
     AddBox(weaponLid, "WeaponCaseLatchB", Vector3(0.06, 0.10, 0.10), Vector3(0.56, 0.00, 0.44), brassMat)
     AddBox(weaponLid, "WeaponCasePlate", Vector3(0.02, 0.10, 0.26), Vector3(0.58, 0.02, 0.10), brassMat)
 
+    -- 白大褂：挂在右墙靠近入口的位置，搜刮后主要产出 1 格物资。
+    local coatX, coatZ = 4.83, -4.2
+    local coatMat = Pbr(Color(0.86, 0.87, 0.83), 0.0, 0.9)
+    local coatTrimMat = Pbr(Color(0.72, 0.74, 0.70), 0.0, 0.85)
+    AddCylinder(scene, "CoatRail", Vector3(0.04, 0.64, 0.04), Vector3(4.84, 2.12, coatZ), brassMat,
+        Quaternion(90, 0, 0))
+    AddBox(scene, "CoatHook", Vector3(0.05, 0.10, 0.10), Vector3(4.84, 2.04, coatZ), brassMat)
+    AddBox(scene, "CoatBody", Vector3(0.06, 0.86, 0.64), Vector3(coatX, 1.55, coatZ), coatMat)
+    AddBox(scene, "CoatShoulders", Vector3(0.07, 0.14, 0.78), Vector3(coatX, 1.94, coatZ), coatMat)
+    AddBox(scene, "CoatSleeveA", Vector3(0.06, 0.58, 0.16), Vector3(coatX, 1.52, coatZ - 0.34), coatMat)
+    AddBox(scene, "CoatSleeveB", Vector3(0.06, 0.58, 0.16), Vector3(coatX, 1.52, coatZ + 0.34), coatMat)
+    AddBox(scene, "CoatLapelA", Vector3(0.02, 0.26, 0.09), Vector3(coatX - 0.04, 1.78, coatZ - 0.09),
+        coatTrimMat, Quaternion(18, 0, 0))
+    AddBox(scene, "CoatLapelB", Vector3(0.02, 0.26, 0.09), Vector3(coatX - 0.04, 1.78, coatZ + 0.09),
+        coatTrimMat, Quaternion(-18, 0, 0))
+    AddBox(scene, "CoatBelt", Vector3(0.02, 0.05, 0.52), Vector3(coatX - 0.04, 1.40, coatZ), coatTrimMat)
+    AddBox(scene, "CoatPocketA", Vector3(0.01, 0.14, 0.15), Vector3(coatX - 0.035, 1.22, coatZ - 0.19), coatTrimMat)
+    AddBox(scene, "CoatPocketB", Vector3(0.01, 0.14, 0.15), Vector3(coatX - 0.035, 1.22, coatZ + 0.19), coatTrimMat)
+    AddBox(scene, "CoatTag", Vector3(0.01, 0.05, 0.10), Vector3(coatX - 0.04, 1.74, coatZ - 0.20), brassMat)
+
     targets_ = {
         { kind = "safe", chest = safeChests_[1] or 0, name = "经理室保险箱",
             focusX = 0.0, focusZ = 4.6, doorPivot = mainPivot, open = 0.0, openTarget = 0.0,
@@ -599,9 +621,12 @@ local function BuildScene(scene)
         { kind = "computer", chest = computerChest_, name = "经理电脑终端",
             focusX = 2.55, focusZ = 2.2, doorPivot = nil, open = 0.0, openTarget = 0.0,
             openAngle = 0.0, openAxis = Vector3.UP },
-        { kind = "loot", chest = weaponChest_, name = "大型武器箱",
+        { kind = "loot", chest = weaponChest_, name = "大型武器箱", actionLabel = "搜刮武器箱",
             focusX = -3.75, focusZ = 1.0, doorPivot = weaponLid, open = 0.0, openTarget = 0.0,
             openAngle = 75.0, openAxis = Vector3.FORWARD },
+        { kind = "loot", chest = coatChest_, name = "白大褂", actionLabel = "搜刮白大褂",
+            focusX = 3.95, focusZ = -4.2, doorPivot = nil, open = 0.0, openTarget = 0.0,
+            openAngle = 0.0, openAxis = Vector3.UP },
     }
 
     -- 灯光：暖色主光、台灯与落地灯补光、窗外冷光，营造高级但不过分刺眼的层次。
@@ -763,7 +788,7 @@ local function RefreshPrompt()
             if target.kind == "computer" then
                 interactButton_:SetText(state == "opened" and "查看资料" or "解密电脑")
             elseif target.kind == "loot" then
-                interactButton_:SetText(state == "opened" and "继续搜刮" or "搜刮武器箱")
+                interactButton_:SetText(state == "opened" and "继续搜刮" or (target.actionLabel or "搜刮"))
             else
                 interactButton_:SetText(state == "opened" and "继续搜刮" or "破解保险箱")
             end
@@ -777,6 +802,7 @@ end
 ---@field safeChests integer[]?
 ---@field computerChest integer?
 ---@field weaponChest integer?
+---@field coatChest integer?
 ---@field onOpenSafe fun(chest: number)|nil
 ---@field onOpenComputer fun(chest: number)|nil
 ---@field onOpenLoot fun(chest: number)|nil
@@ -806,6 +832,7 @@ function RoomView.Build(onClose, options)
     safeChests_ = { chests[1] or 0, chests[2] or 0 }
     computerChest_ = opts.computerChest or 0
     weaponChest_ = opts.weaponChest or 0
+    coatChest_ = opts.coatChest or 0
     titleText_ = opts.title or titleText_
     if built_ then return root_ --[[@as Panel]] end
     built_ = true

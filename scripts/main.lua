@@ -482,10 +482,12 @@ function CreateUI()
     local roomSafes = { 37, 38 }
     local roomComputer = 39
     local roomWeapon = 40
+    local roomCoat = 41
     if roomInfo then
         roomSafes = { roomInfo.chest, roomInfo.safe2 or roomInfo.chest + 1 }
         roomComputer = roomInfo.computer or roomInfo.chest + 2
         roomWeapon = roomInfo.weaponCase or roomInfo.chest + 3
+        roomCoat = roomInfo.coat or roomInfo.chest + 4
     end
     uiRoot_:AddChild(RoomView.Build(function()
         if ActionSession.HasEnded() then return end
@@ -495,6 +497,7 @@ function CreateUI()
         safeChests = roomSafes,
         computerChest = roomComputer,
         weaponChest = roomWeapon,
+        coatChest = roomCoat,
         -- 房间里的实体保险箱走和地图保险箱相同的密码破解/搜刮流程。
         onOpenSafe = function(chest)
             if not ActionSession.IsActive() or ActionSession.HasEnded() then return end

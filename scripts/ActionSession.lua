@@ -102,7 +102,7 @@ local function IsChest(chest)
         if definition.room then
             local room = definition.room
             if chest == room.chest or chest == room.safe2 or chest == room.computer
-                or chest == room.weaponCase then return true end
+                or chest == room.weaponCase or chest == room.coat then return true end
         end
     end
     return false
@@ -115,6 +115,7 @@ end
 ---@field locked boolean
 ---@field modelIndex number
 ---@field lockStyle string?
+---@field lootKind string? 特殊掉落池，如 single_slot 只出 1 格物资
 
 ---@type string[]
 local SAFE_NAMES = { "行政辖区 · 西侧保险箱", "行政辖区 · 东侧保险箱", "水泥厂 · 保险箱", "主变电站 · 保险箱" }
@@ -151,6 +152,10 @@ function Session.GetContainerInfo(chest)
             if room.weaponCase and room.weaponCase == chest then
                 return { id = chest, pointId = "large_weapon_case", name = "经理室 · 大型武器箱",
                     locked = false, modelIndex = 1 }
+            end
+            if room.coat and room.coat == chest then
+                return { id = chest, pointId = "coat", name = "经理室 · 白大褂",
+                    locked = false, modelIndex = 1, lootKind = "single_slot" }
             end
         end
     end
@@ -297,6 +302,19 @@ function Session.Update(dt)
 end
 
 -- 返回本局原对象，UI 关闭/重开不能刷新箱内物资；新局 Begin 才会清空。
+-- 经理室等高价值房间的掉落加成：额外抽签并把权重移向高价值物资。
+local ROOM_LOOT_BOOST = 3
+
+---@param chest number
+---@return boolean
+local function IsRoomContainer(chest)
+    local definition = MapConfig.Get(map_)
+    local room = definition and definition.room
+    if not room then return false end
+    return chest == room.chest or chest == room.safe2 or chest == room.computer
+        or chest == room.weaponCase or chest == room.coat
+end
+
 ---@param chest number
 ---@return LootContainer?
 function Session.GetLoot(chest)
@@ -304,8 +322,17 @@ function Session.GetLoot(chest)
     if containers_[chest] then return containers_[chest] end
     local info = Session.GetContainerInfo(chest)
     if not info then return nil end
-    local container = info.locked and LootRoll.Generate(chest, round_, mode_, seed_)
-        or LootRoll.Generate(chest, round_, mode_, seed_, map_, info.pointId)
+    local boost = 0
+    if IsRoomContainer(chest) then
+        boost = info.lootKind == "single_slot" and 1 or ROOM_LOOT_BOOST
+    end
+    local container
+    if info.lootKind == "single_slot" then
+        container = LootRoll.GenerateSingleSlot(chest, round_, mode_, seed_, boost)
+    else
+        container = info.locked and LootRoll.Generate(chest, round_, mode_, seed_, nil, nil, boost)
+            or LootRoll.Generate(chest, round_, mode_, seed_, map_, info.pointId, boost)
+    end
     if not container then return nil end
     containers_[chest] = container
     -- 成就口径：容器真正打开就计数，与箱内是否有物资无关。

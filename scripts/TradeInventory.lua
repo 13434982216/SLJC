@@ -89,7 +89,7 @@ Inventory.Items = {
         description = "旧版概念金条，保留原占格及价格兼容旧存档；不进入新随机掉落池，不等同正式物品万足金条。出售后结算信用点。", footprintVerified = false },
     { id = "room_card", name = "经理室房卡", category = "item", grade = "gold", rarity = "金色",
         gridWidth = 1, gridHeight = 2, color = { 212, 168, 92, 255 },
-        price = 120000, slots = 0, weight = "0.02 kg", code = "CARD / 01",
+        price = 4750000, slots = 0, weight = "0.02 kg", code = "CARD / 01",
         image = "image/room_card.png", cardMaxUses = 4,
         description = "行政楼经理室的专属门禁卡，每张可使用 4 次。进入经理室时在门禁上刷一次消耗 1 次，用尽后卡自动作废。" },
 }
