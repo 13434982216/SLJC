@@ -33,7 +33,7 @@ local LOAD_MIN_SECONDS = 0.9
 local BLOCKERS = {
     { minX = -0.95, maxX = 0.95, minZ = 4.70, maxZ = 5.95 },    -- 主保险箱
     { minX = -3.40, maxX = -2.20, minZ = 4.70, maxZ = 5.95 },   -- 副保险箱
-    { minX = 3.90, maxX = 4.95, minZ = 0.00, maxZ = 1.80 },     -- 大型武器箱
+    { minX = -4.95, maxX = -3.90, minZ = 0.20, maxZ = 1.80 },   -- 大型武器箱
     { minX = 0.95, maxX = 3.65, minZ = 2.10, maxZ = 3.30 },     -- 大班台
     { minX = 1.85, maxX = 2.75, minZ = 3.30, maxZ = 4.10 },     -- 经理椅
     { minX = 1.15, maxX = 1.95, minZ = 1.10, maxZ = 1.85 },     -- 客椅 A
@@ -562,31 +562,31 @@ local function BuildScene(scene)
     local sidePivot = BuildSafe(scene, "RoomSafeSide", -2.80, 5.35,
         safeBodyMat, copperMat, brassMat, screenMat_, cavityMat, midMetal, goldMat)
 
-    -- 大型武器箱：靠右墙放在酒柜与书柜之间，打开箱盖后能看到内部枪械槽位。
-    local caseX, caseZ = 4.36, 0.90
+    -- 大型武器箱：放在左侧落地窗下，打开箱盖后能看到内部枪械槽位。
+    local caseX, caseZ = -4.36, 1.0
     local caseBodyMat = Pbr(Color(0.06, 0.10, 0.08), 0.3, 0.5)
     local caseTrimMat = Pbr(Color(0.26, 0.29, 0.24), 0.65, 0.38)
     AddBox(scene, "WeaponCaseBody", Vector3(0.62, 0.30, 1.6), Vector3(caseX, 0.17, caseZ), caseBodyMat)
     AddBox(scene, "WeaponCaseBandA", Vector3(0.66, 0.06, 0.10), Vector3(caseX, 0.20, caseZ - 0.62), caseTrimMat)
     AddBox(scene, "WeaponCaseBandB", Vector3(0.66, 0.06, 0.10), Vector3(caseX, 0.20, caseZ + 0.62), caseTrimMat)
-    AddBox(scene, "WeaponCaseHandleA", Vector3(0.05, 0.06, 0.22), Vector3(caseX - 0.32, 0.18, caseZ - 0.45), brassMat)
-    AddBox(scene, "WeaponCaseHandleB", Vector3(0.05, 0.06, 0.22), Vector3(caseX - 0.32, 0.18, caseZ + 0.45), brassMat)
+    AddBox(scene, "WeaponCaseHandleA", Vector3(0.05, 0.06, 0.22), Vector3(caseX + 0.32, 0.18, caseZ - 0.45), brassMat)
+    AddBox(scene, "WeaponCaseHandleB", Vector3(0.05, 0.06, 0.22), Vector3(caseX + 0.32, 0.18, caseZ + 0.45), brassMat)
     for index, corner in ipairs({ { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }) do
         AddBox(scene, "WeaponCaseFoot" .. index, Vector3(0.10, 0.06, 0.10),
             Vector3(caseX + corner[1] * 0.24, 0.03, caseZ + corner[2] * 0.70), caseTrimMat)
     end
     AddBox(scene, "WeaponCaseFoam", Vector3(0.52, 0.04, 1.48), Vector3(caseX, 0.33, caseZ), cavityMat)
-    AddBox(scene, "WeaponCaseRifle", Vector3(0.18, 0.06, 0.98), Vector3(caseX - 0.06, 0.37, caseZ - 0.10), midMetal)
-    AddBox(scene, "WeaponCaseStock", Vector3(0.16, 0.05, 0.22), Vector3(caseX - 0.06, 0.37, caseZ + 0.58), midMetal)
-    AddBox(scene, "WeaponCaseMagA", Vector3(0.14, 0.10, 0.10), Vector3(caseX + 0.16, 0.40, caseZ - 0.38), goldMat)
-    AddBox(scene, "WeaponCaseMagB", Vector3(0.14, 0.10, 0.10), Vector3(caseX + 0.16, 0.40, caseZ - 0.20), goldMat)
+    AddBox(scene, "WeaponCaseRifle", Vector3(0.18, 0.06, 0.98), Vector3(caseX + 0.06, 0.37, caseZ - 0.10), midMetal)
+    AddBox(scene, "WeaponCaseStock", Vector3(0.16, 0.05, 0.22), Vector3(caseX + 0.06, 0.37, caseZ + 0.58), midMetal)
+    AddBox(scene, "WeaponCaseMagA", Vector3(0.14, 0.10, 0.10), Vector3(caseX - 0.16, 0.40, caseZ - 0.38), goldMat)
+    AddBox(scene, "WeaponCaseMagB", Vector3(0.14, 0.10, 0.10), Vector3(caseX - 0.16, 0.40, caseZ - 0.20), goldMat)
     local weaponLid = scene:CreateChild("WeaponCaseLidPivot")
-    weaponLid.position = Vector3(caseX + 0.29, 0.33, caseZ)
-    AddBox(weaponLid, "WeaponCaseLid", Vector3(0.62, 0.10, 1.6), Vector3(-0.29, 0.05, 0), caseBodyMat)
-    AddBox(weaponLid, "WeaponCaseLidTrim", Vector3(0.66, 0.05, 1.64), Vector3(-0.29, 0.10, 0), caseTrimMat)
-    AddBox(weaponLid, "WeaponCaseLatchA", Vector3(0.06, 0.10, 0.10), Vector3(-0.56, 0.00, -0.44), brassMat)
-    AddBox(weaponLid, "WeaponCaseLatchB", Vector3(0.06, 0.10, 0.10), Vector3(-0.56, 0.00, 0.44), brassMat)
-    AddBox(weaponLid, "WeaponCasePlate", Vector3(0.02, 0.10, 0.26), Vector3(-0.58, 0.02, 0.10), brassMat)
+    weaponLid.position = Vector3(caseX - 0.29, 0.33, caseZ)
+    AddBox(weaponLid, "WeaponCaseLid", Vector3(0.62, 0.10, 1.6), Vector3(0.29, 0.05, 0), caseBodyMat)
+    AddBox(weaponLid, "WeaponCaseLidTrim", Vector3(0.66, 0.05, 1.64), Vector3(0.29, 0.10, 0), caseTrimMat)
+    AddBox(weaponLid, "WeaponCaseLatchA", Vector3(0.06, 0.10, 0.10), Vector3(0.56, 0.00, -0.44), brassMat)
+    AddBox(weaponLid, "WeaponCaseLatchB", Vector3(0.06, 0.10, 0.10), Vector3(0.56, 0.00, 0.44), brassMat)
+    AddBox(weaponLid, "WeaponCasePlate", Vector3(0.02, 0.10, 0.26), Vector3(0.58, 0.02, 0.10), brassMat)
 
     targets_ = {
         { kind = "safe", chest = safeChests_[1] or 0, name = "经理室保险箱",
@@ -599,8 +599,8 @@ local function BuildScene(scene)
             focusX = 2.55, focusZ = 2.2, doorPivot = nil, open = 0.0, openTarget = 0.0,
             openAngle = 0.0, openAxis = Vector3.UP },
         { kind = "loot", chest = weaponChest_, name = "大型武器箱",
-            focusX = 3.75, focusZ = 0.9, doorPivot = weaponLid, open = 0.0, openTarget = 0.0,
-            openAngle = -75.0, openAxis = Vector3.FORWARD },
+            focusX = -3.75, focusZ = 1.0, doorPivot = weaponLid, open = 0.0, openTarget = 0.0,
+            openAngle = 75.0, openAxis = Vector3.FORWARD },
     }
 
     -- 灯光：暖色主光、台灯与落地灯补光、窗外冷光，营造高级但不过分刺眼的层次。
