@@ -744,15 +744,15 @@ local function BuildReactorScene(scene)
     zone.boundingBox = BoundingBox(Vector3(-40, -40, -40), Vector3(40, 40, 40))
     zone.backgroundColor = Color(0.012, 0.018, 0.022)
     zone.ambientSource = AMBIENT_COLOR
-    zone.ambientColor = Color(0.10, 0.13, 0.15)
+    zone.ambientColor = Color(0.075, 0.095, 0.105)
     zone.fogColor = Color(0.02, 0.03, 0.04)
     zone.depthFogEnable = true
     zone.depthFogStart = 15.0
     zone.depthFogEnd = 36.0
 
-    local floorMat = Pbr(Color(0.10, 0.12, 0.13), 0.45, 0.55)
+    local floorMat = Pbr(Color(0.075, 0.09, 0.10), 0.45, 0.55)
     local grateMat = Pbr(Color(0.045, 0.055, 0.065), 0.65, 0.40)
-    local wallMat = Pbr(Color(0.17, 0.20, 0.21), 0.35, 0.62)
+    local wallMat = Pbr(Color(0.13, 0.16, 0.17), 0.35, 0.62)
     local wallDark = Pbr(Color(0.08, 0.10, 0.11), 0.55, 0.50)
     local ceilingMat = Pbr(Color(0.07, 0.08, 0.09), 0.35, 0.72)
     local steelMat = Pbr(Color(0.34, 0.37, 0.39), 0.85, 0.28)
@@ -986,7 +986,7 @@ local function BuildReactorScene(scene)
     local mainLight = mainLightNode:CreateComponent("Light")
     mainLight.lightType = LIGHT_POINT
     mainLight.color = Color(0.82, 0.90, 1.0)
-    mainLight.brightness = 2.8
+    mainLight.brightness = 2.3
     mainLight.range = 22.0
     mainLight.castShadows = false
 
