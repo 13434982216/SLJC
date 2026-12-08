@@ -352,14 +352,27 @@ function CreateUI()
         local room = ActionSession.GetRoomInfo()
         if not room or not ActionSession.IsActive() or ActionSession.HasEnded() then return end
         local cardId = room.cardId or "room_card"
+        local card = Inventory:GetItem(cardId)
+        local cardName = card and card.name or "房卡"
+        local cardImage = (card and card.image) or "image/room_card.png"
         local uses = Inventory:GetCardUses(cardId) or 0
         if uses < 1 then
-            UI.Toast.Show("经理室门禁需要「经理室房卡」· 可在交易行购买", { duration = 4, variant = "error" })
+            UI.Toast.Show("「" .. (room.label or "房间") .. "」门禁需要「" .. cardName
+                .. "」· 可在交易行购买", { duration = 4, variant = "error" })
             return
         end
+        RoomView.Configure({
+            key = room.layout or "office",
+            title = room.title,
+            label = room.label or "经理室",
+            safeChests = { room.chest, room.safe2 or (room.chest + 1) },
+            computerChest = room.computer or (room.chest + 2),
+            weaponChest = room.weaponCase or (room.chest + 3),
+            coatChest = room.coat or (room.chest + 4),
+        })
         ActionMapUI.Hide()
         RoomView.ShowEntry({
-            cardImage = "image/room_card.png",
+            cardImage = cardImage,
             remaining = uses,
             onSwipe = function()
                 local ok, _, left = Inventory:UseRoomCard(cardId)

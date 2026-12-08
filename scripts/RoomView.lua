@@ -19,6 +19,11 @@ local PITCH_LIMIT = 78.0
 local SPAWN_X, SPAWN_Z = 0.0, -4.2
 local SAFE_INTERACT_DISTANCE = 2.3
 
+-- 反应堆总控制中心：比经理室更大的工业控制空间。
+local REACTOR_HALF_W, REACTOR_HALF_D = 6.5, 8.0
+local REACTOR_HEIGHT = 3.8
+local REACTOR_SPAWN_X, REACTOR_SPAWN_Z = 0.0, -6.4
+
 local UI_ROOT_BG = { 8, 9, 10, 255 }
 local UI_ROOT_TRANSPARENT = { 0, 0, 0, 0 }
 
@@ -45,6 +50,27 @@ local BLOCKERS = {
     { minX = -4.65, maxX = -4.05, minZ = -5.45, maxZ = -4.85 }, -- 绿植 A
     { minX = 4.05, maxX = 4.65, minZ = -5.30, maxZ = -4.70 },   -- 绿植 B
 }
+
+-- 反应堆总控制中心的可走行区域：中央主控台、左右保险箱、右侧应急武器箱与两侧机柜。
+---@type {minX:number, maxX:number, minZ:number, maxZ:number}[]
+local REACTOR_BLOCKERS = {
+    { minX = -2.45, maxX = 2.45, minZ = 5.85, maxZ = 7.70 },    -- 主控台
+    { minX = -4.95, maxX = -3.85, minZ = 6.85, maxZ = 8.00 },   -- 反应堆主控保险箱
+    { minX = 3.85, maxX = 4.95, minZ = 6.85, maxZ = 8.00 },     -- 备用保险箱
+    { minX = 4.55, maxX = 5.45, minZ = 2.55, maxZ = 4.25 },     -- 应急武器箱
+    { minX = -6.50, maxX = -5.55, minZ = -3.60, maxZ = 2.60 },  -- 左侧机柜
+    { minX = 5.55, maxX = 6.50, minZ = -4.40, maxZ = 0.60 },    -- 右侧机柜
+    { minX = 5.10, maxX = 6.50, minZ = 7.40, maxZ = 8.00 },     -- 防辐射服柜
+}
+
+-- 当前房间布局（经理室 / 总控中心），Configure 时由房卡房间数据决定。
+local roomHalfW_, roomHalfD_ = ROOM_HALF_W, ROOM_HALF_D
+local spawnX_, spawnZ_ = SPAWN_X, SPAWN_Z
+---@type {minX:number, maxX:number, minZ:number, maxZ:number}[]
+local blockers_ = BLOCKERS
+local roomKey_ = "office"
+local roomLabel_ = "经理室"
+local configuredKey_ = nil
 
 local visible_, built_ = false, false
 local mobile_ = PlatformUtils.IsMobilePlatform()
@@ -321,6 +347,9 @@ end
 
 ---@param scene Scene
 local function BuildScene(scene)
+    roomHalfW_, roomHalfD_ = ROOM_HALF_W, ROOM_HALF_D
+    spawnX_, spawnZ_ = SPAWN_X, SPAWN_Z
+    blockers_ = BLOCKERS
     local zone = scene:CreateChild("RoomZone"):CreateComponent("Zone")
     zone.boundingBox = BoundingBox(Vector3(-30, -30, -30), Vector3(30, 30, 30))
     zone.backgroundColor = Color(0.02, 0.025, 0.03)
@@ -702,19 +731,312 @@ local function BuildScene(scene)
     end
 end
 
+-- 反应堆总控制中心：工业控制室，中央主控台、左右装甲保险箱、应急武器箱与防辐射服。
+---@param scene Scene
+local function BuildReactorScene(scene)
+    roomHalfW_, roomHalfD_ = REACTOR_HALF_W, REACTOR_HALF_D
+    spawnX_, spawnZ_ = REACTOR_SPAWN_X, REACTOR_SPAWN_Z
+    blockers_ = REACTOR_BLOCKERS
+
+    local hw, hd, hgt = REACTOR_HALF_W, REACTOR_HALF_D, REACTOR_HEIGHT
+
+    local zone = scene:CreateChild("ReactorZone"):CreateComponent("Zone")
+    zone.boundingBox = BoundingBox(Vector3(-40, -40, -40), Vector3(40, 40, 40))
+    zone.backgroundColor = Color(0.012, 0.018, 0.022)
+    zone.ambientSource = AMBIENT_COLOR
+    zone.ambientColor = Color(0.10, 0.13, 0.15)
+    zone.fogColor = Color(0.02, 0.03, 0.04)
+    zone.depthFogEnable = true
+    zone.depthFogStart = 15.0
+    zone.depthFogEnd = 36.0
+
+    local floorMat = Pbr(Color(0.10, 0.12, 0.13), 0.45, 0.55)
+    local grateMat = Pbr(Color(0.045, 0.055, 0.065), 0.65, 0.40)
+    local wallMat = Pbr(Color(0.17, 0.20, 0.21), 0.35, 0.62)
+    local wallDark = Pbr(Color(0.08, 0.10, 0.11), 0.55, 0.50)
+    local ceilingMat = Pbr(Color(0.07, 0.08, 0.09), 0.35, 0.72)
+    local steelMat = Pbr(Color(0.34, 0.37, 0.39), 0.85, 0.28)
+    local midMetal = Pbr(Color(0.16, 0.19, 0.21), 0.60, 0.45)
+    local darkMetal = Pbr(Color(0.05, 0.06, 0.07), 0.50, 0.50)
+    local cavityMat = Pbr(Color(0.03, 0.035, 0.04), 0.20, 0.90)
+    local hazardMat = Pbr(Color(0.72, 0.52, 0.06), 0.20, 0.55, Color(0.16, 0.10, 0.0))
+    local hazardBlack = Pbr(Color(0.03, 0.03, 0.03), 0.30, 0.60)
+    local goldMat = Pbr(Color(0.55, 0.42, 0.14), 0.70, 0.35, Color(0.30, 0.20, 0.05))
+    screenMat_ = Pbr(Color(0.02, 0.10, 0.09), 0.10, 0.35, Color(0.10, 0.95, 0.62))
+    local screenMat = screenMat_ --[[@as Material]]
+    local cyanMat = Pbr(Color(0.03, 0.09, 0.12), 0.10, 0.30, Color(0.10, 0.62, 0.92))
+    local redLedMat = Pbr(Color(0.35, 0.03, 0.03), 0.20, 0.40, Color(0.95, 0.10, 0.08))
+    local amberLedMat = Pbr(Color(0.30, 0.16, 0.02), 0.20, 0.40, Color(0.90, 0.45, 0.06))
+    local brassMat = Pbr(Color(0.62, 0.48, 0.22), 0.90, 0.30, Color(0.08, 0.06, 0.02))
+    local pipeMat = Pbr(Color(0.22, 0.24, 0.25), 0.80, 0.35)
+    local consoleBodyMat = Pbr(Color(0.11, 0.13, 0.14), 0.55, 0.45)
+
+    -- 房间壳体：金属地面、工业吊顶与四壁。
+    AddBox(scene, "ReactorFloor", Vector3(hw * 2, WALL_THICKNESS, hd * 2),
+        Vector3(0, -WALL_THICKNESS / 2, 0), floorMat)
+    AddBox(scene, "ReactorCeiling", Vector3(hw * 2, WALL_THICKNESS, hd * 2),
+        Vector3(0, hgt + WALL_THICKNESS / 2, 0), ceilingMat)
+    AddBox(scene, "ReactorWallL", Vector3(WALL_THICKNESS, hgt, hd * 2), Vector3(-hw, hgt / 2, 0), wallMat)
+    AddBox(scene, "ReactorWallR", Vector3(WALL_THICKNESS, hgt, hd * 2), Vector3(hw, hgt / 2, 0), wallMat)
+    AddBox(scene, "ReactorWallBack", Vector3(hw * 2, hgt, WALL_THICKNESS), Vector3(0, hgt / 2, hd), wallMat)
+    AddBox(scene, "ReactorWallFront", Vector3(hw * 2, hgt, WALL_THICKNESS), Vector3(0, hgt / 2, -hd), wallMat)
+
+    -- 地面防滑格栅与中央黄色导流线。
+    local grateInstances = {}
+    for x = -hw + 0.7, hw - 0.7, 0.7 do
+        grateInstances[#grateInstances + 1] = { pos = Vector3(x, 0.014, 0),
+            scale = Vector3(0.05, 0.022, hd * 2 - 1.0) }
+    end
+    AddInstances(scene, "ReactorFloorGrates", "Models/Box.mdl", grateMat, grateInstances)
+    AddBox(scene, "ReactorWalkLineL", Vector3(0.06, 0.02, hd * 2 - 2.2),
+        Vector3(-0.75, 0.03, 0.2), hazardMat)
+    AddBox(scene, "ReactorWalkLineR", Vector3(0.06, 0.02, hd * 2 - 2.2),
+        Vector3(0.75, 0.03, 0.2), hazardMat)
+
+    -- 墙面横向加强筋与踢脚，避免大面积纯色。
+    for index, y in ipairs({ 0.9, 1.9, 2.9 }) do
+        AddBox(scene, "ReactorRibL" .. index, Vector3(0.05, 0.07, hd * 2 - 0.4),
+            Vector3(-hw + 0.12, y, 0), wallDark)
+        AddBox(scene, "ReactorRibR" .. index, Vector3(0.05, 0.07, hd * 2 - 0.4),
+            Vector3(hw - 0.12, y, 0), wallDark)
+    end
+    AddBox(scene, "ReactorBaseL", Vector3(0.1, 0.22, hd * 2 - 0.4), Vector3(-hw + 0.16, 0.11, 0), hazardBlack)
+    AddBox(scene, "ReactorBaseR", Vector3(0.1, 0.22, hd * 2 - 0.4), Vector3(hw - 0.16, 0.11, 0), hazardBlack)
+
+    -- 入口门与门禁读卡器。
+    AddBox(scene, "ReactorDoor", Vector3(1.7, 2.4, 0.12), Vector3(0, 1.2, -hd + 0.16), steelMat)
+    AddBox(scene, "ReactorDoorFrameL", Vector3(0.14, 2.55, 0.16), Vector3(-0.92, 1.27, -hd + 0.18), hazardMat)
+    AddBox(scene, "ReactorDoorFrameR", Vector3(0.14, 2.55, 0.16), Vector3(0.92, 1.27, -hd + 0.18), hazardMat)
+    AddBox(scene, "ReactorDoorFrameT", Vector3(1.98, 0.14, 0.16), Vector3(0, 2.49, -hd + 0.18), hazardMat)
+    for index, x in ipairs({ -0.72, -0.24, 0.24, 0.72 }) do
+        AddBox(scene, "ReactorDoorHazard" .. index, Vector3(0.20, 0.05, 0.02), Vector3(x, 0.16, -hd + 0.23),
+            index % 2 == 0 and hazardBlack or hazardMat)
+    end
+    AddBox(scene, "ReactorCardReaderFrame", Vector3(0.30, 0.42, 0.05),
+        Vector3(1.28, 1.36, -hd + 0.24), darkMetal)
+    AddBox(scene, "ReactorCardReader", Vector3(0.22, 0.30, 0.03),
+        Vector3(1.28, 1.36, -hd + 0.21), Pbr(Color(0.04, 0.12, 0.10), 0.2, 0.35, Color(0.15, 0.95, 0.62)))
+    AddBox(scene, "ReactorDoorSign", Vector3(0.9, 0.22, 0.02), Vector3(0, 2.78, -hd + 0.24), hazardMat)
+
+    -- 左侧机柜排：深色服务器机柜 + 前端指示灯带。
+    for index = 1, 4 do
+        local z = -3.0 + (index - 1) * 1.55
+        AddBox(scene, "ReactorRackL" .. index, Vector3(0.88, 2.05, 1.28),
+            Vector3(-6.0, 1.03, z), wallDark)
+        AddBox(scene, "ReactorRackLFace" .. index, Vector3(0.04, 1.8, 1.1),
+            Vector3(-5.54, 1.03, z), midMetal)
+    end
+    -- 右侧机柜排。
+    for index = 1, 3 do
+        local z = -3.4 + (index - 1) * 1.5
+        AddBox(scene, "ReactorRackR" .. index, Vector3(0.88, 2.05, 1.24),
+            Vector3(6.0, 1.03, z), wallDark)
+        AddBox(scene, "ReactorRackRFace" .. index, Vector3(0.04, 1.8, 1.06),
+            Vector3(5.54, 1.03, z), midMetal)
+    end
+    local ledGreen, ledAmber, ledRed = {}, {}, {}
+    for index = 1, 4 do
+        local z = -3.0 + (index - 1) * 1.55
+        for row = 1, 5 do
+            local y = 0.42 + row * 0.30
+            local bucket = (row + index) % 3
+            local ledList = bucket == 0 and ledGreen or bucket == 1 and ledAmber or ledRed
+            ledList[#ledList + 1] = { pos = Vector3(-5.51, y, z + 0.18), scale = Vector3(0.02, 0.035, 0.05) }
+        end
+    end
+    for index = 1, 3 do
+        local z = -3.4 + (index - 1) * 1.5
+        for row = 1, 6 do
+            local y = 0.38 + row * 0.25
+            local bucket = (row + index) % 3
+            local ledList = bucket == 0 and ledGreen or bucket == 1 and ledAmber or ledRed
+            ledList[#ledList + 1] = { pos = Vector3(5.51, y, z + 0.16), scale = Vector3(0.02, 0.03, 0.045) }
+        end
+    end
+    AddInstances(scene, "ReactorLedGreen", "Models/Box.mdl", screenMat, ledGreen)
+    AddInstances(scene, "ReactorLedAmber", "Models/Box.mdl", amberLedMat, ledAmber)
+    AddInstances(scene, "ReactorLedRed", "Models/Box.mdl", redLedMat, ledRed)
+
+    -- 天花板管线与吊灯。
+    AddCylinder(scene, "ReactorPipeA", Vector3(0.24, hd * 2 - 1.6, 0.24),
+        Vector3(-3.2, 3.42, 0), pipeMat, Quaternion(90, 0, 0))
+    AddCylinder(scene, "ReactorPipeB", Vector3(0.18, hd * 2 - 1.6, 0.18),
+        Vector3(3.2, 3.45, 0), pipeMat, Quaternion(90, 0, 0))
+    AddCylinder(scene, "ReactorPipeC", Vector3(0.14, hd * 2 - 2.0, 0.14),
+        Vector3(5.6, 3.30, 0), pipeMat, Quaternion(90, 0, 0))
+    local lampMat = Pbr(Color(0.9, 0.94, 1.0), 0.0, 0.5, Color(0.9, 0.98, 1.1))
+    AddBox(scene, "ReactorLightBarA", Vector3(3.2, 0.06, 0.14), Vector3(0, 3.62, 1.8), lampMat)
+    AddBox(scene, "ReactorLightBarB", Vector3(3.2, 0.06, 0.14), Vector3(0, 3.62, -3.6), lampMat)
+
+    -- 中央主控台：台面、斜面屏幕组、上方反应堆状态大屏。
+    AddBox(scene, "ReactorConsoleBase", Vector3(4.7, 0.85, 0.85), Vector3(0, 0.44, 6.45), consoleBodyMat)
+    AddBox(scene, "ReactorConsoleTop", Vector3(4.9, 0.10, 1.05), Vector3(0, 0.90, 6.35), steelMat)
+    AddBox(scene, "ReactorConsoleLip", Vector3(4.9, 0.06, 0.06), Vector3(0, 0.96, 5.86), hazardMat)
+    for index, x in ipairs({ -1.6, 0.0, 1.6 }) do
+        AddBox(scene, "ReactorMonitor" .. index, Vector3(1.42, 0.86, 0.06),
+            Vector3(x, 1.55, 6.86), cyanMat, Quaternion(-12, 0, 0))
+        AddBox(scene, "ReactorMonitorFrame" .. index, Vector3(1.52, 0.96, 0.04),
+            Vector3(x, 1.55, 6.90), darkMetal, Quaternion(-12, 0, 0))
+        AddBox(scene, "ReactorMonitorGlow" .. index, Vector3(1.18, 0.06, 0.02),
+            Vector3(x, 1.20, 6.80), hazardMat, Quaternion(-12, 0, 0))
+    end
+    -- 台面上的操作件：键盘、旋钮与指示灯。
+    for index, x in ipairs({ -1.7, -0.6, 0.6, 1.7 }) do
+        AddBox(scene, "ReactorConsoleKeypad" .. index, Vector3(0.9, 0.035, 0.30),
+            Vector3(x, 0.96, 6.20), darkMetal)
+        AddCylinder(scene, "ReactorConsoleKnob" .. index, Vector3(0.10, 0.06, 0.10),
+            Vector3(x + 0.32, 1.0, 6.02), brassMat)
+        AddBox(scene, "ReactorConsoleLed" .. index, Vector3(0.05, 0.04, 0.02),
+            Vector3(x - 0.30, 1.0, 6.04), (index % 2 == 0) and redLedMat or screenMat)
+    end
+    -- 上方反应堆状态大屏，边框与分格。
+    AddBox(scene, "ReactorStatusFrame", Vector3(4.9, 1.34, 0.08), Vector3(0, 2.62, hd - 0.16), darkMetal)
+    AddBox(scene, "ReactorStatusScreen", Vector3(4.6, 1.08, 0.04), Vector3(0, 2.62, hd - 0.21), cyanMat)
+    for index, x in ipairs({ -2.1, -0.7, 0.7, 2.1 }) do
+        AddBox(scene, "ReactorStatusBar" .. index, Vector3(0.42, 0.72, 0.02),
+            Vector3(x, 2.62, hd - 0.24), screenMat)
+    end
+    AddBox(scene, "ReactorStatusTitle", Vector3(3.2, 0.10, 0.02), Vector3(0, 3.10, hd - 0.24), hazardMat)
+
+    -- 左右两台装甲保险箱（复用经理室结构，换成工业配色）。
+    local safeBodyL = Pbr(Color(0.10, 0.13, 0.12), 0.40, 0.48)
+    local safeBodyR = Pbr(Color(0.10, 0.12, 0.13), 0.40, 0.48)
+    local leftPivot = BuildSafe(scene, "ReactorSafeLeft", -4.4, 7.35,
+        safeBodyL, midMetal, brassMat, screenMat, cavityMat, midMetal, goldMat)
+    local rightPivot = BuildSafe(scene, "ReactorSafeRight", 4.4, 7.35,
+        safeBodyR, midMetal, brassMat, screenMat, cavityMat, midMetal, goldMat)
+    -- 保险箱顶部的红色警示灯。
+    AddBox(scene, "ReactorSafeLampL", Vector3(0.16, 0.09, 0.16), Vector3(-4.4, 1.62, 6.95), redLedMat)
+    AddBox(scene, "ReactorSafeLampR", Vector3(0.16, 0.09, 0.16), Vector3(4.4, 1.62, 6.95), redLedMat)
+
+    -- 右侧地面应急武器箱（长轴沿 Z，箱盖向前翻开）。
+    local caseX, caseZ = 5.0, 3.4
+    local caseBodyMat = Pbr(Color(0.08, 0.11, 0.10), 0.30, 0.50)
+    local caseTrimMat = Pbr(Color(0.20, 0.23, 0.19), 0.65, 0.38)
+    AddBox(scene, "ReactorWeaponCaseBody", Vector3(0.62, 0.30, 1.6), Vector3(caseX, 0.17, caseZ), caseBodyMat)
+    AddBox(scene, "ReactorWeaponCaseBandA", Vector3(0.66, 0.06, 0.10), Vector3(caseX, 0.20, caseZ - 0.62), caseTrimMat)
+    AddBox(scene, "ReactorWeaponCaseBandB", Vector3(0.66, 0.06, 0.10), Vector3(caseX, 0.20, caseZ + 0.62), caseTrimMat)
+    AddBox(scene, "ReactorWeaponCaseFoam", Vector3(0.52, 0.04, 1.48), Vector3(caseX, 0.33, caseZ), cavityMat)
+    AddBox(scene, "ReactorWeaponCaseRifle", Vector3(0.18, 0.06, 0.98), Vector3(caseX + 0.06, 0.37, caseZ - 0.10), midMetal)
+    AddBox(scene, "ReactorWeaponCaseStock", Vector3(0.16, 0.05, 0.22), Vector3(caseX + 0.06, 0.37, caseZ + 0.58), midMetal)
+    AddBox(scene, "ReactorWeaponCaseMagA", Vector3(0.14, 0.10, 0.10), Vector3(caseX - 0.16, 0.40, caseZ - 0.38), goldMat)
+    AddBox(scene, "ReactorWeaponCaseMagB", Vector3(0.14, 0.10, 0.10), Vector3(caseX - 0.16, 0.40, caseZ - 0.20), goldMat)
+    local weaponLid = scene:CreateChild("ReactorWeaponCaseLidPivot")
+    weaponLid.position = Vector3(caseX - 0.29, 0.33, caseZ)
+    AddBox(weaponLid, "ReactorWeaponCaseLid", Vector3(0.62, 0.10, 1.6), Vector3(0.29, 0.05, 0), caseBodyMat)
+    AddBox(weaponLid, "ReactorWeaponCaseLidRailA", Vector3(0.66, 0.04, 0.06), Vector3(0.29, 0.105, -0.77), caseTrimMat)
+    AddBox(weaponLid, "ReactorWeaponCaseLidRailB", Vector3(0.66, 0.04, 0.06), Vector3(0.29, 0.105, 0.77), caseTrimMat)
+    AddBox(weaponLid, "ReactorWeaponCaseLatchA", Vector3(0.06, 0.10, 0.10), Vector3(0.56, 0.00, -0.44), brassMat)
+    AddBox(weaponLid, "ReactorWeaponCaseLatchB", Vector3(0.06, 0.10, 0.10), Vector3(0.56, 0.00, 0.44), brassMat)
+
+    -- 防辐射服：沿用白大褂透明贴图，染色成防护服的暖黄色。
+    local suitTexture = cache:GetResource("Texture2D", "image/room_coat.png")
+    local suitBaseColor = Color(0.95, 0.90, 0.55, 1.0)
+    local suitMat
+    if suitTexture then
+        suitMat = Material:new()
+        suitMat:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlitAlpha.xml"))
+        suitMat:SetTexture(TU_DIFFUSE, suitTexture)
+        suitMat:SetShaderParameter("MatDiffColor", Variant(suitBaseColor))
+        suitMat.cullMode = CULL_NONE
+    else
+        print("[总控中心] 防护服贴图缺失，使用纯色替代")
+        suitMat = Pbr(Color(0.86, 0.78, 0.42), 0.0, 0.85)
+    end
+    AddBox(scene, "ReactorHazmatCabinet", Vector3(1.45, 2.3, 0.30), Vector3(5.85, 1.2, hd - 0.30), wallDark)
+    AddBox(scene, "ReactorHazmatCabinetFrame", Vector3(1.55, 0.10, 0.34), Vector3(5.85, 2.38, hd - 0.30), hazardMat)
+    AddModel(scene, cache:GetResource("Model", "Models/Plane.mdl"), "ReactorHazmatSuit",
+        Vector3(0.95, 1.0, 1.4), Vector3(5.85, 1.50, hd - 0.48), suitMat, Quaternion(-90, 0, 0))
+    AddBox(scene, "ReactorHazmatSign", Vector3(0.9, 0.20, 0.02), Vector3(5.85, 2.62, hd - 0.42), hazardMat)
+
+    -- 可搜刮高亮：容器本体表面呼吸发光，未搜刮时提示，搜刮后熄灭。
+    local SAFE_GLOW = Color(0.95, 0.72, 0.26)
+    local CONSOLE_GLOW = Color(0.20, 0.75, 1.0)
+    local CASE_GLOW = Color(0.95, 0.72, 0.26)
+    local SUIT_GLOW = Color(1.0, 0.92, 0.70)
+    ---@type RoomHighlight
+    local suitHighlight = { mat = suitMat, emissive = SUIT_GLOW, unlit = true, baseDiffuse = suitBaseColor }
+
+    targets_ = {
+        { kind = "safe", chest = safeChests_[1] or 0, name = "反应堆主控保险箱",
+            focusX = -4.4, focusZ = 6.35, doorPivot = leftPivot, open = 0.0, openTarget = 0.0,
+            openAngle = 70.0, openAxis = Vector3.UP,
+            highlights = { { mat = safeBodyL, emissive = SAFE_GLOW } } },
+        { kind = "safe", chest = safeChests_[2] or 0, name = "备用保险箱",
+            focusX = 4.4, focusZ = 6.35, doorPivot = rightPivot, open = 0.0, openTarget = 0.0,
+            openAngle = 70.0, openAxis = Vector3.UP,
+            highlights = { { mat = safeBodyR, emissive = SAFE_GLOW } } },
+        { kind = "computer", chest = computerChest_, name = "反应堆主控终端",
+            focusX = 0.0, focusZ = 5.15, doorPivot = nil, open = 0.0, openTarget = 0.0,
+            openAngle = 0.0, openAxis = Vector3.UP,
+            highlights = { { mat = consoleBodyMat, emissive = CONSOLE_GLOW } } },
+        { kind = "loot", chest = weaponChest_, name = "应急武器箱", actionLabel = "搜刮应急武器箱",
+            focusX = 4.0, focusZ = 3.4, doorPivot = weaponLid, open = 0.0, openTarget = 0.0,
+            openAngle = 75.0, openAxis = Vector3.FORWARD,
+            highlights = { { mat = caseBodyMat, emissive = CASE_GLOW } } },
+        { kind = "loot", chest = coatChest_, name = "防辐射服", actionLabel = "搜刮防辐射服",
+            focusX = 5.85, focusZ = 6.70, doorPivot = nil, open = 0.0, openTarget = 0.0,
+            openAngle = 0.0, openAxis = Vector3.UP,
+            highlights = { suitHighlight } },
+    }
+
+    -- 灯光：顶部冷白主光、主控台青色补光与入口冷光；移动端只保留主光与控制台光。
+    local mainLightNode = scene:CreateChild("ReactorLightMain")
+    mainLightNode.position = Vector3(0, 3.25, -0.5)
+    local mainLight = mainLightNode:CreateComponent("Light")
+    mainLight.lightType = LIGHT_POINT
+    mainLight.color = Color(0.82, 0.90, 1.0)
+    mainLight.brightness = 2.8
+    mainLight.range = 22.0
+    mainLight.castShadows = false
+
+    local consoleLightNode = scene:CreateChild("ReactorLightConsole")
+    consoleLightNode.position = Vector3(0, 2.7, 5.4)
+    local consoleLight = consoleLightNode:CreateComponent("Light")
+    consoleLight.lightType = LIGHT_POINT
+    consoleLight.color = Color(0.35, 0.85, 1.0)
+    consoleLight.brightness = 1.5
+    consoleLight.range = 10.0
+    consoleLight.castShadows = false
+
+    local warnLightNode = scene:CreateChild("ReactorLightWarn")
+    warnLightNode.position = Vector3(0, 2.9, -6.4)
+    local warnLight = warnLightNode:CreateComponent("Light")
+    warnLight.lightType = LIGHT_POINT
+    warnLight.color = Color(1.0, 0.36, 0.22)
+    warnLight.brightness = 0.5
+    warnLight.range = 7.0
+    warnLight.castShadows = false
+
+    if not mobile_ then
+        local entryLightNode = scene:CreateChild("ReactorLightEntry")
+        entryLightNode.position = Vector3(0, 2.6, -7.2)
+        local entryLight = entryLightNode:CreateComponent("Light")
+        entryLight.lightType = LIGHT_POINT
+        entryLight.color = Color(0.78, 0.90, 1.0)
+        entryLight.brightness = 1.1
+        entryLight.range = 9.0
+        entryLight.castShadows = false
+    end
+end
+
 local function EnsureScene()
     if scene_ then return end
     scene_ = Scene()
     scene_:CreateComponent("Octree")
-    BuildScene(scene_ --[[@as Scene]])
+    if roomKey_ == "reactor" then
+        BuildReactorScene(scene_ --[[@as Scene]])
+    else
+        BuildScene(scene_ --[[@as Scene]])
+    end
 
     cameraNode_ = scene_:CreateChild("RoomCamera")
-    cameraNode_.position = Vector3(SPAWN_X, EYE_HEIGHT, SPAWN_Z)
+    cameraNode_.position = Vector3(spawnX_, EYE_HEIGHT, spawnZ_)
     camera_ = cameraNode_:CreateComponent("Camera")
     camera_.fov = 68.0
     camera_.nearClip = 0.05
     camera_.farClip = 60.0
-    print("[经理室] 3D 经理室场景已创建")
+    print("[房卡房间] 3D 场景已创建：" .. roomLabel_)
 end
 
 ---@param limited boolean
@@ -746,7 +1068,7 @@ end
 ---@param z number
 ---@return boolean
 local function Blocked(x, z)
-    for _, b in ipairs(BLOCKERS) do
+    for _, b in ipairs(blockers_) do
         if x > b.minX - PLAYER_RADIUS and x < b.maxX + PLAYER_RADIUS
             and z > b.minZ - PLAYER_RADIUS and z < b.maxZ + PLAYER_RADIUS then
             return true
@@ -832,6 +1154,53 @@ end
 ---@field isSafeOpened fun(chest: number): boolean|nil
 ---@field isComputerUnlocked fun(chest: number): boolean|nil
 ---@field isLootOpened fun(chest: number): boolean|nil
+
+---@class RoomViewConfigureOptions
+---@field key string 房间布局标识：office / reactor
+---@field title string
+---@field label string 用于加载页与日志的短名称
+---@field safeChests integer[]?
+---@field computerChest integer?
+---@field weaponChest integer?
+---@field coatChest integer?
+
+---@param options RoomViewConfigureOptions
+function RoomView.Configure(options)
+    roomKey_ = options.key or "office"
+    roomLabel_ = options.label or "经理室"
+    titleText_ = options.title or titleText_
+    local chests = options.safeChests or {}
+    safeChests_ = { chests[1] or 0, chests[2] or 0 }
+    computerChest_ = options.computerChest or 0
+    weaponChest_ = options.weaponChest or 0
+    coatChest_ = options.coatChest or 0
+
+    if roomKey_ == "reactor" then
+        roomHalfW_, roomHalfD_ = REACTOR_HALF_W, REACTOR_HALF_D
+        spawnX_, spawnZ_ = REACTOR_SPAWN_X, REACTOR_SPAWN_Z
+        blockers_ = REACTOR_BLOCKERS
+    else
+        roomHalfW_, roomHalfD_ = ROOM_HALF_W, ROOM_HALF_D
+        spawnX_, spawnZ_ = SPAWN_X, SPAWN_Z
+        blockers_ = BLOCKERS
+    end
+
+    -- 换了房间布局就丢掉旧场景，下一次进入时按新布局重建。
+    if configuredKey_ ~= roomKey_ then
+        configuredKey_ = roomKey_
+        if visible_ then RoomView.Hide(true) end
+        renderer:SetNumViewports(0)
+        scene_ = nil
+        camera_ = nil
+        cameraNode_ = nil
+        targets_ = {}
+        focusTarget_ = nil
+        loading_ = false
+        promptState_ = ""
+    end
+    if title_ then title_:SetText(titleText_) end
+    print("[房卡房间] 已配置房间：" .. roomKey_ .. " / " .. titleText_)
+end
 
 ---@param onClose fun()|nil
 ---@param options RoomViewOptions|nil
@@ -1109,7 +1478,7 @@ HideEntry = function(enter)
     if options then
         if enter then options.onEnter() elseif options.onCancel then options.onCancel() end
     end
-    print(enter and "[经理室] 门禁已解锁，进入经理室" or "[经理室] 取消刷卡，返回地图")
+    print(enter and ("[房卡房间] 门禁已解锁，进入" .. roomLabel_) or "[房卡房间] 取消刷卡，返回地图")
 end
 
 UpdateEntry = function(dt)
@@ -1155,7 +1524,7 @@ function RoomView.ShowEntry(options)
     if uiRoot then uiRoot:SetStyle({ backgroundColor = UI_ROOT_BG }) end
     if entryPanel_ then entryPanel_:Show() end
     if root_ then root_:Show() end
-    print("[经理室] 门禁等待刷卡，房卡剩余 " .. options.remaining .. " 次")
+    print("[房卡房间] 门禁等待刷卡，房卡剩余 " .. options.remaining .. " 次")
 end
 
 function RoomView.IsEntryActive()
@@ -1193,7 +1562,7 @@ function RoomView.Show()
     local uiRoot = UI.GetRoot()
     if uiRoot then uiRoot:SetStyle({ backgroundColor = UI_ROOT_TRANSPARENT }) end
 
-    playerX_, playerZ_ = SPAWN_X, SPAWN_Z
+    playerX_, playerZ_ = spawnX_, spawnZ_
     yaw_, pitch_ = 0.0, 0.0
     focusTarget_ = nil
     promptState_ = ""
@@ -1227,7 +1596,7 @@ function RoomView.Show()
     idleTime_ = 0.0
     clock_ = 0.0
     if root_ then root_:Show() end
-    print("[经理室] 刷房卡进入 3D 经理室")
+    print("[房卡房间] 刷房卡进入 3D " .. roomLabel_)
 end
 
 ---@param silent boolean?
@@ -1251,7 +1620,7 @@ function RoomView.Hide(silent)
     if uiRoot then uiRoot:SetStyle({ backgroundColor = UI_ROOT_BG }) end
     if root_ then root_:Hide() end
     if not silent then onClose_() end
-    print("[经理室] 离开房卡经理室")
+    print("[房卡房间] 离开 3D " .. roomLabel_)
 end
 
 function RoomView.IsVisible()
@@ -1291,7 +1660,7 @@ local function UpdateLoading(dt)
     if loadingPercentLabel_ then loadingPercentLabel_:SetText(percent .. "%") end
     if loadingStatusLabel_ then
         if scene_ then
-            loadingStatusLabel_:SetText("进入经理室…")
+            loadingStatusLabel_:SetText("进入" .. roomLabel_ .. "…")
         else
             loadingStatusLabel_:SetText("正在准备房间资源"
                 .. string.rep("·", math.floor(loadElapsed_ * 3) % 3 + 1))
@@ -1344,8 +1713,8 @@ function RoomView.Update(dt)
         local rightX, rightZ = math.cos(yawRad), -math.sin(yawRad)
         local dx = (forwardX * moveForward + rightX * moveStrafe) * MOVE_SPEED * dt
         local dz = (forwardZ * moveForward + rightZ * moveStrafe) * MOVE_SPEED * dt
-        local limitX = ROOM_HALF_W - WALL_THICKNESS / 2 - PLAYER_RADIUS
-        local limitZ = ROOM_HALF_D - WALL_THICKNESS / 2 - PLAYER_RADIUS
+        local limitX = roomHalfW_ - WALL_THICKNESS / 2 - PLAYER_RADIUS
+        local limitZ = roomHalfD_ - WALL_THICKNESS / 2 - PLAYER_RADIUS
         local nextX = Clamp(playerX_ + dx, -limitX, limitX)
         if not Blocked(nextX, playerZ_) then playerX_ = nextX end
         local nextZ = Clamp(playerZ_ + dz, -limitZ, limitZ)

@@ -924,7 +924,8 @@ local function RefreshDetail()
     detail_:AddChild(Text(nil, item.rarity .. "  /  " .. (item.category == "rig" and "胸挂"
         or item.category == "backpack" and "背包" or item.category == "item" and "门禁卡" or "可售物资"), 9, item.color))
     if item.category ~= "material" then
-        detail_:AddChild(Text(nil, item.description, 10, C.muted, { width = "100%", whiteSpace = "normal", maxLines = 3 }))
+        detail_:AddChild(Text(nil, item.description, 10, C.muted, {
+            width = "100%", whiteSpace = "normal", maxLines = item.cardMaxUses and 6 or 3 }))
     end
     if item.slots > 0 then
         detail_:AddChild(Text(nil, "收纳容量  " .. item.slots .. " 格   /   重量  " .. item.weight, 10, C.white))
@@ -1017,9 +1018,9 @@ function TradeUI.Refresh()
     SetText("tradeTotal", item and Money.FormatMoney(unit * quantity_) .. " 信用点" or "")
     SetText("tradeTotalTitle", tab_ == "sell" and "预计收入" or "支付总额")
     SetText("tradeListTitle", category_ == "rig" and "胸挂专区" or category_ == "backpack" and "背包专区"
-        or category_ == "item" and "经理室房卡" or "仓库物资")
+        or category_ == "item" and "门禁房卡" or "仓库物资")
     SetText("tradeListNote", tab_ ~= "sell"
-        and (category_ == "item" and "购买后存入仓库，进入经理室时刷卡消耗 1 次"
+        and (category_ == "item" and "购买后存入仓库，进入对应房卡房间时刷卡消耗 1 次"
             or "购买后入库，首件自动装备")
         or category_ == "material" and "" or "装备按原价 50% 回收")
     local listHeader = root_:FindById("tradeListHeader")
@@ -1260,7 +1261,8 @@ function TradeUI.RequestTrade()
     SetText("tradeConfirmNote", tab_ == "sell" and (item.category == "material"
         and "确认后扣除对应物资，立即结算，无手续费。"
         or "装备按原价 50% 回收；若正装备会先卸下，内容物回库。") or (item.category == "item"
-        and "确认后扣除信用点，房卡存入仓库，每张可使用 4 次。" or "确认后扣除信用点，装备存入仓库。"))
+        and ("确认后扣除信用点，房卡存入仓库，每张可使用 " .. (item.cardMaxUses or 1) .. " 次。")
+        or "确认后扣除信用点，装备存入仓库。"))
     if confirm_ then confirm_:Show() end
 end
 

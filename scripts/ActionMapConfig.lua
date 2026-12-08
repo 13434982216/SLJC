@@ -18,6 +18,12 @@ local Config = {}
 ---@class ActionRoomMarker
 ---@field name string 3D 房间内保险箱名称
 ---@field title string 3D 房间标题（驾驶舱/经理室）
+---@field layout string? 3D 房间布局：office（经理室）| reactor（反应堆总控中心）
+---@field label string? 加载页/日志使用的短名称，如「经理室」「总控中心」
+---@field prefix string? 房间内次要容器的名称前缀，默认「经理室」
+---@field computerName string? 电脑终端显示名
+---@field weaponCaseName string? 大型武器箱显示名
+---@field coatName string? 衣物类容器显示名（白大褂/防辐射服）
 ---@field x number
 ---@field y number
 ---@field chest integer 独立容器编号，不占用 safes 与补给点位
@@ -78,6 +84,7 @@ local maps = {
         },
         -- 经理室入口放在东侧办公楼屋顶，避免与坝顶保管区/普通保险箱图标重叠。
         room = { name = "行政楼 · 经理室保险箱", title = "鹰嘴坝区 · 行政楼经理室",
+            layout = "office", label = "经理室", prefix = "经理室",
             x = 0.694, y = 0.253, chest = 37, safe2 = 38, computer = 39, weaponCase = 40, coat = 41,
             cardId = "room_card" },
         exit = { x = 0.2607, y = 0.5722, name = "水泥厂西南 · 固定撤离点" },
@@ -152,6 +159,14 @@ local maps = {
             { name = "汽轮机厂房 · 保险箱", x = 0.470, y = 0.370, chest = 3 },
             { name = "宿舍区 · 保险箱", x = 0.160, y = 0.720, chest = 4 },
         },
+        -- 反应堆总控制中心：位于厂区核心反应堆厂房旁，需专用房卡刷卡进入。
+        room = { name = "反应堆总控制中心 · 主控保险箱", title = "碧流能源站 · 反应堆总控制中心",
+            layout = "reactor", label = "总控中心", prefix = "总控中心",
+            computerName = "总控中心 · 主控终端",
+            weaponCaseName = "总控中心 · 应急武器箱",
+            coatName = "总控中心 · 防辐射服",
+            x = 0.345, y = 0.235, chest = 42, safe2 = 43, computer = 44, weaponCase = 45, coat = 46,
+            cardId = "reactor_room_card" },
         exit = { x = 0.040, y = 0.505, name = "厂区西门 · 固定撤离点" },
         dropExit = { x = 0.910, y = 0.820, name = "厂区东南 · 丢包撤离点" },
     },

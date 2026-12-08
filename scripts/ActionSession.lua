@@ -140,21 +140,23 @@ function Session.GetContainerInfo(chest)
         end
         if definition.room then
             local room = definition.room
+            local prefix = room.prefix or "经理室"
             if room.chest == chest then
                 return { id = chest, pointId = "safe", name = room.name, locked = true, modelIndex = 1 }
             end
             if room.safe2 and room.safe2 == chest then
-                return { id = chest, pointId = "safe", name = "经理室 · 副保险箱", locked = true, modelIndex = 1 }
+                return { id = chest, pointId = "safe", name = prefix .. " · 副保险箱", locked = true, modelIndex = 1 }
             end
             if room.computer and room.computer == chest then
-                return { id = chest, pointId = "computer", name = "经理室 · 电脑终端", locked = false, modelIndex = 1 }
+                return { id = chest, pointId = "computer", name = room.computerName or (prefix .. " · 电脑终端"),
+                    locked = false, modelIndex = 1 }
             end
             if room.weaponCase and room.weaponCase == chest then
-                return { id = chest, pointId = "large_weapon_case", name = "经理室 · 大型武器箱",
+                return { id = chest, pointId = "large_weapon_case", name = room.weaponCaseName or (prefix .. " · 大型武器箱"),
                     locked = false, modelIndex = 1 }
             end
             if room.coat and room.coat == chest then
-                return { id = chest, pointId = "coat", name = "经理室 · 白大褂",
+                return { id = chest, pointId = "coat", name = room.coatName or (prefix .. " · 白大褂"),
                     locked = false, modelIndex = 1, lootKind = "single_slot" }
             end
         end
