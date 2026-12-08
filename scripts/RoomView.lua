@@ -34,7 +34,7 @@ local BLOCKERS = {
     { minX = -0.95, maxX = 0.95, minZ = 4.70, maxZ = 5.95 },    -- 主保险箱
     { minX = -3.40, maxX = -2.20, minZ = 4.70, maxZ = 5.95 },   -- 副保险箱
     { minX = -4.95, maxX = -3.90, minZ = 0.20, maxZ = 1.80 },   -- 大型武器箱
-    { minX = 0.60, maxX = 3.30, minZ = 2.10, maxZ = 3.30 },     -- 大班台
+    { minX = 0.75, maxX = 3.15, minZ = 2.10, maxZ = 3.30 },     -- 大班台
     { minX = 1.50, maxX = 2.40, minZ = 3.30, maxZ = 4.10 },     -- 经理椅
     { minX = 0.80, maxX = 1.60, minZ = 1.10, maxZ = 1.85 },     -- 客椅 A
     { minX = 2.30, maxX = 3.10, minZ = 1.10, maxZ = 1.85 },     -- 客椅 B
@@ -43,7 +43,7 @@ local BLOCKERS = {
     { minX = 4.30, maxX = 4.95, minZ = 2.60, maxZ = 4.60 },     -- 书柜
     { minX = 4.30, maxX = 4.95, minZ = -2.85, maxZ = -0.75 },   -- 酒柜
     { minX = -4.65, maxX = -4.05, minZ = -5.45, maxZ = -4.85 }, -- 绿植 A
-    { minX = 4.05, maxX = 4.65, minZ = 4.55, maxZ = 5.15 },     -- 绿植 B
+    { minX = 4.05, maxX = 4.65, minZ = -5.30, maxZ = -4.70 },   -- 绿植 B
 }
 
 local visible_, built_ = false, false
@@ -67,6 +67,7 @@ local camera_ = nil
 ---@field openAngle number
 ---@field openAxis Vector3
 ---@field actionLabel string?
+---@field marker Node?
 
 ---@type RoomTarget[]
 local targets_ = {}
@@ -74,6 +75,8 @@ local targets_ = {}
 local focusTarget_ = nil
 ---@type Material?
 local screenMat_ = nil
+---@type Material?
+local lootMarkerMat_ = nil
 ---@type integer[]
 local safeChests_ = {}
 local computerChest_ = 0
@@ -390,11 +393,11 @@ local function BuildScene(scene)
 
     -- 大班台：实木台面 + 真皮书写垫 + 黄铜边线。
     local deskX, deskZ = 1.95, 2.7
-    AddBox(scene, "DeskTop", Vector3(2.6, 0.10, 1.1), Vector3(deskX, 0.78, deskZ), mahoganyMat)
+    AddBox(scene, "DeskTop", Vector3(2.4, 0.10, 1.1), Vector3(deskX, 0.78, deskZ), mahoganyMat)
     AddBox(scene, "DeskLeatherInlay", Vector3(2.2, 0.02, 0.8), Vector3(deskX, 0.845, deskZ), leatherMat)
     AddBox(scene, "DeskPedestalL", Vector3(0.62, 0.74, 0.92), Vector3(deskX - 0.82, 0.37, deskZ), mahoganyMat)
     AddBox(scene, "DeskPedestalR", Vector3(0.62, 0.74, 0.92), Vector3(deskX + 0.82, 0.37, deskZ), mahoganyMat)
-    AddBox(scene, "DeskBrassEdge", Vector3(2.56, 0.03, 0.05), Vector3(deskX, 0.735, deskZ - 0.53), brassMat)
+    AddBox(scene, "DeskBrassEdge", Vector3(2.36, 0.03, 0.05), Vector3(deskX, 0.735, deskZ - 0.53), brassMat)
     AddBox(scene, "DeskFrontPanel", Vector3(2.2, 0.34, 0.06), Vector3(deskX, 0.52, deskZ - 0.50), mahoganyMat)
 
     -- 桌面陈设：笔记本、文件、笔筒与台灯。笔记本走游戏原有的电脑摩斯解密流程。
@@ -542,7 +545,7 @@ local function BuildScene(scene)
             Vector3(x + 0.18, 0.85 * scale, z - 0.12), plantMat)
     end
     AddPlant(-4.35, -5.15, 1.0)
-    AddPlant(4.35, 4.85, 0.9)
+    AddPlant(4.35, -5.0, 0.9)
     AddBox(scene, "ArtFrameBack", Vector3(1.7, 0.95, 0.06), Vector3(0, 2.62, 5.86), brassMat)
     AddBox(scene, "ArtCanvasBack", Vector3(1.5, 0.78, 0.03), Vector3(0, 2.62, 5.83),
         Pbr(Color(0.06, 0.12, 0.19), 0.0, 0.55))
@@ -607,22 +610,33 @@ local function BuildScene(scene)
     AddModel(scene, cache:GetResource("Model", "Models/Plane.mdl"), "RoomCoat",
         Vector3(0.95, 1.0, 1.4), Vector3(1.95, 1.55, 5.87), coatMat, Quaternion(-90, 0, 0))
 
+    -- 可搜刮点标记：金色呼吸光点，方便在房间里快速定位。
+    lootMarkerMat_ = Pbr(Color(0.95, 0.78, 0.30), 0.2, 0.35, Color(1.6, 1.05, 0.35))
+    local function AddLootMarker(name, pos)
+        return AddSphere(scene, name, Vector3(0.11, 0.11, 0.11), pos, lootMarkerMat_)
+    end
+    local mainSafeMarker = AddLootMarker("LootMarkSafeMain", Vector3(0.0, 2.05, 4.85))
+    local sideSafeMarker = AddLootMarker("LootMarkSafeSide", Vector3(-2.8, 2.05, 4.85))
+    local laptopMarker = AddLootMarker("LootMarkLaptop", Vector3(2.20, 1.42, 2.55))
+    local weaponMarker = AddLootMarker("LootMarkWeapon", Vector3(-4.36, 0.80, 1.0))
+    local coatMarker = AddLootMarker("LootMarkCoat", Vector3(1.95, 2.40, 5.70))
+
     targets_ = {
         { kind = "safe", chest = safeChests_[1] or 0, name = "经理室保险箱",
             focusX = 0.0, focusZ = 4.6, doorPivot = mainPivot, open = 0.0, openTarget = 0.0,
-            openAngle = 70.0, openAxis = Vector3.UP },
+            openAngle = 70.0, openAxis = Vector3.UP, marker = mainSafeMarker },
         { kind = "safe", chest = safeChests_[2] or 0, name = "副保险箱",
             focusX = -2.8, focusZ = 4.6, doorPivot = sidePivot, open = 0.0, openTarget = 0.0,
-            openAngle = 70.0, openAxis = Vector3.UP },
+            openAngle = 70.0, openAxis = Vector3.UP, marker = sideSafeMarker },
         { kind = "computer", chest = computerChest_, name = "经理电脑终端",
             focusX = 2.20, focusZ = 2.2, doorPivot = nil, open = 0.0, openTarget = 0.0,
-            openAngle = 0.0, openAxis = Vector3.UP },
+            openAngle = 0.0, openAxis = Vector3.UP, marker = laptopMarker },
         { kind = "loot", chest = weaponChest_, name = "大型武器箱", actionLabel = "搜刮武器箱",
             focusX = -3.75, focusZ = 1.0, doorPivot = weaponLid, open = 0.0, openTarget = 0.0,
-            openAngle = 75.0, openAxis = Vector3.FORWARD },
+            openAngle = 75.0, openAxis = Vector3.FORWARD, marker = weaponMarker },
         { kind = "loot", chest = coatChest_, name = "白大褂", actionLabel = "搜刮白大褂",
             focusX = 1.95, focusZ = 4.75, doorPivot = nil, open = 0.0, openTarget = 0.0,
-            openAngle = 0.0, openAxis = Vector3.UP },
+            openAngle = 0.0, openAxis = Vector3.UP, marker = coatMarker },
     }
 
     -- 灯光：暖色主光、台灯与落地灯补光、窗外冷光，营造高级但不过分刺眼的层次。
@@ -1354,6 +1368,20 @@ function RoomView.Update(dt)
         local pulse = 0.55 + 0.45 * math.sin(clock_ * 2.6)
         screenMat_:SetShaderParameter("MatEmissiveColor",
             Variant(Color(0.10 * pulse, 1.0 * pulse, 0.68 * pulse)))
+    end
+    if lootMarkerMat_ then
+        local pulse = 0.55 + 0.45 * math.sin(clock_ * 3.6)
+        lootMarkerMat_:SetShaderParameter("MatEmissiveColor",
+            Variant(Color(1.6 * pulse, 1.05 * pulse, 0.34 * pulse)))
+        local markerScale = 0.11 * (0.85 + 0.35 * pulse)
+        for _, target in ipairs(targets_) do
+            local marker = target.marker
+            if marker then
+                local visible = not isSafeCleared_(target.chest)
+                if marker.enabled ~= visible then marker.enabled = visible end
+                if visible then marker.scale = Vector3(markerScale, markerScale, markerScale) end
+            end
+        end
     end
 
     if mobile_ then

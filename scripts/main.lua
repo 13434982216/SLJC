@@ -568,6 +568,12 @@ function CreateUI()
     end
     -- 头像同样尽力从云端恢复：换设备且本地无档案时沿用上次选择。
     ProfileService.PullCloud()
+    -- TEMP-SHOT: 验收白大褂位置与搜刮点闪烁，验证后删除。
+    if os.getenv("SHOT_ROOM") == "1" then
+        DeploymentUI.Hide()
+        ActionMapUI.Hide()
+        RoomView.Show()
+    end
 end
 
 function CreateDecoderOverlay()
