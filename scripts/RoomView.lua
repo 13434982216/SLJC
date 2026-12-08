@@ -1173,7 +1173,7 @@ function RoomView.Show()
     if uiRoot then uiRoot:SetStyle({ backgroundColor = UI_ROOT_TRANSPARENT }) end
 
     playerX_, playerZ_ = SPAWN_X, SPAWN_Z
-    yaw_, pitch_ = tonumber(os.getenv("SHOT_ROOM_YAW") or "") or 0.0, 0.0
+    yaw_, pitch_ = 0.0, 0.0
     focusTarget_ = nil
     promptState_ = ""
     -- 已破解/搜刮过的柜门保持打开；完全搜空时的提示由 RefreshPrompt 处理。
