@@ -34,10 +34,10 @@ local BLOCKERS = {
     { minX = -0.95, maxX = 0.95, minZ = 4.70, maxZ = 5.95 },    -- 主保险箱
     { minX = -3.40, maxX = -2.20, minZ = 4.70, maxZ = 5.95 },   -- 副保险箱
     { minX = -4.95, maxX = -3.90, minZ = 0.20, maxZ = 1.80 },   -- 大型武器箱
-    { minX = 0.95, maxX = 3.65, minZ = 2.10, maxZ = 3.30 },     -- 大班台
-    { minX = 1.85, maxX = 2.75, minZ = 3.30, maxZ = 4.10 },     -- 经理椅
-    { minX = 1.15, maxX = 1.95, minZ = 1.10, maxZ = 1.85 },     -- 客椅 A
-    { minX = 2.65, maxX = 3.45, minZ = 1.10, maxZ = 1.85 },     -- 客椅 B
+    { minX = 0.60, maxX = 3.30, minZ = 2.10, maxZ = 3.30 },     -- 大班台
+    { minX = 1.50, maxX = 2.40, minZ = 3.30, maxZ = 4.10 },     -- 经理椅
+    { minX = 0.80, maxX = 1.60, minZ = 1.10, maxZ = 1.85 },     -- 客椅 A
+    { minX = 2.30, maxX = 3.10, minZ = 1.10, maxZ = 1.85 },     -- 客椅 B
     { minX = -4.40, maxX = -1.90, minZ = -4.10, maxZ = -3.05 }, -- 沙发
     { minX = -4.15, maxX = -2.15, minZ = -2.80, maxZ = -1.85 }, -- 茶几
     { minX = 4.30, maxX = 4.95, minZ = 2.60, maxZ = 4.60 },     -- 书柜
@@ -389,7 +389,7 @@ local function BuildScene(scene)
     AddBox(scene, "RugTrimRight", Vector3(0.06, 0.02, 3.8), Vector3(4.27, 0.045, 1.9), brassMat)
 
     -- 大班台：实木台面 + 真皮书写垫 + 黄铜边线。
-    local deskX, deskZ = 2.3, 2.7
+    local deskX, deskZ = 1.95, 2.7
     AddBox(scene, "DeskTop", Vector3(2.6, 0.10, 1.1), Vector3(deskX, 0.78, deskZ), mahoganyMat)
     AddBox(scene, "DeskLeatherInlay", Vector3(2.2, 0.02, 0.8), Vector3(deskX, 0.845, deskZ), leatherMat)
     AddBox(scene, "DeskPedestalL", Vector3(0.62, 0.74, 0.92), Vector3(deskX - 0.82, 0.37, deskZ), mahoganyMat)
@@ -399,7 +399,7 @@ local function BuildScene(scene)
 
     -- 桌面陈设：笔记本、文件、笔筒与台灯。笔记本走游戏原有的电脑摩斯解密流程。
     local laptop = scene:CreateChild("RoomLaptop")
-    laptop.position = Vector3(2.55, 0.85, 2.55)
+    laptop.position = Vector3(2.20, 0.85, 2.55)
     AddBox(laptop, "LaptopBase", Vector3(0.54, 0.03, 0.36), Vector3(0, 0, 0), brightMetal)
     AddBox(laptop, "LaptopKeys", Vector3(0.46, 0.012, 0.28), Vector3(0, 0.02, -0.02),
         Pbr(Color(0.05, 0.07, 0.08), 0.2, 0.6))
@@ -416,7 +416,7 @@ local function BuildScene(scene)
         Pbr(Color(0.85, 0.74, 0.52), 0.1, 0.5, Color(0.9, 0.7, 0.42)))
 
     -- 经理高背皮椅与两把客椅。
-    local chairX, chairZ = 2.3, 3.55
+    local chairX, chairZ = 1.95, 3.55
     AddBox(scene, "ExecChairSeat", Vector3(0.76, 0.12, 0.72), Vector3(chairX, 0.54, chairZ), leatherMat)
     AddBox(scene, "ExecChairBack", Vector3(0.76, 1.08, 0.16), Vector3(chairX, 1.08, chairZ + 0.36), leatherMat)
     AddBox(scene, "ExecChairHeadrest", Vector3(0.56, 0.22, 0.14), Vector3(chairX, 1.66, chairZ + 0.37), leatherMat)
@@ -424,7 +424,7 @@ local function BuildScene(scene)
     AddBox(scene, "ExecChairArmR", Vector3(0.10, 0.14, 0.68), Vector3(chairX + 0.42, 0.68, chairZ), brassMat)
     AddCylinder(scene, "ExecChairPost", Vector3(0.10, 0.44, 0.10), Vector3(chairX, 0.24, chairZ), brightMetal)
     AddCylinder(scene, "ExecChairBase", Vector3(0.66, 0.05, 0.66), Vector3(chairX, 0.06, chairZ), brightMetal)
-    for index, gx in ipairs({ 1.55, 3.05 }) do
+    for index, gx in ipairs({ 1.20, 2.70 }) do
         AddBox(scene, "GuestSeat" .. index, Vector3(0.70, 0.12, 0.66), Vector3(gx, 0.50, 1.45), leatherMat)
         AddBox(scene, "GuestBack" .. index, Vector3(0.70, 0.62, 0.14), Vector3(gx, 0.84, 1.15), leatherMat)
         for leg, offset in ipairs({ { -0.28, 1.30 }, { 0.28, 1.30 }, { -0.28, 1.62 }, { 0.28, 1.62 } }) do
@@ -591,25 +591,21 @@ local function BuildScene(scene)
     AddBox(weaponLid, "WeaponCaseLatchB", Vector3(0.06, 0.10, 0.10), Vector3(0.56, 0.00, 0.44), brassMat)
     AddBox(weaponLid, "WeaponCasePlate", Vector3(0.02, 0.10, 0.26), Vector3(0.58, 0.02, 0.10), brassMat)
 
-    -- 白大褂：挂在右墙靠近入口的位置，搜刮后主要产出 1 格物资。
-    local coatX, coatZ = 4.83, -4.2
-    local coatMat = Pbr(Color(0.86, 0.87, 0.83), 0.0, 0.9)
-    local coatTrimMat = Pbr(Color(0.72, 0.74, 0.70), 0.0, 0.85)
-    AddCylinder(scene, "CoatRail", Vector3(0.04, 0.64, 0.04), Vector3(4.84, 2.12, coatZ), brassMat,
-        Quaternion(90, 0, 0))
-    AddBox(scene, "CoatHook", Vector3(0.05, 0.10, 0.10), Vector3(4.84, 2.04, coatZ), brassMat)
-    AddBox(scene, "CoatBody", Vector3(0.06, 0.86, 0.64), Vector3(coatX, 1.55, coatZ), coatMat)
-    AddBox(scene, "CoatShoulders", Vector3(0.07, 0.14, 0.78), Vector3(coatX, 1.94, coatZ), coatMat)
-    AddBox(scene, "CoatSleeveA", Vector3(0.06, 0.58, 0.16), Vector3(coatX, 1.52, coatZ - 0.34), coatMat)
-    AddBox(scene, "CoatSleeveB", Vector3(0.06, 0.58, 0.16), Vector3(coatX, 1.52, coatZ + 0.34), coatMat)
-    AddBox(scene, "CoatLapelA", Vector3(0.02, 0.26, 0.09), Vector3(coatX - 0.04, 1.78, coatZ - 0.09),
-        coatTrimMat, Quaternion(18, 0, 0))
-    AddBox(scene, "CoatLapelB", Vector3(0.02, 0.26, 0.09), Vector3(coatX - 0.04, 1.78, coatZ + 0.09),
-        coatTrimMat, Quaternion(-18, 0, 0))
-    AddBox(scene, "CoatBelt", Vector3(0.02, 0.05, 0.52), Vector3(coatX - 0.04, 1.40, coatZ), coatTrimMat)
-    AddBox(scene, "CoatPocketA", Vector3(0.01, 0.14, 0.15), Vector3(coatX - 0.035, 1.22, coatZ - 0.19), coatTrimMat)
-    AddBox(scene, "CoatPocketB", Vector3(0.01, 0.14, 0.15), Vector3(coatX - 0.035, 1.22, coatZ + 0.19), coatTrimMat)
-    AddBox(scene, "CoatTag", Vector3(0.01, 0.05, 0.10), Vector3(coatX - 0.04, 1.74, coatZ - 0.20), brassMat)
+    -- 白大褂：挂在经理椅后方的墙上，使用生成的透明贴图，比方块模型更自然。
+    local coatTexture = cache:GetResource("Texture2D", "image/room_coat.png")
+    local coatMat
+    if coatTexture then
+        coatMat = Material:new()
+        coatMat:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlitAlpha.xml"))
+        coatMat:SetTexture(TU_DIFFUSE, coatTexture)
+        coatMat:SetShaderParameter("MatDiffColor", Variant(Color(0.88, 0.88, 0.86, 1.0)))
+        coatMat.cullMode = CULL_NONE
+    else
+        print("[经理室] 白大褂贴图缺失，使用纯色替代")
+        coatMat = Pbr(Color(0.86, 0.87, 0.83), 0.0, 0.9)
+    end
+    AddModel(scene, cache:GetResource("Model", "Models/Plane.mdl"), "RoomCoat",
+        Vector3(0.95, 1.0, 1.4), Vector3(1.95, 1.55, 5.87), coatMat, Quaternion(-90, 0, 0))
 
     targets_ = {
         { kind = "safe", chest = safeChests_[1] or 0, name = "经理室保险箱",
@@ -619,13 +615,13 @@ local function BuildScene(scene)
             focusX = -2.8, focusZ = 4.6, doorPivot = sidePivot, open = 0.0, openTarget = 0.0,
             openAngle = 70.0, openAxis = Vector3.UP },
         { kind = "computer", chest = computerChest_, name = "经理电脑终端",
-            focusX = 2.55, focusZ = 2.2, doorPivot = nil, open = 0.0, openTarget = 0.0,
+            focusX = 2.20, focusZ = 2.2, doorPivot = nil, open = 0.0, openTarget = 0.0,
             openAngle = 0.0, openAxis = Vector3.UP },
         { kind = "loot", chest = weaponChest_, name = "大型武器箱", actionLabel = "搜刮武器箱",
             focusX = -3.75, focusZ = 1.0, doorPivot = weaponLid, open = 0.0, openTarget = 0.0,
             openAngle = 75.0, openAxis = Vector3.FORWARD },
         { kind = "loot", chest = coatChest_, name = "白大褂", actionLabel = "搜刮白大褂",
-            focusX = 3.95, focusZ = -4.2, doorPivot = nil, open = 0.0, openTarget = 0.0,
+            focusX = 1.95, focusZ = 4.75, doorPivot = nil, open = 0.0, openTarget = 0.0,
             openAngle = 0.0, openAxis = Vector3.UP },
     }
 
