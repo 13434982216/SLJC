@@ -84,6 +84,8 @@ local session_ = nil
 local sessions_ = {}
 local containerIndex_ = 1
 local overlayOpen_ = false
+-- 破解/搜刮由 3D 客房发起：结束后回到客房，而不是平面箱体页。
+local roomFlow_ = false
 local viewportWidth_ = 0
 local viewportHeight_ = 0
 local chestPointerStarts_ = {}
@@ -368,7 +370,7 @@ function CreateUI()
     uiRoot_:AddChild(LootUI.Build(function()
         if DamSafeUI.IsVisible() then
             DamSafeUI.CloseDecoder()
-        elseif overlayOpen_ then CloseSafe() else ReturnToActionMap() end
+        elseif overlayOpen_ or roomFlow_ then CloseSafe() else ReturnToActionMap() end
     end))
     uiRoot_:AddChild(ExtractionUI.Build(function()
         DeploymentUI.UseInventoryBalance()
@@ -465,14 +467,27 @@ function CreateUI()
         ActionMapUI.Show()
     end, {
         title = "鹰嘴坝区 · 行政楼客房",
-        -- 房间里的实体保险箱走和地图保险箱相同的破解/搜刮流程。
+        -- 房间里的实体保险箱走和地图保险箱相同的密码破解/搜刮流程。
         onOpenSafe = function()
             if not ActionSession.IsActive() or ActionSession.HasEnded() then return end
             local room = ActionSession.GetRoomInfo()
             if not room then return end
-            -- 先确认保险箱预览确实打开，再收起 3D 场景，避免异常时把玩家留在空场景。
-            ShowSafePreview(room.chest)
-            if chestViewport_ and chestViewport_:IsVisible() then RoomView.Hide(true) end
+            containerIndex_ = room.chest
+            -- 已经破解过：直接回到搜刮界面，不再重开密码面板。
+            local crack = sessions_[room.chest]
+            if crack and crack.stage == "success" then
+                if LootUI.Show(room.chest) then
+                    roomFlow_ = true
+                    ActionMapUI.Hide()
+                    RoomView.Hide(true)
+                end
+                return
+            end
+            -- 未破解：点击后立即进入密码面板，不再先显示平面箱体图片。
+            if StartSafeDecode(room.chest) then
+                roomFlow_ = true
+                RoomView.Hide(true)
+            end
         end,
         isSafeCleared = function()
             local room = ActionSession.GetRoomInfo()
@@ -481,6 +496,12 @@ function CreateUI()
         isSafeSearched = function()
             local room = ActionSession.GetRoomInfo()
             return room ~= nil and ActionSession.IsLootSearched(room.chest)
+        end,
+        isSafeOpened = function()
+            local room = ActionSession.GetRoomInfo()
+            if not room then return false end
+            local crack = sessions_[room.chest]
+            return crack ~= nil and crack.stage == "success"
         end,
     }))
     raidHud_ = CreateRaidHud()
@@ -747,17 +768,21 @@ end
 function ReturnToActionMap()
     if ExtractionUI.IsVisible() or ActionSession.HasEnded() then return end
     if DeploymentUI.IsVisible() or TradeUI.IsVisible() or LoadoutUI.IsVisible() then return end
+    roomFlow_ = false
     CloseSafe()
     ResetChestPointers()
     if chestViewport_ then chestViewport_:Hide() end
     ActionMapUI.Show()
 end
 
-function OpenSafe()
-    if LootUI.IsVisible() or DeploymentUI.IsVisible() or TradeUI.IsVisible() or LoadoutUI.IsVisible() then return end
-    if DamSafeUI.IsVisible() then DamSafeUI.Open(); return end
-    if not chestViewport_ or not chestViewport_:IsVisible() or ActionMapUI.IsVisible() then return end
-    if overlayOpen_ then return end
+-- 直接进入密码破解面板：3D 客房跳过平面箱体预览，地图保险箱仍先展示箱体。
+---@param index number
+---@return boolean
+function StartSafeDecode(index)
+    if overlayOpen_ or not ActionSession.IsActive() or ActionSession.HasEnded() then return false end
+    local info = ActionSession.GetContainerInfo(index)
+    if not info or not info.locked then return false end
+    containerIndex_ = index
     if not sessions_[containerIndex_] then sessions_[containerIndex_] = LockGame.New() end
     session_ = sessions_[containerIndex_]
     overlayOpen_ = true
@@ -774,6 +799,14 @@ function OpenSafe()
     end
     UpdateDecoder()
     print("[保险箱] 打开第 " .. tostring(containerIndex_) .. " 个保险箱，状态：" .. session_.stage)
+    return true
+end
+
+function OpenSafe()
+    if LootUI.IsVisible() or DeploymentUI.IsVisible() or TradeUI.IsVisible() or LoadoutUI.IsVisible() then return end
+    if DamSafeUI.IsVisible() then DamSafeUI.Open(); return end
+    if not chestViewport_ or not chestViewport_:IsVisible() or ActionMapUI.IsVisible() then return end
+    StartSafeDecode(containerIndex_)
 end
 
 function CloseSafe()
@@ -785,6 +818,11 @@ function CloseSafe()
     ResetChestPointers()
     if overlay_ then overlay_:Hide() end
     if hintLabel_ then hintLabel_:Show() end
+    -- 从 3D 客房发起的破解/搜刮结束后回到客房，柜门此时按已打开状态显示。
+    if roomFlow_ then
+        roomFlow_ = false
+        if ActionSession.IsActive() and not ActionSession.HasEnded() then RoomView.Show() end
+    end
     print("[保险箱] 关闭破解面板，保留当前进度")
 end
 
