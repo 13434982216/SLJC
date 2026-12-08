@@ -1,30 +1,32 @@
--- 玩家头像框目录：叠加在头像外圈的装饰框，默认无框，其余需完整观看激励广告解锁。
+-- 玩家头像框目录：叠加在头像外圈的装饰框，默认无框；
+-- 其余为会员头像框，看一次激励广告租用 7 天，可重复观看续租。
 ---@class AvatarFrameDefinition
 ---@field id string
 ---@field name string
 ---@field path string 透明 PNG，中心镂空；无框为空串
 ---@field tip string
 ---@field color number[] 强调色，用于选中描边与状态文案
----@field adViews integer 解锁需要的完整观看次数
+---@field adViews integer 一次周租需要的完整观看次数
+---@field rentDays integer 会员租期（天）；无框为 0
 
 local Frames = {}
 
 ---@type AvatarFrameDefinition[]
 Frames.List = {
     { id = "none", name = "无框", path = "", tip = "保持简洁，专注开箱",
-        color = { 130, 148, 146, 255 }, adViews = 0 },
+        color = { 130, 148, 146, 255 }, adViews = 0, rentDays = 0 },
     { id = "gold_gear", name = "小富甲冠", path = "image/frames/avatar_frame_gold_gear.png",
-        tip = "小皇冠一戴，开箱都带喜气", color = { 255, 206, 84, 255 }, adViews = 1 },
+        tip = "小皇冠一戴，开箱都带喜气", color = { 255, 206, 84, 255 }, adViews = 1, rentDays = 7 },
     { id = "neon_power", name = "夜巡耳机", path = "image/frames/avatar_frame_neon_power.png",
-        tip = "耳机一开，夜路都有节奏", color = { 255, 158, 72, 255 }, adViews = 1 },
+        tip = "耳机一开，夜路都有节奏", color = { 255, 158, 72, 255 }, adViews = 1, rentDays = 7 },
     { id = "jade_vine", name = "招财兔耳", path = "image/frames/avatar_frame_jade_vine.png",
-        tip = "兔耳一竖，金币跟着走", color = { 255, 170, 198, 255 }, adViews = 1 },
+        tip = "兔耳一竖，金币跟着走", color = { 255, 170, 198, 255 }, adViews = 1, rentDays = 7 },
     { id = "lava_crack", name = "拾荒探险帽", path = "image/frames/avatar_frame_lava_crack.png",
-        tip = "帽檐一压，脏活累活都敢接", color = { 214, 184, 128, 255 }, adViews = 1 },
+        tip = "帽檐一压，脏活累活都敢接", color = { 214, 184, 128, 255 }, adViews = 1, rentDays = 7 },
     { id = "violet_arc", name = "星轨发饰", path = "image/frames/avatar_frame_violet_arc.png",
-        tip = "星星一挂，整晚都是好梦", color = { 156, 138, 255, 255 }, adViews = 1 },
+        tip = "星星一挂，整晚都是好梦", color = { 156, 138, 255, 255 }, adViews = 1, rentDays = 7 },
     { id = "crown_diamond", name = "春樱发饰", path = "image/frames/avatar_frame_crown_diamond.png",
-        tip = "樱花一开，运气也开花", color = { 255, 150, 190, 255 }, adViews = 1 },
+        tip = "樱花一开，运气也开花", color = { 255, 150, 190, 255 }, adViews = 1, rentDays = 7 },
 }
 
 Frames.DEFAULT_ID = "none"

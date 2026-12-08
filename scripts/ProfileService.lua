@@ -46,8 +46,9 @@ end
 local avatar_ = Avatars.DEFAULT_ID
 ---@type string
 local frame_ = Frames.DEFAULT_ID
----@type table<string, integer> 各头像框已累计的完整观看次数
-local frameProgress_ = {}
+---@type table<string, integer> 各会员头像框的到期时间戳（秒）
+local frameExpiry_ = {}
+local FRAME_DEFAULT_RENT_DAYS = 7
 ---@type ProfileStats
 local stats_ = NewStats()
 ---@type ProfileRecord[]
@@ -75,6 +76,13 @@ local function ClampCount(value)
     return value
 end
 
+---@param definition AvatarFrameDefinition
+---@return integer
+local function FrameRentSeconds(definition)
+    local days = definition.rentDays or FRAME_DEFAULT_RENT_DAYS
+    return math.max(0, math.floor(days)) * 24 * 60 * 60
+end
+
 local function CloudReady()
     return clientCloud ~= nil
         and tostring(clientCloud.userId or "0") ~= "0"
@@ -85,7 +93,7 @@ end
 -- 本地存档
 -- ============================================================================
 
----@return { avatar: string, frame: string, frameProgress: table<string, integer>, stats: ProfileStats, records: ProfileRecord[] }?
+---@return { avatar: string, frame: string, frameExpiry: table<string, integer>, stats: ProfileStats, records: ProfileRecord[] }?
 local function ReadSave()
     if not fileSystem:FileExists(SAVE_PATH) then return nil end
     local file = File(SAVE_PATH, FILE_READ)
@@ -99,17 +107,30 @@ local function ReadSave()
     if not ok or type(data) ~= "table" then return nil end
     local avatar = Avatars.Get(data.avatar) and data.avatar or Avatars.DEFAULT_ID
     local frame = Frames.Get(data.frame) and data.frame or Frames.DEFAULT_ID
-    local frameProgress = {}
-    if type(data.frameProgress) == "table" then
+    local now = os.time()
+    local frameExpiry = {}
+    if type(data.frameExpiry) == "table" then
+        for _, definition in ipairs(Frames.List) do
+            if definition.rentDays and definition.rentDays > 0 then
+                local value = data.frameExpiry[definition.id]
+                if IsCount(value) and value > now then
+                    frameExpiry[definition.id] = math.floor(value)
+                end
+            end
+        end
+    elseif type(data.frameProgress) == "table" then
+        -- 旧存档的永久解锁迁移为从当前时间起 7 天会员，避免现有玩家直接失效。
         for _, definition in ipairs(Frames.List) do
             if definition.adViews > 0 then
                 local value = data.frameProgress[definition.id]
-                if IsCount(value) and value > 0 then
-                    frameProgress[definition.id] = math.min(math.floor(value), definition.adViews)
+                if IsCount(value) and value >= definition.adViews then
+                    frameExpiry[definition.id] = now + FrameRentSeconds(definition)
                 end
             end
         end
     end
+    -- 已装备的会员框到期后回到无框。
+    if frame ~= Frames.DEFAULT_ID and not frameExpiry[frame] then frame = Frames.DEFAULT_ID end
     local stats = NewStats()
     if type(data.stats) == "table" then
         for key in pairs(stats) do
@@ -130,14 +151,14 @@ local function ReadSave()
             end
         end
     end
-    return { avatar = avatar, frame = frame, frameProgress = frameProgress,
+    return { avatar = avatar, frame = frame, frameExpiry = frameExpiry,
         stats = stats, records = records }
 end
 
 ---@return boolean
 local function Save()
-    local ok, text = pcall(cjson.encode, { version = 2, avatar = avatar_, frame = frame_,
-        frameProgress = frameProgress_, stats = stats_, records = records_ })
+    local ok, text = pcall(cjson.encode, { version = 3, avatar = avatar_, frame = frame_,
+        frameExpiry = frameExpiry_, stats = stats_, records = records_ })
     if not ok then return false end
     local file = File(SAVE_PATH, FILE_WRITE)
     if not file or not file:IsOpen() then
@@ -339,10 +360,10 @@ function Service.Start()
     local saved = ReadSave()
     localSaveExisted_ = saved ~= nil
     if saved then
-        avatar_, frame_, frameProgress_ = saved.avatar, saved.frame, saved.frameProgress
+        avatar_, frame_, frameExpiry_ = saved.avatar, saved.frame, saved.frameExpiry
         stats_, records_ = saved.stats, saved.records
     else
-        avatar_, frame_, frameProgress_ = Avatars.DEFAULT_ID, Frames.DEFAULT_ID, {}
+        avatar_, frame_, frameExpiry_ = Avatars.DEFAULT_ID, Frames.DEFAULT_ID, {}
         stats_, records_ = NewStats(), {}
     end
     -- 首次使用时用当前余额作为历史最高余额，避免主页显示 0。
@@ -398,11 +419,33 @@ function Service.SetAvatar(id)
 end
 
 -- ============================================================================
--- 头像框
+-- 会员头像框：看一次广告周租 7 天，可续租；到期自动回到无框
 -- ============================================================================
+
+---@param id string
+---@return integer 剩余秒数，0 表示未开通或已到期
+function Service.GetFrameRemainingSeconds(id)
+    local definition = Frames.Get(id)
+    if not definition or definition.id == Frames.DEFAULT_ID then return 0 end
+    return math.max(0, (frameExpiry_[id] or 0) - os.time())
+end
+
+---@param id string
+---@return integer 剩余天数，0 表示未开通或已到期
+function Service.GetFrameRemainingDays(id)
+    local seconds = Service.GetFrameRemainingSeconds(id)
+    if seconds <= 0 then return 0 end
+    return math.ceil(seconds / 86400)
+end
 
 ---@return string
 function Service.GetFrame()
+    -- 会员到期后自动回到无框，并同步云端展示。
+    if frame_ ~= Frames.DEFAULT_ID and Service.GetFrameRemainingSeconds(frame_) <= 0 then
+        frame_ = Frames.DEFAULT_ID
+        Save()
+        PushFrame(frame_)
+    end
     return frame_
 end
 
@@ -411,22 +454,14 @@ function Service.GetFrameDefinition()
     return Frames.Get(frame_) or Frames.Get(Frames.DEFAULT_ID) --[[@as AvatarFrameDefinition]]
 end
 
---- 是否已解锁：广告次数为 0 的默认框始终可用。
+--- 是否处于会员有效期内：广告次数为 0 的默认框始终可用。
 ---@param id string
 ---@return boolean
 function Service.IsFrameUnlocked(id)
     local definition = Frames.Get(id)
     if not definition then return false end
     if definition.adViews <= 0 then return true end
-    return (frameProgress_[id] or 0) >= definition.adViews
-end
-
----@param id string
----@return integer
-function Service.GetFrameProgress(id)
-    local definition = Frames.Get(id)
-    if not definition or definition.adViews <= 0 then return 0 end
-    return frameProgress_[id] or 0
+    return Service.GetFrameRemainingSeconds(id) > 0
 end
 
 ---@param id string
@@ -435,7 +470,7 @@ end
 function Service.SetFrame(id)
     local definition = Frames.Get(id)
     if not definition then return false, "未知头像框" end
-    if not Service.IsFrameUnlocked(id) then return false, "尚未解锁该头像框，先看广告解锁吧" end
+    if not Service.IsFrameUnlocked(id) then return false, "会员头像框已到期，看广告续租 7 天" end
     if id == frame_ then return true, "头像框未变化" end
     local previous = frame_
     frame_ = id
@@ -444,31 +479,33 @@ function Service.SetFrame(id)
         return false, "本地存档写入失败，头像框未保存"
     end
     PushFrame(id)
-    return true, definition.id == Frames.DEFAULT_ID and "已取消头像框" or ("已装备头像框：" .. definition.name)
+    return true, definition.id == Frames.DEFAULT_ID and "已取消头像框" or ("已装备会员头像框：" .. definition.name)
 end
 
---- 完整观看一次激励广告：进度 +1，达标后自动解锁并装备。
+--- 完整观看一次激励广告：开通或续租 7 天，并自动装备。
 ---@param id string
 ---@return boolean ok
 ---@return string message
 function Service.WatchFrameAd(id)
     local definition = Frames.Get(id)
     if not definition or definition.id == Frames.DEFAULT_ID then return false, "该头像框无需解锁" end
-    if Service.IsFrameUnlocked(id) then return true, "该头像框已解锁" end
-    local previousProgress = frameProgress_[id] or 0
+    local now = os.time()
+    local previousExpiry = frameExpiry_[id]
     local previousFrame = frame_
-    frameProgress_[id] = math.min(previousProgress + 1, definition.adViews)
-    local unlocked = frameProgress_[id] >= definition.adViews
-    if unlocked then frame_ = id end
+    local base = math.max(now, previousExpiry or 0)
+    frameExpiry_[id] = base + FrameRentSeconds(definition)
+    frame_ = id
     if not Save() then
-        frameProgress_[id] = previousProgress
+        frameExpiry_[id] = previousExpiry
         frame_ = previousFrame
         return false, "本地存档写入失败，头像框未保存"
     end
     PushFrame(frame_)
-    if unlocked then return true, "已解锁并装备头像框：" .. definition.name end
-    return true, string.format("「%s」解锁进度 %d/%d", definition.name,
-        frameProgress_[id], definition.adViews)
+    local days = Service.GetFrameRemainingDays(id)
+    if previousExpiry and previousExpiry > now then
+        return true, string.format("已续租会员头像框「%s」，剩余 %d 天", definition.name, days)
+    end
+    return true, string.format("已开通会员头像框「%s」，有效期 %d 天", definition.name, days)
 end
 
 -- 首次进入时从云端恢复头像；本地已有档案则以本地为准，避免覆盖战绩。

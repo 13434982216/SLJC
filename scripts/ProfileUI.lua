@@ -172,6 +172,7 @@ local function RefreshFramePicker()
     for _, item in ipairs(frameTiles_) do
         local definition = Frames.Get(item.id)
         if definition then
+            local remainingDays = ProfileService.GetFrameRemainingDays(item.id)
             local unlocked = ProfileService.IsFrameUnlocked(item.id)
             local active = equipped == item.id
             local busy = adRequest_ ~= nil and adPendingFrame_ == item.id
@@ -181,14 +182,13 @@ local function RefreshFramePicker()
                 item.status:SetText("广告播放中…")
                 item.status:SetFontColor(C.gold)
             elseif active then
-                item.status:SetText("使用中")
+                item.status:SetText(remainingDays > 0 and ("使用中 · 剩 " .. remainingDays .. " 天") or "使用中")
                 item.status:SetFontColor(C.accent)
             elseif unlocked then
-                item.status:SetText("点击装备")
+                item.status:SetText("点击装备 · 剩 " .. remainingDays .. " 天")
                 item.status:SetFontColor(C.dim)
             else
-                item.status:SetText(string.format("看广告解锁 %d/%d",
-                    ProfileService.GetFrameProgress(item.id), definition.adViews))
+                item.status:SetText("看广告周租 " .. (definition.rentDays or 7) .. " 天")
                 item.status:SetFontColor(definition.color)
             end
             local hasFrame = definition.path ~= ""
@@ -400,8 +400,10 @@ local function Identity()
                 } },
                 Text(nil, definition.tip, 9, C.faint,
                     { width = "100%", whiteSpace = "normal" }),
-                Text(nil, frameDefinition.id == Frames.DEFAULT_ID and "未佩戴头像框"
-                    or ("头像框 · " .. frameDefinition.name), 9, frameDefinition.color,
+                Text(nil, frameDefinition.id == Frames.DEFAULT_ID and "未佩戴会员头像框"
+                    or (viewingSelf_ and string.format("会员头像框 · %s · 剩 %d 天",
+                        frameDefinition.name, ProfileService.GetFrameRemainingDays(frameDefinition.id))
+                        or ("会员头像框 · " .. frameDefinition.name)), 9, frameDefinition.color,
                     { width = "100%", whiteSpace = "normal" }),
             } },
             actions,
@@ -634,7 +636,7 @@ function Page.Build(onBack, onProfileChanged)
         return panel, label
     end
     tabAvatars_, tabAvatarsLabel_ = PickerTab("profileTabAvatars", "头像", "avatars")
-    tabFrames_, tabFramesLabel_ = PickerTab("profileTabFrames", "头像框", "frames")
+    tabFrames_, tabFramesLabel_ = PickerTab("profileTabFrames", "会员头像框", "frames")
     local tabs = UI.Panel { flexDirection = "row", gap = 8, flexShrink = 0,
         children = { tabAvatars_, tabFrames_ } }
 
@@ -646,7 +648,7 @@ function Page.Build(onBack, onProfileChanged)
                     UI.Panel { width = "100%", flexDirection = "row", alignItems = "center", children = {
                         Text(nil, "形象搭配", 16, C.text, { fontWeight = "bold" }),
                         UI.Spacer(),
-                        Text(nil, "头像框需完整观看广告解锁", 9, C.dim),
+                        Text(nil, "会员头像框 · 看广告周租 7 天，可续费", 9, C.dim),
                     } },
                     tabs,
                     UI.ScrollView { id = "profilePickerScroll", width = "100%", flexShrink = 1, minHeight = 0,

@@ -58,10 +58,10 @@ local function Run()
     V.assert(ProfileService.SetAvatar("not_exists") == false, "未知头像应被拒绝")
     V.assert(ProfileService.GetAvatar() == "gold_mole", "拒绝后头像不应变化")
 
-    -- 头像框：目录唯一、默认无框、装饰框需完整看广告解锁并自动装备、随存档恢复。
+    -- 会员头像框：目录唯一、默认无框、看一次广告周租 7 天、可续租、到期回收。
     V.assert(Frames.Get(Frames.DEFAULT_ID) ~= nil, "默认头像框应存在")
     V.assert(ProfileService.GetFrame() == Frames.DEFAULT_ID, "新档案应默认无框")
-    V.assert(#Frames.List >= 7, "应提供至少 6 个广告头像框")
+    V.assert(#Frames.List >= 7, "应提供至少 6 个会员头像框")
     local frameSeen = {}
     for _, frame in ipairs(Frames.List) do
         V.assert(not frameSeen[frame.id], "头像框 id 不能重复：" .. tostring(frame.id))
@@ -69,25 +69,34 @@ local function Run()
         V.assert(type(frame.name) == "string" and frame.name ~= "", "头像框缺少名称")
         V.assert(type(frame.color) == "table", "头像框缺少强调色")
         V.assert(type(frame.adViews) == "number" and frame.adViews >= 0, "头像框广告次数非法")
+        V.assert(type(frame.rentDays) == "number" and frame.rentDays >= 0, "头像框租期非法")
         if frame.id ~= Frames.DEFAULT_ID then
             V.assert(frame.path ~= "", "装饰头像框缺少图片路径")
+            V.assert(frame.rentDays > 0, "会员头像框缺少租期")
         end
     end
     V.assert(Frames.Get("unknown_frame") == nil, "未知头像框 id 应返回 nil")
     local targetFrame = "gold_gear"
-    V.assert(ProfileService.IsFrameUnlocked(targetFrame) == false, "未看广告不应解锁装饰框")
-    V.assert(ProfileService.SetFrame(targetFrame) == false, "未解锁的框应拒绝装备")
+    V.assert(ProfileService.IsFrameUnlocked(targetFrame) == false, "未开通的会员框不应可用")
+    V.assert(ProfileService.GetFrameRemainingDays(targetFrame) == 0, "未开通时剩余天数应为 0")
+    V.assert(ProfileService.SetFrame(targetFrame) == false, "未开通的会员框应拒绝装备")
     V.assert(ProfileService.GetFrame() == Frames.DEFAULT_ID, "拒绝后不应改变头像框")
     local watched, watchMessage = ProfileService.WatchFrameAd(targetFrame)
-    V.assert(watched == true, "看广告后应解锁头像框：" .. tostring(watchMessage))
-    V.assert(ProfileService.IsFrameUnlocked(targetFrame) == true, "广告后应解锁")
-    V.assert(ProfileService.GetFrame() == targetFrame, "解锁后应自动装备")
+    V.assert(watched == true, "看广告后应开通会员头像框：" .. tostring(watchMessage))
+    V.assert(ProfileService.IsFrameUnlocked(targetFrame) == true, "广告后应处于会员有效期")
+    V.assert(ProfileService.GetFrameRemainingDays(targetFrame) >= 6, "开通后应剩余约 7 天")
+    V.assert(ProfileService.GetFrame() == targetFrame, "开通后应自动装备")
+    local beforeRenew = ProfileService.GetFrameRemainingSeconds(targetFrame)
+    V.assert(ProfileService.WatchFrameAd(targetFrame) == true, "重复观看应可续租")
+    V.assert(ProfileService.GetFrameRemainingSeconds(targetFrame) >= beforeRenew + 6 * 86400,
+        "续租后剩余时间应增加约 7 天")
     ProfileService.Stop()
     ProfileService.Start()
-    V.assert(ProfileService.GetFrame() == targetFrame, "头像框应随存档恢复")
+    V.assert(ProfileService.GetFrame() == targetFrame, "会员头像框应随存档恢复")
+    V.assert(ProfileService.IsFrameUnlocked(targetFrame) == true, "重启后会员应继续有效")
     V.assert(ProfileService.SetFrame(Frames.DEFAULT_ID) == true, "应可取消头像框")
     V.assert(ProfileService.GetFrame() == Frames.DEFAULT_ID, "取消后应回到无框")
-    V.assert(ProfileService.SetFrame(targetFrame) == true, "已解锁的框应可再次装备")
+    V.assert(ProfileService.SetFrame(targetFrame) == true, "有效期内的框应可再次装备")
 
     -- 战绩：成功 / 丢包 / 失败三种结算各记一次。
     ProfileService.RecordRun({ map = "鹰嘴坝区", mode = "机密", total = 1000, cash = 400,
@@ -148,6 +157,29 @@ local function Run()
     records = ProfileService.GetRecords()
     V.assert(#records == 12, "战绩记录应最多保留 12 条")
     V.assert(records[1].total == 14, "记录应按时间倒序保留最新一条")
+
+    local function WriteSave(data)
+        local file = File(SAVE_PATH, FILE_WRITE)
+        V.assert(file ~= nil and file:IsOpen(), "应可写入测试存档")
+        file:WriteString(cjson.encode(data))
+        file:Dispose()
+    end
+
+    -- 到期回收：已过期的会员框在重启后应自动回到无框。
+    ProfileService.Stop()
+    WriteSave({ version = 3, avatar = "gold_mole", frame = targetFrame,
+        frameExpiry = { [targetFrame] = 1 }, stats = {}, records = {} })
+    ProfileService.Start()
+    V.assert(ProfileService.GetFrame() == Frames.DEFAULT_ID, "到期会员框应自动回到无框")
+    V.assert(ProfileService.IsFrameUnlocked(targetFrame) == false, "到期会员框不应再可用")
+
+    -- 旧存档迁移：旧的永久解锁应转成从当前时间起 7 天会员。
+    ProfileService.Stop()
+    WriteSave({ version = 2, avatar = "gold_mole", frame = targetFrame,
+        frameProgress = { [targetFrame] = 1 }, stats = {}, records = {} })
+    ProfileService.Start()
+    V.assert(ProfileService.IsFrameUnlocked(targetFrame) == true, "旧永久解锁应迁移为会员")
+    V.assert(ProfileService.GetFrameRemainingDays(targetFrame) >= 6, "迁移后应剩余约 7 天")
 
     print("[玩家档案自检] 头像与战绩数据全部通过")
 end
