@@ -551,18 +551,6 @@ function CreateUI()
     end
     -- 头像同样尽力从云端恢复：换设备且本地无档案时沿用上次选择。
     ProfileService.PullCloud()
-    -- TEMP-SHOT: 验收透明房卡抠图，验证后删除。
-    if os.getenv("SHOT_ROOM") == "entry" then
-        DeploymentUI.Hide()
-        ActionMapUI.Hide()
-        RoomView.ShowEntry({
-            cardImage = "image/room_card.png",
-            remaining = 4,
-            onSwipe = function() return true, 3 end,
-            onCancel = function() end,
-            onEnter = function() end,
-        })
-    end
 end
 
 function CreateDecoderOverlay()
