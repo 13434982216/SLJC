@@ -94,13 +94,13 @@ Inventory.Items = {
         price = 4750000, slots = 0, weight = "0.02 kg", code = "CARD / 01",
         image = "image/room_card.png", cardMaxUses = 4, adGrant = true,
         cardGradient = { direction = "to-bottom", from = { 96, 26, 30, 255 }, to = { 30, 8, 10, 255 } },
-        description = "行政楼经理室的专属门禁卡，每张可使用 4 次。进入经理室时在门禁上刷一次消耗 1 次，用尽后卡自动作废。" },
+        description = "行政楼经理室的专属门禁卡，每张可使用 4 次。进入经理室时在门禁上刷一次消耗 1 次，用尽后卡自动作废。房间内物资数量与品质每局随机，收益可能有起伏。" },
     { id = "reactor_room_card", name = "反应堆总控制中心房卡", category = "item", grade = "gold", rarity = "金色",
         gridWidth = 1, gridHeight = 2, color = { 214, 178, 96, 255 },
         price = 5200000, slots = 0, weight = "0.02 kg", code = "CARD / 02",
         image = "image/reactor_room_card.png", cardMaxUses = 3, adGrant = true,
         cardGradient = { direction = "to-bottom", from = { 96, 26, 30, 255 }, to = { 30, 8, 10, 255 } },
-        description = "碧流能源站「反应堆总控制中心」的专属门禁卡，每张可使用 3 次。进入总控中心时在门禁上刷一次消耗 1 次，用尽后自动作废。总控中心内设反应堆主控保险箱、备用保险箱、主控终端、应急武器箱、可搜刮服务器与防辐射服六处独立容器；需先在碧流能源站行动（机密 / 绝密难度）中抵达地图上的红色总控入口。" },
+        description = "碧流能源站「反应堆总控制中心」的专属门禁卡，每张可使用 3 次。进入总控中心时在门禁上刷一次消耗 1 次，用尽后自动作废。总控中心内设反应堆主控保险箱、备用保险箱、主控终端、应急武器箱、可搜刮服务器与防辐射服六处独立容器；房间物资数量与品质每局随机，收益可能有起伏。需先在碧流能源站行动（机密 / 绝密难度）中抵达地图上的红色总控入口。" },
 }
 
 for level, tier in ipairs(SafeConfig.Tiers) do

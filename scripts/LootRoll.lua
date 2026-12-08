@@ -140,16 +140,28 @@ local function BoostProfile(profile, boost, pointProfile)
     if pointProfile then
         itemWeights = {}
         for key, value in pairs(profile.itemWeights) do itemWeights[key] = value end
-        local take = math.min(weights.empty or 0, boost * 3)
-        weights.empty = (weights.empty or 0) - take
-        local target = (weights.red or 0) > 0 and "red" or (weights.gold or 0) > 0 and "gold" or "purple"
-        weights[target] = (weights[target] or 0) + take
-    else
-        local shift = math.min(weights.gold or 0, boost * 4)
-        weights.gold = (weights.gold or 0) - shift
-        weights.red = (weights.red or 0) + shift
     end
-    return { rollsMin = profile.rollsMin + boost, rollsMax = profile.rollsMax + boost,
+    if boost > 0 then
+        if pointProfile then
+            local take = math.min(weights.empty or 0, boost * 3)
+            weights.empty = (weights.empty or 0) - take
+            local target = (weights.red or 0) > 0 and "red" or (weights.gold or 0) > 0 and "gold" or "purple"
+            weights[target] = (weights[target] or 0) + take
+        else
+            local shift = math.min(weights.gold or 0, boost * 4)
+            weights.gold = (weights.gold or 0) - shift
+            weights.red = (weights.red or 0) + shift
+        end
+    elseif boost < 0 then
+        -- 负向运势：最高品质权重转入空签，同时减少抽数，可能出现亏本。
+        local from = (weights.red or 0) > 0 and "red" or (weights.gold or 0) > 0 and "gold" or "purple"
+        local moved = math.min(weights[from] or 0, -boost * 4)
+        weights[from] = (weights[from] or 0) - moved
+        weights.empty = (weights.empty or 0) + moved
+    end
+    local rollsMin = math.max(1, profile.rollsMin + boost)
+    local rollsMax = math.max(rollsMin, profile.rollsMax + boost)
+    return { rollsMin = rollsMin, rollsMax = rollsMax,
         weights = weights, itemWeights = itemWeights, columns = profile.columns, rows = profile.rows }
 end
 
@@ -206,9 +218,14 @@ function LootRoll.GenerateSingleSlot(chest, round, mode, seed, boost)
         local take = math.min(weights.green or 0, extra * 3)
         weights.green = weights.green - take
         weights.gold = weights.gold + take
+    elseif extra < 0 then
+        -- 负向运势：金色权重下移到绿色，抽数减少。
+        local take = math.min(weights.gold or 0, -extra * 3)
+        weights.gold = (weights.gold or 0) - take
+        weights.green = (weights.green or 0) + take
     end
     local range = ONE_SLOT_ROLLS[modeId] or ONE_SLOT_ROLLS.normal
-    local rolls = range[1] + math.floor(rng() * (range[2] - range[1] + 1)) + extra
+    local rolls = math.max(1, range[1] + math.floor(rng() * (range[2] - range[1] + 1)) + extra)
     ---@type LootContainer
     local container = { entries = {}, columns = 8, rows = 8 }
     local occupied = {}

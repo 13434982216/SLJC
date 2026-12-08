@@ -55,6 +55,8 @@ local Session = {}
 local active_ = false
 local round_ = 0
 local seed_ = 1
+---@type RoomLuckTier?
+local roomLuck_ = nil
 local SAFE_COUNT = 4
 local CHEST_COUNT = SAFE_COUNT + #SupplyConfig.PointOrder
 -- 行动总时限：按时限内未从撤离点离开即判定撤离失败。普通 4 分钟，机密 5 分钟，绝密 6 分钟。
@@ -291,6 +293,7 @@ function Session.Begin(map, mode, seed)
     elapsed_, cash_, opened_, depositSequence_ = 0, 0, 0, 0
     loot_, collected_, openedChests_, containers_, computerSessions_ = {}, {}, {}, {}, {}
     achievementChests_ = {}
+    roomLuck_ = nil
     report_ = nil
     map_, mode_ = map or "鹰嘴坝区", mode or "普通"
     -- 时限由本局模式决定；未知模式退回普通时长。
@@ -308,8 +311,33 @@ function Session.Update(dt)
 end
 
 -- 返回本局原对象，UI 关闭/重开不能刷新箱内物资；新局 Begin 才会清空。
--- 经理室等高价值房间的掉落加成：额外抽签并把权重移向高价值物资。
-local ROOM_LOOT_BOOST = 3
+---@class RoomLuckTier
+---@field key string
+---@field threshold integer
+---@field boost integer
+
+-- 高价值房间的整房收获运势：由本局种子决定，同一局内所有房间容器共用。
+-- 22% 亏本、45% 普通、27% 丰收、6% 大丰收；重开容器不会刷新运势。
+---@type RoomLuckTier[]
+local ROOM_LUCK_TIERS = {
+    { key = "bad", threshold = 22, boost = -2 },
+    { key = "normal", threshold = 67, boost = 0 },
+    { key = "good", threshold = 94, boost = 2 },
+    { key = "jackpot", threshold = 100, boost = 4 },
+}
+
+---@return integer boost
+---@return string key
+local function GetRoomBoost()
+    if roomLuck_ then return roomLuck_.boost, roomLuck_.key end
+    local roll = (seed_ * 1664525 + 1013904223) % 100
+    local tier = ROOM_LUCK_TIERS[#ROOM_LUCK_TIERS]
+    for _, candidate in ipairs(ROOM_LUCK_TIERS) do
+        if roll < candidate.threshold then tier = candidate; break end
+    end
+    roomLuck_ = tier
+    return tier.boost, tier.key
+end
 
 ---@param chest number
 ---@return boolean
@@ -330,7 +358,9 @@ function Session.GetLoot(chest)
     if not info then return nil end
     local boost = 0
     if IsRoomContainer(chest) then
-        boost = info.lootKind == "single_slot" and 1 or ROOM_LOOT_BOOST
+        local luckBoost, luckKey = GetRoomBoost()
+        boost = luckBoost
+        print("[房间运势] " .. luckKey .. " · " .. info.name .. " 抽数修正 " .. boost)
     end
     local container
     if info.lootKind == "single_slot" then
