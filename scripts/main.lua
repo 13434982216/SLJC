@@ -875,7 +875,8 @@ end
 function FinishRoomFlow()
     if not roomFlow_ then return false end
     roomFlow_ = false
-    if ActionSession.IsActive() and not ActionSession.HasEnded() then RoomView.Show() end
+    -- 返回房间时保留玩家站位，不要拉回出生点
+    if ActionSession.IsActive() and not ActionSession.HasEnded() then RoomView.Show(true) end
     return true
 end
 

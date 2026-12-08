@@ -1583,7 +1583,8 @@ function RoomView.CancelEntry()
     HideEntry(false)
 end
 
-function RoomView.Show()
+---@param resume boolean? 从搜刮/解密界面返回时为 true，保留玩家当前位置
+function RoomView.Show(resume)
     if not built_ then RoomView.Build() end
     if visible_ then return end
     visible_ = true
@@ -1610,8 +1611,10 @@ function RoomView.Show()
     local uiRoot = UI.GetRoot()
     if uiRoot then uiRoot:SetStyle({ backgroundColor = UI_ROOT_TRANSPARENT }) end
 
-    playerX_, playerZ_ = spawnX_, spawnZ_
-    yaw_, pitch_ = 0.0, 0.0
+    if not resume then
+        playerX_, playerZ_ = spawnX_, spawnZ_
+        yaw_, pitch_ = 0.0, 0.0
+    end
     focusTarget_ = nil
     promptState_ = ""
     -- 已破解/搜刮过的柜门保持打开；完全搜空时的提示由 RefreshPrompt 处理。
