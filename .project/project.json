@@ -56,12 +56,12 @@
     "operation_id": "01a255e3-8626-7b92-8cec-c48f4c2c6575"
   },
   "metadata": {
-    "updated_at": "2026-12-09T04:51:36.904Z",
+    "updated_at": "2026-12-09T13:19:42.422Z",
     "promo_dependent_hash": "60923e6de19009a1befacfae9dc1e6d4"
   },
   "dc_publish_sync": {
     "synced": true,
-    "dcVersion": "V-20261209",
+    "dcVersion": "V-20261209-1",
     "dcStatus": "WAITING",
     "baseFields": {
       "title": "搜了就撤:我很会理包",
