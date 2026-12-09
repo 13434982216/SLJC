@@ -1098,13 +1098,12 @@ end
 -- 渲染上限只在真正进/出 3D 房间时切换，容器界面开合不触碰，避免重建渲染目标。
 local function ApplyRenderScale()
     if not mobile_ or renderScaleApplied_ then return end
-    local current = renderer:GetMaxRenderShortSide()
-    if current >= MOBILE_RENDER_SHORT_SIDE then savedShortSide_ = current end
+    savedShortSide_ = renderer:GetMaxRenderShortSide()
     renderScaleApplied_ = true
     renderer:SetMaxRenderShortSide(MOBILE_RENDER_SHORT_SIDE)
 end
 
--- 恢复原生上限时也要处理“原本就是 0”的情况：0 表示不限制，必须显式写回 0。
+-- 0 表示不限制，必须显式写回原值（包括原本就是 0 的情况）。
 local function RestoreRenderScale()
     if not mobile_ or not renderScaleApplied_ then return end
     renderScaleApplied_ = false
@@ -1310,6 +1309,7 @@ function RoomView.Configure(options)
     if configuredKey_ ~= roomKey_ then
         configuredKey_ = roomKey_
         if visible_ then RoomView.Hide(true) end
+        RestoreRenderScale()
         ReleaseScene()
     end
     if title_ then title_:SetText(titleText_) end
