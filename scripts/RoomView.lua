@@ -203,6 +203,7 @@ local sceneView_ = nil
 local viewportAttached_ = false
 local renderScaleApplied_ = false
 local savedShortSide_ = 0
+local savedViewMask_ = 0xFFFFFFFF
 
 local prevMaxFps_ = 0
 local fpsLimited_ = false
@@ -1114,7 +1115,7 @@ end
 local function AttachViewport()
     if not scene_ or not sceneView_ then return false end
     scene_:SetUpdateEnabled(true)
-    if camera_ then camera_.viewMask = VIEW_MASK_ALL end
+    if camera_ then camera_.viewMask = savedViewMask_ or 0xFFFFFFFF end
     if viewportAttached_ then return true end
     renderer:SetViewport(0, sceneView_)
     viewportAttached_ = true
@@ -1126,7 +1127,10 @@ end
 -- 这样返回房间时不需要重新分配渲染目标（移动端退出容器卡顿的主因）。
 local function SuspendViewport()
     if not viewportAttached_ then return end
-    if camera_ then camera_.viewMask = 0 end
+    if camera_ then
+        savedViewMask_ = camera_:GetViewMask()
+        camera_.viewMask = 0
+    end
     if scene_ then scene_:SetUpdateEnabled(false) end
 end
 
