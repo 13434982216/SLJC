@@ -582,18 +582,6 @@ function CreateUI()
     end
     -- 头像同样尽力从云端恢复：换设备且本地无档案时沿用上次选择。
     ProfileService.PullCloud()
-    local shotPage = "room_entry"
-    print("[截图钩子] shotPage=" .. tostring(shotPage))
-    if shotPage == "trade_item" then
-        DeploymentUI.Hide()
-        TradeUI.Show("buy")
-        TradeUI.SelectCategory("item")
-    elseif shotPage == "room_entry" then
-        DeploymentUI.Hide()
-        RoomView.Configure({ key = "office", title = "鹰嘴坝区 · 行政楼经理室", label = "经理室",
-            safeChests = { 37, 38 }, computerChest = 39, weaponChest = 40, coatChest = 41 })
-        RoomView.ShowEntry({ cardImage = "image/room_card.png", remaining = 4 })
-    end
 end
 
 function CreateDecoderOverlay()
