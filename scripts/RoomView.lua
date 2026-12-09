@@ -193,6 +193,8 @@ local isLootOpened_ = function(chest) return false end
 local titleText_ = "行政楼 · 经理室"
 local playerX_, playerZ_ = SPAWN_X, SPAWN_Z
 local yaw_, pitch_ = 0.0, 0.0
+-- 视角/位置变化只标记脏，由 Update 统一写回相机；滑动环视即使没移动也必须生效。
+local cameraDirty_ = true
 local promptState_ = ""
 local clock_ = 0.0
 
@@ -1180,6 +1182,18 @@ local function ApplyCamera()
     if not cameraNode_ then return end
     cameraNode_.position = Vector3(playerX_, EYE_HEIGHT, playerZ_)
     cameraNode_.rotation = Quaternion(yaw_, Vector3.UP) * Quaternion(pitch_, Vector3.RIGHT)
+    cameraDirty_ = false
+end
+
+-- 所有视角输入（鼠标拖动 / 触摸滑动）都走这里：只改角度并置脏，位置无关。
+---@param deltaYaw number
+---@param deltaPitch number
+local function RotateView(deltaYaw, deltaPitch)
+    if deltaYaw == 0 and deltaPitch == 0 then return end
+    yaw_ = yaw_ + deltaYaw
+    pitch_ = Clamp(pitch_ + deltaPitch, -PITCH_LIMIT, PITCH_LIMIT)
+    cameraDirty_ = true
+    idleTime_ = 0.0
 end
 
 ---@param x number
@@ -1198,6 +1212,10 @@ end
 local function TargetOpened(target)
     if target.kind == "loot" then
         return isLootOpened_(target.chest) or isSafeSearched_(target.chest) or isSafeCleared_(target.chest)
+    end
+    if target.kind == "computer" then
+        -- 电脑没有“搜刮完”的状态，解密成功即可视为已处理。
+        return isComputerUnlocked_(target.chest) or isSafeOpened_(target.chest) or isSafeSearched_(target.chest)
     end
     return isSafeOpened_(target.chest) or isSafeSearched_(target.chest)
 end
@@ -1547,8 +1565,7 @@ function RoomView.Build(onClose, options)
             regionPreset = "right_half", sensitivity = 0.18,
             on_look = function(deltaYaw, deltaPitch)
                 if not visible_ or loading_ then return end
-                yaw_ = yaw_ + deltaYaw
-                pitch_ = Clamp(pitch_ + deltaPitch, -PITCH_LIMIT, PITCH_LIMIT)
+                RotateView(deltaYaw, deltaPitch)
             end,
         })
         lookArea_:setVisible(false)
@@ -1676,6 +1693,7 @@ function RoomView.Show(resume)
     if not resume then
         playerX_, playerZ_ = spawnX_, spawnZ_
         yaw_, pitch_ = 0.0, 0.0
+        cameraDirty_ = true
     end
     focusTarget_ = nil
     promptState_ = ""
@@ -1763,6 +1781,21 @@ function RoomView.IsVisible()
     return visible_
 end
 
+-- 供调试/自动化检查当前视角；不参与游戏逻辑。
+---@return number yaw
+---@return number pitch
+function RoomView.GetViewAngles()
+    return yaw_, pitch_
+end
+
+-- 供调试/自动化模拟一次视角输入；真实输入走同一函数。
+---@param deltaYaw number
+---@param deltaPitch number
+function RoomView.RotateViewForTest(deltaYaw, deltaPitch)
+    if not visible_ or loading_ then return end
+    RotateView(deltaYaw, deltaPitch)
+end
+
 function RoomView.Interact()
     local target = visible_ and focusTarget_ or nil
     if not target then return end
@@ -1819,9 +1852,7 @@ function RoomView.Update(dt)
 
     -- 桌面端视角：按住左键拖动。移动端由 TouchLookArea 处理。
     if not mobile_ and input:GetMouseButtonDown(MOUSEB_LEFT) then
-        yaw_ = yaw_ + input.mouseMoveX * MOUSE_SENSITIVITY
-        pitch_ = Clamp(pitch_ + input.mouseMoveY * MOUSE_SENSITIVITY, -PITCH_LIMIT, PITCH_LIMIT)
-        idleTime_ = 0.0
+        RotateView(input.mouseMoveX * MOUSE_SENSITIVITY, input.mouseMoveY * MOUSE_SENSITIVITY)
     end
 
     local moveForward, moveStrafe = 0.0, 0.0
@@ -1851,9 +1882,11 @@ function RoomView.Update(dt)
         if not Blocked(nextX, playerZ_) then playerX_ = nextX end
         local nextZ = Clamp(playerZ_ + dz, -limitZ, limitZ)
         if not Blocked(playerX_, nextZ) then playerZ_ = nextZ end
-        ApplyCamera()
+        cameraDirty_ = true
         idleTime_ = 0.0
     end
+
+    if cameraDirty_ then ApplyCamera() end
 
     -- 选取最近的交互目标（保险箱/电脑），靠近才显示对应动作。
     local nearest, nearestDist = nil, SAFE_INTERACT_DISTANCE * SAFE_INTERACT_DISTANCE
@@ -1881,10 +1914,10 @@ function RoomView.Update(dt)
         screenMat_:SetShaderParameter("MatEmissiveColor",
             Variant(Color(0.10 * pulse, 1.0 * pulse, 0.68 * pulse)))
     end
-    -- 可搜刮容器表面呼吸高亮：未搜刮时整体发光，搜刮后熄灭。
+    -- 可搜刮容器表面呼吸高亮：只提示还没处理过的目标，已打开/已搜过的都不再闪烁。
     local highlightPulse = 0.5 + 0.5 * math.sin(clock_ * 3.2)
     for _, target in ipairs(targets_) do
-        local active = not isSafeCleared_(target.chest)
+        local active = not TargetOpened(target) and not isSafeCleared_(target.chest)
         local intensity = active and (0.15 + 0.85 * highlightPulse) or 0.0
         for _, highlight in ipairs(target.highlights) do
             local base = highlight.baseDiffuse
