@@ -1781,32 +1781,6 @@ function RoomView.IsVisible()
     return visible_
 end
 
--- 供调试/自动化检查当前视角；不参与游戏逻辑。
----@return number yaw
----@return number pitch
-function RoomView.GetViewAngles()
-    return yaw_, pitch_
-end
-
--- 供调试/自动化模拟一次视角输入；真实输入走同一函数。
----@param deltaYaw number
----@param deltaPitch number
-function RoomView.RotateViewForTest(deltaYaw, deltaPitch)
-    if not visible_ or loading_ then return end
-    RotateView(deltaYaw, deltaPitch)
-end
-
--- 供调试/自动化读取各目标的高亮材质；按 targets_ 顺序返回。
----@return {material: Material}[]
-function RoomView.GetHighlightsForTest()
-    local result = {}
-    for index, target in ipairs(targets_) do
-        local highlight = target.highlights[1]
-        if highlight then result[index] = { material = highlight.mat } end
-    end
-    return result
-end
-
 function RoomView.Interact()
     local target = visible_ and focusTarget_ or nil
     if not target then return end
