@@ -85,6 +85,8 @@ local achievementChests_ = {}
 local containers_ = {}
 ---@type table<number, MorseSession>
 local computerSessions_ = {}
+-- 本局房卡门禁是否已刷开；Begin 时按新局重置。
+local roomUnlocked_ = false
 ---@type ActionReport?
 local report_ = nil
 
@@ -232,6 +234,16 @@ function Session.CanSearch(chest)
     return state ~= nil and state.stage == "success"
 end
 
+-- 房卡门禁在本局内只需刷一次：离开 3D 房间再回来直接放行，不再消耗房卡次数。
+---@return boolean
+function Session.IsRoomUnlocked()
+    return active_ and roomUnlocked_
+end
+
+function Session.MarkRoomUnlocked()
+    roomUnlocked_ = true
+end
+
 local function MarkOpened(chest)
     if openedChests_[chest] then return end
     openedChests_[chest] = true
@@ -293,6 +305,7 @@ function Session.Begin(map, mode, seed)
     elapsed_, cash_, opened_, depositSequence_ = 0, 0, 0, 0
     loot_, collected_, openedChests_, containers_, computerSessions_ = {}, {}, {}, {}, {}
     achievementChests_ = {}
+    roomUnlocked_ = false
     roomLuck_ = nil
     report_ = nil
     map_, mode_ = map or "鹰嘴坝区", mode or "普通"

@@ -196,7 +196,14 @@ local yaw_, pitch_ = 0.0, 0.0
 local promptState_ = ""
 local clock_ = 0.0
 
-local prevShortSide_ = 0
+-- 3D 视口按“房间会话”复用：同一局内反复开关容器只切换视口，
+-- 不反复改 SetMaxRenderShortSide（那会重建后台渲染目标，移动端表现为退出容器卡顿）。
+---@type Viewport?
+local sceneView_ = nil
+local viewportAttached_ = false
+local renderScaleApplied_ = false
+local savedShortSide_ = 0
+
 local prevMaxFps_ = 0
 local fpsLimited_ = false
 local fpsConfigured_ = false
@@ -1082,7 +1089,59 @@ local function EnsureScene()
     camera_.fov = 68.0
     camera_.nearClip = 0.05
     camera_.farClip = 60.0
+    -- 视口只建一次；进入/离开容器复用同一个 Viewport 对象。
+    sceneView_ = Viewport:new(scene_ --[[@as Scene]], camera_)
     print("[房卡房间] 3D 场景已创建：" .. roomLabel_)
+end
+
+-- 渲染上限只在真正进/出 3D 房间时切换，容器界面开合不触碰，避免重建渲染目标。
+local function ApplyRenderScale()
+    if not mobile_ or renderScaleApplied_ then return end
+    local current = renderer:GetMaxRenderShortSide()
+    if current >= MOBILE_RENDER_SHORT_SIDE then savedShortSide_ = current end
+    renderScaleApplied_ = true
+    renderer:SetMaxRenderShortSide(MOBILE_RENDER_SHORT_SIDE)
+end
+
+-- 恢复原生上限时也要处理“原本就是 0”的情况：0 表示不限制，必须显式写回 0。
+local function RestoreRenderScale()
+    if not mobile_ or not renderScaleApplied_ then return end
+    renderScaleApplied_ = false
+    renderer:SetMaxRenderShortSide(savedShortSide_)
+    savedShortSide_ = 0
+end
+
+local function AttachViewport()
+    if not scene_ or not sceneView_ then return false end
+    if viewportAttached_ then return true end
+    renderer:SetViewport(0, sceneView_)
+    viewportAttached_ = true
+    ApplyRenderScale()
+    return true
+end
+
+local function DetachViewport()
+    if viewportAttached_ then
+        renderer:SetNumViewports(0)
+        viewportAttached_ = false
+    end
+end
+
+-- 丢弃场景时必须先解绑视口，再显式 Dispose，避免把销毁推迟到某次 GC。
+local function ReleaseScene()
+    DetachViewport()
+    sceneView_ = nil
+    if scene_ then
+        scene_:Dispose()
+        scene_ = nil
+    end
+    camera_, cameraNode_ = nil, nil
+    targets_ = {}
+    focusTarget_ = nil
+    screenMat_ = nil
+    loading_ = false
+    promptState_ = ""
+    fpsConfigured_, fpsLimited_ = false, false
 end
 
 ---@param limited boolean
@@ -1237,14 +1296,7 @@ function RoomView.Configure(options)
     if configuredKey_ ~= roomKey_ then
         configuredKey_ = roomKey_
         if visible_ then RoomView.Hide(true) end
-        renderer:SetNumViewports(0)
-        scene_ = nil
-        camera_ = nil
-        cameraNode_ = nil
-        targets_ = {}
-        focusTarget_ = nil
-        loading_ = false
-        promptState_ = ""
+        ReleaseScene()
     end
     if title_ then title_:SetText(titleText_) end
     print("[房卡房间] 已配置房间：" .. roomKey_ .. " / " .. titleText_)
@@ -1601,11 +1653,7 @@ function RoomView.Show(resume)
         end
     else
         if loadingPanel_ then loadingPanel_:Hide() end
-        renderer:SetViewport(0, Viewport:new(scene_ --[[@as Scene]], camera_ --[[@as Camera]]))
-        if mobile_ then
-            prevShortSide_ = renderer:GetMaxRenderShortSide()
-            renderer:SetMaxRenderShortSide(MOBILE_RENDER_SHORT_SIDE)
-        end
+        AttachViewport()
     end
 
     local uiRoot = UI.GetRoot()
@@ -1650,7 +1698,7 @@ function RoomView.Show(resume)
     print("[房卡房间] 刷房卡进入 3D " .. roomLabel_)
 end
 
----@param silent boolean?
+---@param silent boolean? 静默隐藏用于进入容器界面：只解绑视口，不重建渲染目标
 function RoomView.Hide(silent)
     if not visible_ then return end
     visible_ = false
@@ -1662,8 +1710,9 @@ function RoomView.Hide(silent)
         lookArea_:setEnabled(false)
         lookArea_:setVisible(false)
     end
-    renderer:SetNumViewports(0)
-    if mobile_ and prevShortSide_ > 0 then renderer:SetMaxRenderShortSide(prevShortSide_) end
+    DetachViewport()
+    -- 进容器再返回时保持 640 上限，避免开合容器反复重建后台渲染目标（移动端卡顿来源）。
+    if not silent then RestoreRenderScale() end
     RestoreFrameRate()
     loading_ = false
     if loadingPanel_ then loadingPanel_:Hide() end
@@ -1672,6 +1721,23 @@ function RoomView.Hide(silent)
     if root_ then root_:Hide() end
     if not silent then onClose_() end
     print("[房卡房间] 离开 3D " .. roomLabel_)
+end
+
+-- 房间会话结束（撤离/超时）：恢复渲染设置并释放 3D 场景，避免占用显存。
+-- 可重复调用：没有场景与门禁时直接返回。
+function RoomView.EndSession()
+    if not scene_ and not entryActive_ and not visible_ then return end
+    if visible_ then RoomView.Hide(true) end
+    if entryActive_ then
+        entryActive_, entryState_ = false, "waiting"
+        if entryPanel_ then entryPanel_:Hide() end
+        if root_ then root_:Hide() end
+        entryOptions_ = nil
+    end
+    RestoreRenderScale()
+    RestoreFrameRate()
+    ReleaseScene()
+    print("[房卡房间] 房间会话结束，已释放 3D 场景")
 end
 
 function RoomView.IsVisible()
@@ -1697,11 +1763,7 @@ local function UpdateLoading(dt)
     -- 先让加载页完整渲染一帧，再同步创建 3D 场景；此时加载页会停在这一帧直到建完。
     if scene_ == nil and loadElapsed_ >= 0.08 then
         EnsureScene()
-        renderer:SetViewport(0, Viewport:new(scene_ --[[@as Scene]], camera_ --[[@as Camera]]))
-        if mobile_ then
-            prevShortSide_ = renderer:GetMaxRenderShortSide()
-            renderer:SetMaxRenderShortSide(MOBILE_RENDER_SHORT_SIDE)
-        end
+        AttachViewport()
         ApplyCamera()
     end
     local target = scene_ and 1.0 or math.min(0.86, loadElapsed_ * 1.7)

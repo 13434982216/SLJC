@@ -356,6 +356,25 @@ function CreateUI()
         local cardName = card and card.name or "房卡"
         local cardImage = (card and card.image) or "image/room_card.png"
         local uses = Inventory:GetCardUses(cardId) or 0
+        local function EnterRoom()
+            RoomView.Configure({
+                key = room.layout or "office",
+                title = room.title,
+                label = room.label or "经理室",
+                safeChests = { room.chest, room.safe2 or (room.chest + 1) },
+                computerChest = room.computer or (room.chest + 2),
+                weaponChest = room.weaponCase or (room.chest + 3),
+                coatChest = room.coat or (room.chest + 4),
+                serverChest = room.server,
+            })
+            ActionMapUI.Hide()
+            RoomView.Show()
+        end
+        -- 本局已刷开过这扇门：直接回到房间，不再重复消耗房卡。
+        if ActionSession.IsRoomUnlocked() then
+            EnterRoom()
+            return
+        end
         if uses < 1 then
             UI.Toast.Show("「" .. (room.label or "房间") .. "」门禁需要「" .. cardName
                 .. "」· 可在交易行购买", { duration = 4, variant = "error" })
@@ -377,6 +396,7 @@ function CreateUI()
             remaining = uses,
             onSwipe = function()
                 local ok, _, left = Inventory:UseRoomCard(cardId)
+                if ok then ActionSession.MarkRoomUnlocked() end
                 return ok, left
             end,
             onCancel = function() ActionMapUI.Show() end,
@@ -1033,8 +1053,8 @@ function HandleUpdate(eventType, eventData)
         ActionSession.Update(dt)
         if ActionSession.IsTimeUp() then FailAction() end
     end
-    -- 行动结束（超时/撤离）时自动收起 3D 经理室，避免场景盖住结算界面。
-    if RoomView.IsVisible() and ActionSession.HasEnded() then RoomView.Hide() end
+    -- 行动结束（超时/撤离）时释放 3D 房间会话，避免场景盖住结算界面并继续占显存。
+    if ActionSession.HasEnded() then RoomView.EndSession() end
     UpdateRaidHud()
     ExtractionUI.UpdateLayout()
     ComputerUI.Update(dt)
