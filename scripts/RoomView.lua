@@ -1115,7 +1115,7 @@ end
 local function AttachViewport()
     if not scene_ or not sceneView_ then return false end
     scene_:SetUpdateEnabled(true)
-    if camera_ then camera_.viewMask = savedViewMask_ or 0xFFFFFFFF end
+    if camera_ then camera_.viewMask = savedViewMask_ end
     if viewportAttached_ then return true end
     renderer:SetViewport(0, sceneView_)
     viewportAttached_ = true
@@ -1153,9 +1153,9 @@ local function ReleaseScene()
     targets_ = {}
     focusTarget_ = nil
     screenMat_ = nil
+    savedViewMask_ = 0xFFFFFFFF
     loading_ = false
     promptState_ = ""
-    fpsConfigured_, fpsLimited_ = false, false
 end
 
 ---@param limited boolean
