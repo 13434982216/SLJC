@@ -1113,11 +1113,21 @@ end
 
 local function AttachViewport()
     if not scene_ or not sceneView_ then return false end
+    scene_:SetUpdateEnabled(true)
+    if camera_ then camera_.viewMask = VIEW_MASK_ALL end
     if viewportAttached_ then return true end
     renderer:SetViewport(0, sceneView_)
     viewportAttached_ = true
     ApplyRenderScale()
     return true
+end
+
+-- 进入容器界面：视口与渲染目标都保留，只让相机不绘制任何物体。
+-- 这样返回房间时不需要重新分配渲染目标（移动端退出容器卡顿的主因）。
+local function SuspendViewport()
+    if not viewportAttached_ then return end
+    if camera_ then camera_.viewMask = 0 end
+    if scene_ then scene_:SetUpdateEnabled(false) end
 end
 
 local function DetachViewport()
@@ -1710,9 +1720,14 @@ function RoomView.Hide(silent)
         lookArea_:setEnabled(false)
         lookArea_:setVisible(false)
     end
-    DetachViewport()
-    -- 进容器再返回时保持 640 上限，避免开合容器反复重建后台渲染目标（移动端卡顿来源）。
-    if not silent then RestoreRenderScale() end
+    -- 进容器：保留视口与渲染目标，只停止绘制房间内容（不重建渲染目标）；
+    -- 回地图：彻底解绑视口并恢复渲染上限。
+    if silent then
+        SuspendViewport()
+    else
+        DetachViewport()
+        RestoreRenderScale()
+    end
     RestoreFrameRate()
     loading_ = false
     if loadingPanel_ then loadingPanel_:Hide() end
