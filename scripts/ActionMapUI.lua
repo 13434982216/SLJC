@@ -305,7 +305,7 @@ local function CreateRoomMarker()
                         borderWidth = 1, borderColor = ROOM_RED_INNER },
                 } },
         } }
-    AddEffects(marker, icon, "roomPoint", ROOM_RED)
+    AddEffects(marker, icon, "roomPoint", ROOM_RED, "room")
     return marker
 end
 
@@ -410,6 +410,8 @@ local function RefreshClearedStates()
                 IsSafeCleared(safe), ApplySafeCleared)
         end
     end
+    -- 房卡入口沿用同一套脉动：本局刷开过门禁后就不再闪烁，避免重复吸引注意力。
+    clearedStates_["room"] = Session.IsRoomUnlocked()
 end
 
 -- 丢包撤离确认弹窗：明确列出背包损失，确认后才结束本局，取消按钮或 Esc 关闭。
