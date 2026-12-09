@@ -582,7 +582,7 @@ function CreateUI()
     end
     -- 头像同样尽力从云端恢复：换设备且本地无档案时沿用上次选择。
     ProfileService.PullCloud()
-    local shotPage = "trade_item"
+    local shotPage = "room_entry"
     print("[截图钩子] shotPage=" .. tostring(shotPage))
     if shotPage == "trade_item" then
         DeploymentUI.Hide()
