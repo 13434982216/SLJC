@@ -297,6 +297,63 @@ local function AddInstances(parent, name, modelPath, mat, instances)
     end
 end
 
+-- 屏幕界面材质：不受灯光影响、直接显示生成的界面图，避免暗房间把屏幕压黑。
+---@param uri string
+---@return Material?
+local function ScreenUIMaterial(uri)
+    local texture = cache:GetResource("Texture2D", uri)
+    if not texture then
+        print("[总控中心] 屏幕贴图缺失：" .. uri)
+        return nil
+    end
+    local mat = Material:new()
+    mat:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlit.xml"))
+    mat:SetTexture(TU_DIFFUSE, texture)
+    -- DiffUnlit 默认 MatDiffColor 是 0.6，会压暗贴图，这里必须设成纯白。
+    mat:SetShaderParameter("MatDiffColor", Variant(Color(1.0, 1.0, 1.0, 1.0)))
+    mat.cullMode = CULL_NONE
+    return mat
+end
+
+-- 在屏幕前方贴一块显示界面图的四边形：本地 XY 平面、正面朝 -Z，贴图不镜像。
+---@param parent Node
+---@param name string
+---@param width number
+---@param height number
+---@param pos Vector3
+---@param rot Quaternion?
+---@param mat Material
+---@param localZ number
+---@return Node
+local function AddScreenQuad(parent, name, width, height, pos, rot, mat, localZ)
+    local node = parent:CreateChild(name)
+    node.position = pos
+    if rot then node.rotation = rot end
+    local geo = node:CreateComponent("CustomGeometry")
+    geo:BeginGeometry(0, TRIANGLE_LIST)
+    local hw, hh = width / 2, height / 2
+    ---@param x number
+    ---@param y number
+    ---@param u number
+    ---@param v number
+    local function AddVertex(x, y, u, v)
+        geo:DefineVertex(Vector3(x, y, localZ))
+        geo:DefineNormal(Vector3(0, 0, -1))
+        geo:DefineTexCoord(Vector2(u, v))
+    end
+    -- 左下 - 右下 - 右上，左下 - 右上 - 左上；UV 原点在左上。
+    AddVertex(-hw, -hh, 0, 1)
+    AddVertex(hw, -hh, 1, 1)
+    AddVertex(hw, hh, 1, 0)
+    AddVertex(-hw, -hh, 0, 1)
+    AddVertex(hw, hh, 1, 0)
+    AddVertex(-hw, hh, 0, 0)
+    geo:Commit()
+    geo:SetMaterial(mat)
+    geo.castShadows = false
+    return node
+end
+
 -- 按原保险箱图片搭建：墨绿柜体、上下铜饰条、中央铜面板、绿色屏幕与圆盘密码锁。
 ---@param scene Scene
 ---@param name string
@@ -923,13 +980,25 @@ local function BuildReactorScene(scene)
     AddBox(scene, "ReactorConsoleBase", Vector3(4.7, 0.85, 0.85), Vector3(0, 0.44, 6.45), consoleBodyMat)
     AddBox(scene, "ReactorConsoleTop", Vector3(4.9, 0.10, 1.05), Vector3(0, 0.90, 6.35), steelMat)
     AddBox(scene, "ReactorConsoleLip", Vector3(4.9, 0.06, 0.06), Vector3(0, 0.96, 5.86), hazardMat)
-    for index, x in ipairs({ -1.6, 0.0, 1.6 }) do
+    ---@type {x:number, uri:string}[]
+    local monitorSpecs = {
+        { x = -1.6, uri = "image/reactor_ui_core.png" },
+        { x = 0.0, uri = "image/reactor_ui_coolant.png" },
+        { x = 1.6, uri = "image/reactor_ui_power.png" },
+    }
+    for index, spec in ipairs(monitorSpecs) do
+        local uiMat = ScreenUIMaterial(spec.uri)
+        -- 有界面图时监视器本体当深色边框，界面图贴在它前方；缺图时退回原来的青色屏。
         AddBox(scene, "ReactorMonitor" .. index, Vector3(1.42, 0.86, 0.06),
-            Vector3(x, 1.55, 6.86), cyanMat, Quaternion(-12, 0, 0))
+            Vector3(spec.x, 1.55, 6.86), uiMat and darkMetal or cyanMat, Quaternion(-12, 0, 0))
+        if uiMat then
+            AddScreenQuad(scene, "ReactorMonitorUI" .. index, 1.40, 0.7875,
+                Vector3(spec.x, 1.55, 6.86), Quaternion(-12, 0, 0), uiMat, -0.034)
+        end
         AddBox(scene, "ReactorMonitorFrame" .. index, Vector3(1.52, 0.96, 0.04),
-            Vector3(x, 1.55, 6.90), darkMetal, Quaternion(-12, 0, 0))
+            Vector3(spec.x, 1.55, 6.90), darkMetal, Quaternion(-12, 0, 0))
         AddBox(scene, "ReactorMonitorGlow" .. index, Vector3(1.18, 0.06, 0.02),
-            Vector3(x, 1.20, 6.80), hazardMat, Quaternion(-12, 0, 0))
+            Vector3(spec.x, 1.20, 6.80), hazardMat, Quaternion(-12, 0, 0))
     end
     -- 台面上的操作件：键盘、旋钮与指示灯。
     for index, x in ipairs({ -1.7, -0.6, 0.6, 1.7 }) do
@@ -941,11 +1010,36 @@ local function BuildReactorScene(scene)
             Vector3(x - 0.30, 1.0, 6.04), (index % 2 == 0) and redLedMat or screenMat)
     end
     -- 上方反应堆状态大屏，边框与分格。
+    ---@type {x:number, uri:string}[]
+    local statusSpecs = {
+        { x = -1.52, uri = "image/reactor_ui_status_a.png" },
+        { x = 0.0, uri = "image/reactor_ui_status_b.png" },
+        { x = 1.52, uri = "image/reactor_ui_status_c.png" },
+    }
+    ---@type (Material|nil)[]
+    local statusMats = {}
+    local hasStatusUI = true
+    for _, spec in ipairs(statusSpecs) do
+        local mat = ScreenUIMaterial(spec.uri)
+        statusMats[#statusMats + 1] = mat
+        if not mat then hasStatusUI = false end
+    end
     AddBox(scene, "ReactorStatusFrame", Vector3(4.9, 1.34, 0.08), Vector3(0, 2.62, hd - 0.16), darkMetal)
-    AddBox(scene, "ReactorStatusScreen", Vector3(4.6, 1.08, 0.04), Vector3(0, 2.62, hd - 0.21), cyanMat)
-    for index, x in ipairs({ -2.1, -0.7, 0.7, 2.1 }) do
-        AddBox(scene, "ReactorStatusBar" .. index, Vector3(0.42, 0.72, 0.02),
-            Vector3(x, 2.62, hd - 0.24), screenMat)
+    AddBox(scene, "ReactorStatusScreen", Vector3(4.6, 1.08, 0.04), Vector3(0, 2.62, hd - 0.21),
+        hasStatusUI and cavityMat or cyanMat)
+    if hasStatusUI then
+        for index, spec in ipairs(statusSpecs) do
+            local uiMat = statusMats[index]
+            if uiMat then
+                AddScreenQuad(scene, "ReactorStatusUI" .. index, 1.50, 0.84375,
+                    Vector3(spec.x, 2.62, hd - 0.21), nil, uiMat, -0.023)
+            end
+        end
+    else
+        for index, x in ipairs({ -2.1, -0.7, 0.7, 2.1 }) do
+            AddBox(scene, "ReactorStatusBar" .. index, Vector3(0.42, 0.72, 0.02),
+                Vector3(x, 2.62, hd - 0.24), screenMat)
+        end
     end
     AddBox(scene, "ReactorStatusTitle", Vector3(3.2, 0.10, 0.02), Vector3(0, 3.10, hd - 0.24), hazardMat)
 
