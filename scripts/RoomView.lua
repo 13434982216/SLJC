@@ -1654,15 +1654,15 @@ local function BuildLaunchScene(scene)
     -- 星空与月亮：远景点缀，让窗外不是一块纯黑。
     local starMat = Pbr(Color(0.8, 0.85, 0.9), 0.0, 0.5, Color(0.9, 0.95, 1.0))
     local stars = {}
-    for index = 1, 34 do
+    for index = 1, 44 do
         local sx = -66 + (index * 47) % 132
         local sy = 6.0 + (index * 17) % 10
         local sz = 98 + (index * 9) % 10
-        stars[#stars + 1] = { pos = Vector3(sx, sy, sz), scale = Vector3(0.45, 0.45, 0.24) }
+        stars[#stars + 1] = { pos = Vector3(sx, sy, sz), scale = Vector3(0.22, 0.22, 0.12) }
     end
     AddInstances(scene, "LaunchStars", "Models/Box.mdl", starMat, stars)
-    AddSphere(scene, "LaunchMoon", Vector3(2.6, 2.6, 2.6), Vector3(9.5, 8.2, 98),
-        Pbr(Color(0.80, 0.84, 0.90), 0.0, 0.9, Color(0.55, 0.58, 0.64)))
+    AddSphere(scene, "LaunchMoon", Vector3(2.4, 2.4, 2.4), Vector3(-16.0, 9.0, 104),
+        Pbr(Color(0.80, 0.84, 0.90), 0.0, 0.9, Color(0.60, 0.63, 0.68)))
 
     -- 可搜刮高亮：与总控中心相同的呼吸发光规则。
     local SAFE_GLOW = Color(0.95, 0.72, 0.26)
