@@ -61,7 +61,9 @@ local function CheckMap(name)
     local tolerance = 2 / UI.GetScale()
     assert(math.abs(r.w / r.h - definition.width / definition.height) < 0.015,
         "[航天验证] 航天非宽屏底图被拉伸")
-    assert(#Map.SupplyPoints == 22 and #Widget("actionMapImage"):GetChildren() == 24 + #definition.safes,
+    assert(#Map.SupplyPoints == 22
+        -- 子节点 = 22 个补给点 + 各保险箱点 + 固定撤离 + 空投撤离 + 房卡房间入口（无房间时隐藏但仍存在）。
+        and #Widget("actionMapImage"):GetChildren() == 25 + #definition.safes,
         "[航天验证] 物资、保险箱或撤离标记数量不完整")
     for index, point in ipairs(definition.supplies) do
         assert(point.id == Supply.PointOrder[index], "[航天验证] 容器顺序不一致")
@@ -83,6 +85,14 @@ local function CheckMap(name)
     assert(math.abs(exit.x + exit.w / 2 - r.x - definition.exit.x * r.w) <= tolerance
         and math.abs(exit.y + exit.h / 2 - r.y - definition.exit.y * r.h) <= tolerance,
         "[航天验证] 撤离点仍位于鹰嘴坝区坐标")
+    -- 房卡房间入口：有房间的地图必须显示红色房间标记，并跟随底图缩放。
+    if definition.room then
+        local room = Widget("roomPoint"):GetAbsoluteLayout()
+        assert(Widget("roomPoint"):IsVisible()
+            and math.abs(room.x + room.w / 2 - r.x - definition.room.x * r.w) <= tolerance
+            and math.abs(room.y + room.h / 2 - r.y - definition.room.y * r.h) <= tolerance,
+            "[航天验证] 房卡房间入口未随地图缩放：" .. definition.name)
+    end
 end
 
 V.atFrame(15, function()
