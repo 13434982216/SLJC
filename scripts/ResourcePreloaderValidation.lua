@@ -8,7 +8,7 @@ local Loadout = require("LoadoutUI")
 ---@type {atFrame: fun(frame: integer, callback: function), finish: fun()}
 local V = _G["V"]
 local schedule = V.atFrame
-local EXPECTED_IMAGE_COUNT = 246
+local EXPECTED_IMAGE_COUNT = 265
 local READY_FRAME = 360
 local suite = ""
 for _, argument in ipairs(GetArguments()) do
