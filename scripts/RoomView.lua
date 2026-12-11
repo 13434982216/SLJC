@@ -3,7 +3,6 @@
 -- 移动端：左侧摇杆移动，右侧滑动环视，靠近后点「破解保险箱」。
 -- 房间里的保险箱复用本局容器与既有破解流程，不新建奖励系统。
 local UI = require("urhox-libs/UI")
-local PlatformUtils = require("urhox-libs/Platform/PlatformUtils")
 local VirtualControls = require("urhox-libs/UI/VirtualControls")
 local GameAudio = require("GameAudio")
 
@@ -15,6 +14,8 @@ local EYE_HEIGHT = 1.62
 local PLAYER_RADIUS = 0.28
 local MOVE_SPEED = 3.0
 local MOUSE_SENSITIVITY = 0.12
+-- 触屏滑过一个屏幕短边时的旋转角度，与分辨率和像素比无关。
+local TOUCH_LOOK_DEGREES = 180.0
 local PITCH_LIMIT = 78.0
 local SPAWN_X, SPAWN_Z = 0.0, -4.2
 local SAFE_INTERACT_DISTANCE = 2.3
@@ -33,6 +34,8 @@ local UI_ROOT_BG = { 8, 9, 10, 255 }
 local UI_ROOT_TRANSPARENT = { 0, 0, 0, 0 }
 
 local MOBILE_RENDER_SHORT_SIDE = 640
+local MOBILE_LAUNCH_RENDER_SHORT_SIDE = 512
+local MOBILE_HIGHLIGHT_INTERVAL = 1 / 20
 local MOBILE_IDLE_FPS = 30
 local MOBILE_ACTIVE_FPS = 45
 local IDLE_FPS_DELAY = 1.0
@@ -95,7 +98,8 @@ local roomFarClip_ = 60.0
 local configuredKey_ = nil
 
 local visible_, built_ = false, false
-local mobile_ = PlatformUtils.IsMobilePlatform()
+-- 使用控件库同一套原生平台判断；Web 壳无法识别时再用真实触点补判。
+local mobile_ = false
 
 ---@type Scene?
 local scene_ = nil
@@ -165,7 +169,8 @@ local loadingTitleLabel_ = nil
 ---@type Label?
 local loadingSubtitleLabel_ = nil
 local loading_ = false
-local loadElapsed_, loadProgress_ = 0.0, 0.0
+local loadStarted_ = 0.0
+local loadPercent_ = 0
 
 ---@class RoomEntryOptions
 ---@field cardImage string?
@@ -203,8 +208,10 @@ local StartEntrySwipe, HideEntry, UpdateEntry
 
 ---@type VirtualJoystick?
 local joystick_ = nil
----@type TouchLookArea?
-local lookArea_ = nil
+---@type number?
+local lookPointer_ = nil
+---@type Node?
+local inputEvents_ = nil
 
 local onClose_ = function() end
 local onOpenSafe_ = function(chest) end
@@ -227,7 +234,7 @@ local yaw_, pitch_ = 0.0, 0.0
 -- 视角/位置变化只标记脏，由 Update 统一写回相机；滑动环视即使没移动也必须生效。
 local cameraDirty_ = true
 local promptState_ = ""
-local clock_ = 0.0
+local clock_, nextHighlightAt_ = 0.0, 0.0
 
 -- 3D 视口按“房间会话”复用：同一局内反复开关容器只切换视口，
 -- 不反复改 SetMaxRenderShortSide（那会重建后台渲染目标，移动端表现为退出容器卡顿）。
@@ -313,17 +320,19 @@ end
 ---@param name string
 ---@param modelPath string
 ---@param mat Material
----@param instances {pos: Vector3, scale: Vector3}[]
+---@param instances {pos: Vector3, scale: Vector3, rot: Quaternion?}[]
 local function AddInstances(parent, name, modelPath, mat, instances)
     if #instances == 0 then return end
     local groupNode = parent:CreateChild(name)
     local group = groupNode:CreateComponent("StaticModelGroup")
     group.model = cache:GetResource("Model", modelPath)
     group.material = mat
+    group.castShadows = false
     for index, instance in ipairs(instances) do
         local node = groupNode:CreateChild(name .. "I" .. index)
         node.position = instance.pos
         node.scale = instance.scale
+        if instance.rot then node.rotation = instance.rot end
         group:AddInstanceNode(node)
     end
 end
@@ -1577,31 +1586,30 @@ local function BuildLaunchScene(scene)
         taxiLamps[#taxiLamps + 1] = { pos = Vector3(7.6, 0.10, z), scale = Vector3(0.16, 0.10, 0.16) }
     end
     AddInstances(scene, "LaunchTaxiLamps", "Models/Box.mdl", taxiLampMat, taxiLamps)
-    -- 发射塔：四根立柱 + 多层横梁 + 正面交叉支撑，塔身略偏火箭左侧。
-    for index, corner in ipairs({ { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }) do
-        AddBox(scene, "LaunchTowerLeg" .. index, Vector3(0.24, 11.4, 0.24),
-            Vector3(2.6 + corner[1] * 1.3, 5.7, 35.4 + corner[2] * 1.3), towerMat)
+    -- 塔架的立柱、横梁和斜撑同材质合批，保留模型、角度与轮廓。
+    ---@type {pos: Vector3, scale: Vector3, rot: Quaternion?}[]
+    local towerParts = {}
+    local function TowerPart(pos, scale, rot)
+        towerParts[#towerParts + 1] = { pos = pos, scale = scale, rot = rot }
+    end
+    for _, corner in ipairs({ { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }) do
+        TowerPart(Vector3(2.6 + corner[1] * 1.3, 5.7, 35.4 + corner[2] * 1.3), Vector3(0.24, 11.4, 0.24))
     end
     for level = 1, 6 do
         local y = level * 1.85
-        AddBox(scene, "LaunchTowerRingA" .. level, Vector3(2.8, 0.14, 0.14),
-            Vector3(2.6, y, 34.15), towerMat)
-        AddBox(scene, "LaunchTowerRingB" .. level, Vector3(2.8, 0.14, 0.14),
-            Vector3(2.6, y, 36.65), towerMat)
-        AddBox(scene, "LaunchTowerRingC" .. level, Vector3(0.14, 0.14, 2.6),
-            Vector3(1.33, y, 35.4), towerMat)
-        AddBox(scene, "LaunchTowerRingD" .. level, Vector3(0.14, 0.14, 2.6),
-            Vector3(3.87, y, 35.4), towerMat)
+        TowerPart(Vector3(2.6, y, 34.15), Vector3(2.8, 0.14, 0.14))
+        TowerPart(Vector3(2.6, y, 36.65), Vector3(2.8, 0.14, 0.14))
+        TowerPart(Vector3(1.33, y, 35.4), Vector3(0.14, 0.14, 2.6))
+        TowerPart(Vector3(3.87, y, 35.4), Vector3(0.14, 0.14, 2.6))
     end
     for bay = 1, 5 do
         local y = (bay + 0.5) * 1.85
-        AddBox(scene, "LaunchTowerBraceA" .. bay, Vector3(3.32, 0.08, 0.08),
-            Vector3(2.6, y, 34.15), towerMat, Quaternion(0, 0, 32))
-        AddBox(scene, "LaunchTowerBraceB" .. bay, Vector3(3.32, 0.08, 0.08),
-            Vector3(2.6, y, 34.15), towerMat, Quaternion(0, 0, -32))
+        TowerPart(Vector3(2.6, y, 34.15), Vector3(3.32, 0.08, 0.08), Quaternion(0, 0, 32))
+        TowerPart(Vector3(2.6, y, 34.15), Vector3(3.32, 0.08, 0.08), Quaternion(0, 0, -32))
     end
-    AddBox(scene, "LaunchTowerTop", Vector3(3.0, 0.35, 3.0), Vector3(2.6, 11.6, 35.4), towerMat)
-    AddBox(scene, "LaunchTowerCrane", Vector3(3.6, 0.16, 0.18), Vector3(4.0, 11.95, 35.4), towerMat)
+    TowerPart(Vector3(2.6, 11.6, 35.4), Vector3(3.0, 0.35, 3.0))
+    TowerPart(Vector3(4.0, 11.95, 35.4), Vector3(3.6, 0.16, 0.18))
+    AddInstances(scene, "LaunchTowerFrame", "Models/Box.mdl", towerMat, towerParts)
     AddBox(scene, "LaunchTowerBeacon", Vector3(0.22, 0.22, 0.22), Vector3(2.6, 12.15, 35.4), redLedMat)
     -- 塔架层间工作灯：夜间最抓眼的细节。
     local towerLampMat = Pbr(Color(0.90, 0.86, 0.55), 0.0, 0.35, Color(1.5, 1.25, 0.55))
@@ -1710,16 +1718,18 @@ local function BuildLaunchScene(scene)
     mainLight.range = 26.0
     mainLight.castShadows = false
 
-    -- 两侧墙面的洗墙灯：把新加的工位与分色墙面照亮。
-    for side, x in ipairs({ -5.6, 5.6 }) do
-        local washNode = scene:CreateChild("LaunchLightWash" .. side)
-        washNode.position = Vector3(x, 3.30, -2.0)
-        local washLight = washNode:CreateComponent("Light")
-        washLight.lightType = LIGHT_POINT
-        washLight.color = Color(0.62, 0.74, 0.92)
-        washLight.brightness = 1.3
-        washLight.range = 13.0
-        washLight.castShadows = false
+    -- 两盏洗墙灯覆盖范围与主灯重叠；触屏设备保留主灯和窗口照明，减少逐像素照明开销。
+    if not mobile_ then
+        for side, x in ipairs({ -5.6, 5.6 }) do
+            local washNode = scene:CreateChild("LaunchLightWash" .. side)
+            washNode.position = Vector3(x, 3.30, -2.0)
+            local washLight = washNode:CreateComponent("Light")
+            washLight.lightType = LIGHT_POINT
+            washLight.color = Color(0.62, 0.74, 0.92)
+            washLight.brightness = 1.3
+            washLight.range = 13.0
+            washLight.castShadows = false
+        end
     end
 
     local consoleLightNode = scene:CreateChild("LaunchLightConsole")
@@ -1799,7 +1809,9 @@ local function ApplyRenderScale()
     if not mobile_ or renderScaleApplied_ then return end
     savedShortSide_ = renderer:GetMaxRenderShortSide()
     renderScaleApplied_ = true
-    renderer:SetMaxRenderShortSide(MOBILE_RENDER_SHORT_SIDE)
+    local limit = roomKey_ == "launch" and MOBILE_LAUNCH_RENDER_SHORT_SIDE or MOBILE_RENDER_SHORT_SIDE
+    if savedShortSide_ > 0 then limit = math.min(limit, savedShortSide_) end
+    renderer:SetMaxRenderShortSide(limit)
 end
 
 -- 0 表示不限制，必须显式写回原值（包括原本就是 0 的情况）。
@@ -1891,6 +1903,54 @@ local function RotateView(deltaYaw, deltaPitch)
     pitch_ = Clamp(pitch_ + deltaPitch, -PITCH_LIMIT, PITCH_LIMIT)
     cameraDirty_ = true
     idleTime_ = 0.0
+end
+
+local function UpdateControlHints()
+    if hintLabel_ then
+        hintLabel_:SetText(mobile_ and "左侧摇杆移动 · 右侧滑动环视 · 靠近保险箱/电脑点击互动"
+            or "WASD / 方向键移动 · 按住左键拖动环视 · 靠近保险箱/电脑按 E")
+    end
+    if promptPanel_ then promptPanel_:SetStyle({ bottom = mobile_ and 232 or 96 }) end
+end
+
+local function EnableTouchMode()
+    if mobile_ then return end
+    mobile_ = true
+    VirtualControls.SetMobileMode(true)
+    UpdateControlHints()
+    if viewportAttached_ then ApplyRenderScale() end
+    if visible_ and not loading_ then SetIdleFrameRate(false) end
+    print("[房卡房间] 已识别触屏输入，启用移动控制与渲染设置")
+end
+
+---@param event PointerEvent
+local function BeginTouchLook(event)
+    if not event:IsTouch() then return end
+    -- 即使触点落在门禁按钮上，也先识别设备，确保建场前就能启用移动配置。
+    EnableTouchMode()
+    if not visible_ or loading_ or lookPointer_ ~= nil then return end
+    if event.x < graphics:GetWidth() * 0.5 then return end
+    local scale = UI.GetScale()
+    if UI.FindWidgetAt(event.x / scale, event.y / scale) then return end
+    lookPointer_ = event.pointerId
+    idleTime_ = 0.0
+    SetIdleFrameRate(false)
+end
+
+---@param event PointerEvent
+local function MoveTouchLook(event)
+    if event.pointerId ~= lookPointer_ then return end
+    -- 全局指针事件使用屏幕像素；即使手指滑过中线，也沿用最初的环视触点。
+    local shortSide = math.min(graphics:GetWidth(), graphics:GetHeight())
+    if shortSide > 0 then
+        local scale = TOUCH_LOOK_DEGREES / shortSide
+        RotateView(event.deltaX * scale, event.deltaY * scale)
+    end
+end
+
+---@param event PointerEvent
+local function EndTouchLook(event)
+    if event.pointerId == lookPointer_ then lookPointer_ = nil end
 end
 
 ---@param x number
@@ -2084,6 +2144,9 @@ function RoomView.Build(onClose, options)
     titleText_ = opts.title or titleText_
     if built_ then return root_ --[[@as Panel]] end
     built_ = true
+    mobile_ = VirtualControls.IsMobile()
+    print(string.format("[房卡房间] 输入初始化：平台 %s / 原生 %s，触屏模式 %s",
+        GetPlatform(), GetNativePlatform(), tostring(mobile_)))
 
     local backButton = UI.Button {
         id = "roomBack", text = "‹ 返回地图", width = 128, height = 40, fontSize = 14,
@@ -2290,17 +2353,18 @@ function RoomView.Build(onClose, options)
     joystick_:setVisible(false)
     joystick_:setEnabled(false)
 
-    if mobile_ then
-        lookArea_ = VirtualControls.CreateTouchLookArea({
-            regionPreset = "right_half", sensitivity = 0.18,
-            on_look = function(deltaYaw, deltaPitch)
-                if not visible_ or loading_ then return end
-                RotateView(deltaYaw, deltaPitch)
-            end,
-        })
-        lookArea_:setVisible(false)
-        lookArea_:setEnabled(false)
-    end
+    -- 环视走 UI 的真实触屏事件，不依赖原生平台名，也不会抢走按钮的触点。
+    UI.Input.On("PointerDown", BeginTouchLook)
+    UI.Input.On("PointerMove", MoveTouchLook)
+    UI.Input.On("PointerUp", EndTouchLook)
+    UI.Input.On("PointerCancel", EndTouchLook)
+    inputEvents_ = Node()
+    local receiver = inputEvents_:CreateScriptObject("LuaScriptObject")
+    receiver:SubscribeToEvent("InputFocus", function(_, _, eventData)
+        if not eventData["Focus"]:GetBool() then lookPointer_ = nil end
+    end)
+    receiver:SubscribeToEvent("InputReset", function() lookPointer_ = nil end)
+    UpdateControlHints()
 
     interactButton_:SetVisible(false)
     print("[经理室] 房卡经理室界面已创建")
@@ -2404,7 +2468,7 @@ function RoomView.Show(resume)
 
     -- 首次进入：先把加载页渲染出来，3D 场景的构建推迟到后续帧，避免直接黑屏卡住。
     loading_ = scene_ == nil
-    loadElapsed_, loadProgress_ = 0.0, 0.0
+    loadStarted_, loadPercent_ = time:GetElapsedTime(), 0
     if loading_ then
         if loadingPanel_ then
             loadingPanel_:Show()
@@ -2437,25 +2501,16 @@ function RoomView.Show(resume)
     end
     ApplyCamera()
 
-    if joystick_ then
+    if joystick_ and not loading_ then
         joystick_:setVisible(true)
         joystick_:setEnabled(true)
     end
-    if lookArea_ then
-        lookArea_:setVisible(true)
-        lookArea_:setEnabled(true)
-    end
     if title_ then title_:SetText(titleText_) end
-    if hintLabel_ then
-        hintLabel_:SetText(mobile_ and "左侧摇杆移动 · 右侧滑动环视 · 靠近保险箱/电脑点击互动"
-            or "WASD / 方向键移动 · 按住左键拖动环视 · 靠近保险箱/电脑按 E")
-    end
     if promptPanel_ then promptPanel_:Hide() end
     if interactButton_ then interactButton_:SetVisible(false) end
 
     if not loading_ then SetIdleFrameRate(false) end
-    idleTime_ = 0.0
-    clock_ = 0.0
+    idleTime_, clock_, nextHighlightAt_ = 0.0, 0.0, 0.0
     if root_ then root_:Show() end
     print("[房卡房间] 刷房卡进入 3D " .. roomLabel_)
 end
@@ -2468,10 +2523,7 @@ function RoomView.Hide(silent)
         joystick_:setEnabled(false)
         joystick_:setVisible(false)
     end
-    if lookArea_ then
-        lookArea_:setEnabled(false)
-        lookArea_:setVisible(false)
-    end
+    lookPointer_ = nil
     -- 进容器：保留视口与渲染目标，只停止绘制房间内容（不重建渲染目标）；
     -- 回地图：彻底解绑视口并恢复渲染上限。
     if silent then
@@ -2525,47 +2577,47 @@ function RoomView.Interact()
     end
 end
 
-local function UpdateLoading(dt)
-    loadElapsed_ = loadElapsed_ + dt
-    -- 先让加载页完整渲染一帧，再同步创建 3D 场景；此时加载页会停在这一帧直到建完。
-    if scene_ == nil and loadElapsed_ >= 0.08 then
+local function UpdateLoading()
+    local elapsed = time:GetElapsedTime() - loadStarted_
+    -- 先让加载页显示，建好场景后也先不挂视口，避免在全屏遮罩下重复渲染 3D。
+    if not scene_ and elapsed >= 0.08 then
+        local buildStarted = time:GetElapsedTime()
         EnsureScene()
-        AttachViewport()
+        print(string.format("[房卡房间] %s场景构建耗时 %.0f ms", roomLabel_, (time:GetElapsedTime() - buildStarted) * 1000))
         ApplyCamera()
     end
-    local target = scene_ and 1.0 or math.min(0.86, loadElapsed_ * 1.7)
-    loadProgress_ = loadProgress_ + (target - loadProgress_) * math.min(1.0, dt * 9.0)
-    local percent = math.floor(loadProgress_ * 100 + 0.5)
-    if loadingBar_ then loadingBar_:SetStyle({ width = math.max(2, percent) .. "%" }) end
-    if loadingPercentLabel_ then loadingPercentLabel_:SetText(percent .. "%") end
-    if loadingStatusLabel_ then
-        if scene_ then
-            loadingStatusLabel_:SetText("进入" .. roomLabel_ .. "…")
-        else
-            loadingStatusLabel_:SetText("正在准备房间资源"
-                .. string.rep("·", math.floor(loadElapsed_ * 3) % 3 + 1))
-        end
-    end
-    if scene_ and loadElapsed_ >= LOAD_MIN_SECONDS then
+    if scene_ and elapsed >= LOAD_MIN_SECONDS then
+        AttachViewport()
         loading_ = false
         if loadingPanel_ then loadingPanel_:Hide() end
+        if joystick_ then
+            joystick_:setVisible(true)
+            joystick_:setEnabled(true)
+        end
         SetIdleFrameRate(false)
-        idleTime_ = 0.0
-        clock_ = 0.0
-        print("[经理室] 3D 资源就绪，进入房间")
+        print(string.format("[房卡房间] %s加载结束：%.0f ms，3D 短边上限 %d",
+            roomLabel_, (time:GetElapsedTime() - loadStarted_) * 1000, renderer:GetMaxRenderShortSide()))
+        return
     end
+
+    local percent = math.floor(math.min(96, elapsed / LOAD_MIN_SECONDS * 100))
+    if percent == loadPercent_ then return end
+    loadPercent_ = percent
+    if loadingBar_ then loadingBar_:SetStyle({ width = math.max(2, percent) .. "%" }) end
+    if loadingPercentLabel_ then loadingPercentLabel_:SetText(percent .. "%") end
+    if scene_ and loadingStatusLabel_ then loadingStatusLabel_:SetText("进入" .. roomLabel_ .. "…") end
 end
 
 ---@param dt number
 function RoomView.Update(dt)
     if entryActive_ then UpdateEntry(dt); return end
     if not visible_ then return end
-    if loading_ then UpdateLoading(dt); return end
+    if loading_ then UpdateLoading(); return end
     if not scene_ then return end
     clock_ = clock_ + dt
     idleTime_ = idleTime_ + dt
 
-    -- 桌面端视角：按住左键拖动。移动端由 TouchLookArea 处理。
+    -- 桌面端用左键环视，触屏端由指针事件处理，避免触摸模拟鼠标时重复转动。
     if not mobile_ and input:GetMouseButtonDown(MOUSEB_LEFT) then
         RotateView(input.mouseMoveX * MOUSE_SENSITIVITY, input.mouseMoveY * MOUSE_SENSITIVITY)
     end
@@ -2624,6 +2676,18 @@ function RoomView.Update(dt)
             end
         end
     end
+    if mobile_ then
+        -- 转动视角和推摇杆一样算活动，不能在滑动过程中掉回空闲帧率。
+        if length > 0.01 or lookPointer_ ~= nil then
+            idleTime_ = 0.0
+            SetIdleFrameRate(false)
+        elseif idleTime_ > IDLE_FPS_DELAY then
+            SetIdleFrameRate(true)
+        end
+        -- 只降低呼吸灯的刷新频率，镜头、移动和柜门动画仍逐帧更新。
+        if clock_ < nextHighlightAt_ then return end
+        nextHighlightAt_ = clock_ + MOBILE_HIGHLIGHT_INTERVAL
+    end
     if screenMat_ then
         local pulse = 0.55 + 0.45 * math.sin(clock_ * 2.6)
         local color = screenPulse_ or Color(0.10, 1.0, 0.68)
@@ -2649,15 +2713,6 @@ function RoomView.Update(dt)
         end
     end
 
-    if mobile_ then
-        local moving = joystick_ and joystick_.magnitude > 0.05
-        if moving then
-            idleTime_ = 0.0
-            SetIdleFrameRate(false)
-        elseif idleTime_ > IDLE_FPS_DELAY then
-            SetIdleFrameRate(true)
-        end
-    end
 end
 
 return RoomView
