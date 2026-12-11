@@ -78,6 +78,9 @@ local LAUNCH_BLOCKERS = {
     { minX = 5.00, maxX = 6.05, minZ = 2.55, maxZ = 4.15 },     -- 应急武器箱
     { minX = -6.85, maxX = -5.95, minZ = 5.15, maxZ = 7.25 },   -- 航天服柜
     { minX = 5.45, maxX = 6.85, minZ = -3.10, maxZ = 0.85 },    -- 遥测服务器机柜
+    { minX = -6.05, maxX = -5.05, minZ = -3.15, maxZ = -1.25 }, -- 左侧遥测工位
+    { minX = -6.05, maxX = -5.05, minZ = -5.75, maxZ = -3.85 }, -- 左侧数据工位
+    { minX = -3.85, maxX = -1.70, minZ = -7.20, maxZ = -6.00 }, -- 门口补给箱
 }
 
 -- 当前房间布局（经理室 / 总控中心），Configure 时由房卡房间数据决定。
@@ -1223,7 +1226,7 @@ local function BuildLaunchScene(scene)
     zone.depthFogEnd = 210.0
 
     local floorMat = Pbr(Color(0.075, 0.09, 0.105), 0.10, 0.72)
-    local wallMat = Pbr(Color(0.42, 0.46, 0.50), 0.05, 0.66)
+    local wallMat = Pbr(Color(0.21, 0.24, 0.28), 0.08, 0.62)
     local wallLower = Pbr(Color(0.075, 0.09, 0.105), 0.30, 0.55)
     local ceilingMat = Pbr(Color(0.045, 0.055, 0.07), 0.0, 0.85)
     local steelMat = Pbr(Color(0.30, 0.34, 0.38), 0.85, 0.30)
@@ -1299,6 +1302,15 @@ local function BuildLaunchScene(scene)
     AddBox(scene, "LaunchStripR", Vector3(0.05, 0.05, hd * 2 - 0.8), Vector3(hw - 0.12, 3.12, 0), blueStrip)
     AddBox(scene, "LaunchBaseL", Vector3(0.10, 0.20, hd * 2 - 0.6), Vector3(-hw + 0.16, 0.10, 0), hazardBlack)
     AddBox(scene, "LaunchBaseR", Vector3(0.10, 0.20, hd * 2 - 0.6), Vector3(hw - 0.16, 0.10, 0), hazardBlack)
+    -- 墙面横向分色：下部深色护墙板 + 上部红色任务标线，打破整面灰墙。
+    for side, x in ipairs({ -hw + 0.14, hw - 0.14 }) do
+        AddBox(scene, "LaunchWainscot" .. side, Vector3(0.06, 0.12, hd * 2 - 1.0),
+            Vector3(x, 1.15, 0), wallLower)
+        AddBox(scene, "LaunchWallBand" .. side, Vector3(0.05, 0.09, hd * 2 - 0.9),
+            Vector3(x, 2.86, 0), redMat)
+        AddBox(scene, "LaunchWallBandTop" .. side, Vector3(0.05, 0.05, hd * 2 - 0.9),
+            Vector3(x, 3.46, 0), midMetal)
+    end
 
     -- 入口门与红卡读卡器（进门后正对观景窗与主控台）。
     AddBox(scene, "LaunchDoor", Vector3(1.8, 2.5, 0.12), Vector3(0, 1.25, -hd + 0.16), steelMat)
@@ -1383,6 +1395,50 @@ local function BuildLaunchScene(scene)
         AddBox(scene, "LaunchBoardCard" .. index, Vector3(0.04, 0.42, 0.70),
             Vector3(-hw + 0.17, 2.55, z), (index % 2 == 0) and midMetal or blueStrip)
     end
+
+    -- 左侧遥测工位：两张靠墙操作台，屏幕上滚着轨道与倒计时数据。
+    ---@type {z:number, uri:string}[]
+    local deskSpecs = {
+        { z = -2.20, uri = "image/launch_ui_trajectory.png" },
+        { z = -4.80, uri = "image/launch_ui_countdown.png" },
+    }
+    for index, spec in ipairs(deskSpecs) do
+        AddBox(scene, "LaunchDeskTop" .. index, Vector3(0.80, 0.07, 1.70),
+            Vector3(-5.55, 0.76, spec.z), steelMat)
+        AddBox(scene, "LaunchDeskLegA" .. index, Vector3(0.07, 0.72, 0.07),
+            Vector3(-5.88, 0.36, spec.z - 0.72), midMetal)
+        AddBox(scene, "LaunchDeskLegB" .. index, Vector3(0.07, 0.72, 0.07),
+            Vector3(-5.88, 0.36, spec.z + 0.72), midMetal)
+        AddBox(scene, "LaunchDeskLegC" .. index, Vector3(0.07, 0.72, 0.07),
+            Vector3(-5.24, 0.36, spec.z - 0.72), midMetal)
+        AddBox(scene, "LaunchDeskLegD" .. index, Vector3(0.07, 0.72, 0.07),
+            Vector3(-5.24, 0.36, spec.z + 0.72), midMetal)
+        AddBox(scene, "LaunchDeskMonitor" .. index, Vector3(0.07, 0.56, 0.98),
+            Vector3(-5.74, 1.24, spec.z), darkMetal)
+        local uiMat = ScreenUIMaterial(spec.uri)
+        if uiMat then
+            AddScreenQuad(scene, "LaunchDeskUI" .. index, 0.92, 0.5175,
+                Vector3(-5.70, 1.24, spec.z), Quaternion(-90, Vector3.UP), uiMat, 0.0)
+        else
+            AddBox(scene, "LaunchDeskFallback" .. index, Vector3(0.02, 0.50, 0.90),
+                Vector3(-5.70, 1.24, spec.z), screenMat)
+        end
+        AddBox(scene, "LaunchDeskKeypad" .. index, Vector3(0.30, 0.03, 0.56),
+            Vector3(-5.28, 0.81, spec.z), darkMetal)
+        AddBox(scene, "LaunchDeskLamp" .. index, Vector3(0.16, 0.05, 0.16),
+            Vector3(-5.62, 1.02, spec.z + 0.66),
+            Pbr(Color(0.80, 0.76, 0.55), 0.0, 0.40, Color(1.2, 1.05, 0.65)))
+    end
+    -- 门口补给箱与挂在墙上的灭火器。
+    local crateMat = Pbr(Color(0.13, 0.16, 0.13), 0.20, 0.55)
+    AddBox(scene, "LaunchCrateA", Vector3(1.10, 0.60, 0.90), Vector3(-2.90, 0.30, -6.60), crateMat)
+    AddBox(scene, "LaunchCrateB", Vector3(0.80, 0.50, 0.70), Vector3(-2.62, 0.85, -6.62), crateMat)
+    AddBox(scene, "LaunchCrateBandA", Vector3(1.14, 0.06, 0.94), Vector3(-2.90, 0.48, -6.60), hazardMat)
+    AddBox(scene, "LaunchCrateBandB", Vector3(0.84, 0.05, 0.74), Vector3(-2.62, 1.02, -6.62), hazardMat)
+    AddCylinder(scene, "LaunchExtinguisher", Vector3(0.26, 0.70, 0.26),
+        Vector3(-6.55, 1.05, -3.30), redMat)
+    AddBox(scene, "LaunchExtinguisherSign", Vector3(0.03, 0.30, 0.30),
+        Vector3(-6.82, 1.95, -3.30), redMat)
 
     -- 两台装甲保险箱：深蓝灰柜体 + 红色警示灯。
     local safeBodyL = Pbr(Color(0.09, 0.11, 0.14), 0.40, 0.46)
@@ -1653,6 +1709,18 @@ local function BuildLaunchScene(scene)
     mainLight.brightness = 2.5
     mainLight.range = 26.0
     mainLight.castShadows = false
+
+    -- 两侧墙面的洗墙灯：把新加的工位与分色墙面照亮。
+    for side, x in ipairs({ -5.6, 5.6 }) do
+        local washNode = scene:CreateChild("LaunchLightWash" .. side)
+        washNode.position = Vector3(x, 3.30, -2.0)
+        local washLight = washNode:CreateComponent("Light")
+        washLight.lightType = LIGHT_POINT
+        washLight.color = Color(0.62, 0.74, 0.92)
+        washLight.brightness = 1.3
+        washLight.range = 13.0
+        washLight.castShadows = false
+    end
 
     local consoleLightNode = scene:CreateChild("LaunchLightConsole")
     consoleLightNode.position = Vector3(0, 2.9, 5.6)
