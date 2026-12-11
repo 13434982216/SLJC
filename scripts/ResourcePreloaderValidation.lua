@@ -111,7 +111,10 @@ schedule(READY_FRAME, function()
     assert(not root:FindById("resourceLoadingStatus"), "加载页没有释放")
     local function CheckTree(widget)
         local path = widget.props.backgroundImage
-        if path then assert(ImageCache.IsLoaded(path), "正式 UI 图片未预热：" .. path) end
+        -- 空串表示“没有背景图”的占位状态，不是待预热的图片。
+        if type(path) == "string" and path ~= "" then
+            assert(ImageCache.IsLoaded(path), "正式 UI 图片未预热：" .. path)
+        end
         for _, child in ipairs(widget:GetChildren()) do CheckTree(child) end
     end
     CheckTree(root)
