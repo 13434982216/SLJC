@@ -24,6 +24,11 @@ local REACTOR_HALF_W, REACTOR_HALF_D = 6.5, 8.0
 local REACTOR_HEIGHT = 3.8
 local REACTOR_SPAWN_X, REACTOR_SPAWN_Z = 0.0, -6.4
 
+-- 发射指挥舱：发射工位旁的控制楼，正面整面落地窗直视火箭与发射塔。
+local LAUNCH_HALF_W, LAUNCH_HALF_D = 7.0, 9.0
+local LAUNCH_HEIGHT = 4.0
+local LAUNCH_SPAWN_X, LAUNCH_SPAWN_Z = 0.0, -7.5
+
 local UI_ROOT_BG = { 8, 9, 10, 255 }
 local UI_ROOT_TRANSPARENT = { 0, 0, 0, 0 }
 
@@ -62,6 +67,17 @@ local REACTOR_BLOCKERS = {
     { minX = 5.55, maxX = 6.50, minZ = -4.40, maxZ = 0.60 },    -- 右侧机柜
     { minX = 5.50, maxX = 6.50, minZ = 0.90, maxZ = 2.00 },     -- 可搜刮服务器机柜
     { minX = 5.10, maxX = 6.50, minZ = 7.40, maxZ = 8.00 },     -- 防辐射服柜
+}
+
+-- 发射指挥舱的可走行区域：主控台、两侧保险箱、武器箱、航天服柜与遥测机柜。
+---@type {minX:number, maxX:number, minZ:number, maxZ:number}[]
+local LAUNCH_BLOCKERS = {
+    { minX = -2.55, maxX = 2.55, minZ = 6.15, maxZ = 7.75 },    -- 中央主控台
+    { minX = -6.30, maxX = -5.20, minZ = 7.45, maxZ = 8.55 },   -- 主控保险箱
+    { minX = 5.20, maxX = 6.30, minZ = 7.45, maxZ = 8.55 },     -- 备用保险箱
+    { minX = 5.00, maxX = 6.05, minZ = 2.55, maxZ = 4.15 },     -- 应急武器箱
+    { minX = -6.85, maxX = -5.95, minZ = 5.15, maxZ = 7.25 },   -- 航天服柜
+    { minX = 5.45, maxX = 6.85, minZ = -3.10, maxZ = 0.85 },    -- 遥测服务器机柜
 }
 
 -- 当前房间布局（经理室 / 总控中心），Configure 时由房卡房间数据决定。
@@ -108,6 +124,8 @@ local targets_ = {}
 local focusTarget_ = nil
 ---@type Material?
 local screenMat_ = nil
+---@type Color?
+local screenPulse_ = nil
 ---@type integer[]
 local safeChests_ = {}
 local computerChest_ = 0
@@ -137,6 +155,10 @@ local loadingBar_ = nil
 local loadingPercentLabel_ = nil
 ---@type Label?
 local loadingStatusLabel_ = nil
+---@type Label?
+local loadingTitleLabel_ = nil
+---@type Label?
+local loadingSubtitleLabel_ = nil
 local loading_ = false
 local loadElapsed_, loadProgress_ = 0.0, 0.0
 
@@ -166,6 +188,10 @@ local entryLed_ = nil
 local entryStatusLabel_ = nil
 ---@type Label?
 local entryRemainLabel_ = nil
+---@type Label?
+local entryTitleLabel_ = nil
+---@type Label?
+local entrySubtitleLabel_ = nil
 ---@type Button?
 local entryButton_ = nil
 local StartEntrySwipe, HideEntry, UpdateEntry
@@ -447,6 +473,7 @@ local function BuildScene(scene)
     local sideSafeBodyMat = Pbr(Color(0.045, 0.075, 0.065), 0.25, 0.55)
     local copperMat = Pbr(Color(0.42, 0.27, 0.16), 0.8, 0.40, Color(0.06, 0.03, 0.015))
     screenMat_ = Pbr(Color(0.05, 0.16, 0.13), 0.2, 0.4, Color(0.12, 0.95, 0.62))
+    screenPulse_ = nil
     local lampMat = Pbr(Color(0.9, 0.82, 0.62), 0.0, 0.5, Color(1.4, 1.15, 0.75))
 
     -- 房间壳体：地板、天花板、四面墙。
@@ -832,6 +859,7 @@ local function BuildReactorScene(scene)
     local hazardBlack = Pbr(Color(0.03, 0.03, 0.03), 0.30, 0.60)
     local goldMat = Pbr(Color(0.55, 0.42, 0.14), 0.70, 0.35, Color(0.30, 0.20, 0.05))
     screenMat_ = Pbr(Color(0.02, 0.10, 0.09), 0.10, 0.35, Color(0.10, 0.95, 0.62))
+    screenPulse_ = nil
     local screenMat = screenMat_ --[[@as Material]]
     local cyanMat = Pbr(Color(0.03, 0.09, 0.12), 0.10, 0.30, Color(0.10, 0.62, 0.92))
     local redLedMat = Pbr(Color(0.35, 0.03, 0.03), 0.20, 0.40, Color(0.95, 0.10, 0.08))
@@ -1170,12 +1198,462 @@ local function BuildReactorScene(scene)
     end
 end
 
+-- 发射指挥舱：冷白色航天控制室，正面整面落地窗直视发射工位与待发火箭。
+-- 布局与总控中心一致（两箱 + 终端 + 武器箱 + 服务器 + 航天服），但空间更大、更开阔。
+local function BuildLaunchScene(scene)
+    roomHalfW_, roomHalfD_ = LAUNCH_HALF_W, LAUNCH_HALF_D
+    spawnX_, spawnZ_ = LAUNCH_SPAWN_X, LAUNCH_SPAWN_Z
+    blockers_ = LAUNCH_BLOCKERS
+
+    local hw, hd, hgt = LAUNCH_HALF_W, LAUNCH_HALF_D, LAUNCH_HEIGHT
+
+    local zone = scene:CreateChild("LaunchZone"):CreateComponent("Zone")
+    zone.boundingBox = BoundingBox(Vector3(-70, -20, -70), Vector3(70, 40, 70))
+    zone.backgroundColor = Color(0.006, 0.012, 0.024)
+    zone.ambientSource = AMBIENT_COLOR
+    zone.ambientColor = Color(0.085, 0.10, 0.13)
+    zone.fogColor = Color(0.015, 0.03, 0.055)
+    zone.depthFogEnable = true
+    zone.depthFogStart = 34.0
+    zone.depthFogEnd = 70.0
+
+    local floorMat = Pbr(Color(0.075, 0.09, 0.105), 0.10, 0.72)
+    local wallMat = Pbr(Color(0.42, 0.46, 0.50), 0.05, 0.66)
+    local wallLower = Pbr(Color(0.075, 0.09, 0.105), 0.30, 0.55)
+    local ceilingMat = Pbr(Color(0.045, 0.055, 0.07), 0.0, 0.85)
+    local steelMat = Pbr(Color(0.30, 0.34, 0.38), 0.85, 0.30)
+    local midMetal = Pbr(Color(0.15, 0.18, 0.21), 0.55, 0.45)
+    local darkMetal = Pbr(Color(0.035, 0.045, 0.055), 0.40, 0.55)
+    local cavityMat = Pbr(Color(0.02, 0.028, 0.035), 0.15, 0.90)
+    local hazardMat = Pbr(Color(0.78, 0.60, 0.10), 0.20, 0.52, Color(0.12, 0.08, 0.0))
+    local hazardBlack = Pbr(Color(0.025, 0.028, 0.03), 0.30, 0.60)
+    local redMat = Pbr(Color(0.55, 0.07, 0.06), 0.25, 0.42, Color(0.30, 0.02, 0.02))
+    local redLedMat = Pbr(Color(0.42, 0.03, 0.03), 0.20, 0.35, Color(1.0, 0.10, 0.07))
+    local blueStrip = Pbr(Color(0.05, 0.16, 0.30), 0.20, 0.40, Color(0.16, 0.52, 0.95))
+    local goldMat = Pbr(Color(0.56, 0.44, 0.16), 0.75, 0.35, Color(0.28, 0.20, 0.05))
+    local consoleBodyMat = Pbr(Color(0.10, 0.13, 0.16), 0.50, 0.45)
+    screenMat_ = Pbr(Color(0.10, 0.06, 0.06), 0.20, 0.40, Color(1.0, 0.35, 0.28))
+    screenPulse_ = Color(1.0, 0.30, 0.24)
+    local screenMat = screenMat_ --[[@as Material]]
+
+    -- 房间壳体：冷灰金属地面、深色吊顶与拼接墙面。
+    AddBox(scene, "LaunchFloor", Vector3(hw * 2, WALL_THICKNESS, hd * 2),
+        Vector3(0, -WALL_THICKNESS / 2, 0), floorMat)
+    AddBox(scene, "LaunchCeiling", Vector3(hw * 2, WALL_THICKNESS, hd * 2),
+        Vector3(0, hgt + WALL_THICKNESS / 2, 0), ceilingMat)
+    AddBox(scene, "LaunchWallL", Vector3(WALL_THICKNESS, hgt, hd * 2), Vector3(-hw, hgt / 2, 0), wallMat)
+    AddBox(scene, "LaunchWallR", Vector3(WALL_THICKNESS, hgt, hd * 2), Vector3(hw, hgt / 2, 0), wallMat)
+    AddBox(scene, "LaunchWallFront", Vector3(hw * 2, hgt, WALL_THICKNESS),
+        Vector3(0, hgt / 2, -hd), wallMat)
+
+    -- 正面墙留出整面观景窗：x ∈ [-3.6, 3.6]，y ∈ [1.35, 3.35]。
+    local winHalf, winBottom, winTop = 3.6, 1.35, 3.35
+    AddBox(scene, "LaunchWallBackBottom", Vector3(hw * 2, winBottom, WALL_THICKNESS),
+        Vector3(0, winBottom / 2, hd), wallLower)
+    AddBox(scene, "LaunchWallBackTop", Vector3(hw * 2, hgt - winTop, WALL_THICKNESS),
+        Vector3(0, (hgt + winTop) / 2, hd), wallMat)
+    AddBox(scene, "LaunchWallBackLeft", Vector3(hw - winHalf, winTop - winBottom, WALL_THICKNESS),
+        Vector3(-(hw + winHalf) / 2, (winTop + winBottom) / 2, hd), wallMat)
+    AddBox(scene, "LaunchWallBackRight", Vector3(hw - winHalf, winTop - winBottom, WALL_THICKNESS),
+        Vector3((hw + winHalf) / 2, (winTop + winBottom) / 2, hd), wallMat)
+
+    -- 观景窗框与竖向分隔，形成整面玻璃幕墙的观感。
+    AddBox(scene, "LaunchWindowRailB", Vector3(winHalf * 2 + 0.30, 0.14, 0.34),
+        Vector3(0, winBottom, hd - 0.10), steelMat)
+    AddBox(scene, "LaunchWindowRailT", Vector3(winHalf * 2 + 0.30, 0.14, 0.34),
+        Vector3(0, winTop, hd - 0.10), steelMat)
+    AddBox(scene, "LaunchWindowRailL", Vector3(0.16, winTop - winBottom, 0.30),
+        Vector3(-winHalf, (winTop + winBottom) / 2, hd - 0.10), steelMat)
+    AddBox(scene, "LaunchWindowRailR", Vector3(0.16, winTop - winBottom, 0.30),
+        Vector3(winHalf, (winTop + winBottom) / 2, hd - 0.10), steelMat)
+    for index, x in ipairs({ -1.8, 0.0, 1.8 }) do
+        AddBox(scene, "LaunchWindowMullion" .. index, Vector3(0.09, winTop - winBottom, 0.22),
+            Vector3(x, (winTop + winBottom) / 2, hd - 0.10), midMetal)
+    end
+
+    -- 地砖缝与中央红色导引线，强化控制室的中轴感。
+    local floorSeams = {}
+    for x = -hw + 1.4, hw - 1.0, 1.4 do
+        floorSeams[#floorSeams + 1] = { pos = Vector3(x, 0.012, 0), scale = Vector3(0.02, 0.02, hd * 2 - 0.8) }
+    end
+    for z = -hd + 1.4, hd - 1.0, 1.4 do
+        floorSeams[#floorSeams + 1] = { pos = Vector3(0, 0.012, z), scale = Vector3(hw * 2 - 0.8, 0.02, 0.02) }
+    end
+    AddInstances(scene, "LaunchFloorSeams", "Models/Box.mdl", cavityMat, floorSeams)
+    AddBox(scene, "LaunchWalkLineL", Vector3(0.05, 0.02, hd * 2 - 3.0), Vector3(-0.62, 0.03, 0.4), redMat)
+    AddBox(scene, "LaunchWalkLineR", Vector3(0.05, 0.02, hd * 2 - 3.0), Vector3(0.62, 0.03, 0.4), redMat)
+
+    -- 墙面拼接缝、蓝色灯带与深色踢脚。
+    local wallSeams = {}
+    for z = -hd + 1.5, hd - 1.0, 1.6 do
+        wallSeams[#wallSeams + 1] = { pos = Vector3(-hw + 0.11, 2.0, z), scale = Vector3(0.03, 2.6, 0.06) }
+        wallSeams[#wallSeams + 1] = { pos = Vector3(hw - 0.11, 2.0, z), scale = Vector3(0.03, 2.6, 0.06) }
+    end
+    AddInstances(scene, "LaunchWallSeams", "Models/Box.mdl", wallLower, wallSeams)
+    AddBox(scene, "LaunchStripL", Vector3(0.05, 0.05, hd * 2 - 0.8), Vector3(-hw + 0.12, 3.12, 0), blueStrip)
+    AddBox(scene, "LaunchStripR", Vector3(0.05, 0.05, hd * 2 - 0.8), Vector3(hw - 0.12, 3.12, 0), blueStrip)
+    AddBox(scene, "LaunchBaseL", Vector3(0.10, 0.20, hd * 2 - 0.6), Vector3(-hw + 0.16, 0.10, 0), hazardBlack)
+    AddBox(scene, "LaunchBaseR", Vector3(0.10, 0.20, hd * 2 - 0.6), Vector3(hw - 0.16, 0.10, 0), hazardBlack)
+
+    -- 入口门与红卡读卡器（进门后正对观景窗与主控台）。
+    AddBox(scene, "LaunchDoor", Vector3(1.8, 2.5, 0.12), Vector3(0, 1.25, -hd + 0.16), steelMat)
+    AddBox(scene, "LaunchDoorFrameL", Vector3(0.15, 2.66, 0.18), Vector3(-0.97, 1.33, -hd + 0.18), hazardMat)
+    AddBox(scene, "LaunchDoorFrameR", Vector3(0.15, 2.66, 0.18), Vector3(0.97, 1.33, -hd + 0.18), hazardMat)
+    AddBox(scene, "LaunchDoorFrameT", Vector3(2.09, 0.15, 0.18), Vector3(0, 2.59, -hd + 0.18), hazardMat)
+    AddBox(scene, "LaunchCardReaderFrame", Vector3(0.32, 0.46, 0.06), Vector3(1.34, 1.38, -hd + 0.25), darkMetal)
+    AddBox(scene, "LaunchCardReader", Vector3(0.24, 0.32, 0.03), Vector3(1.34, 1.38, -hd + 0.22),
+        Pbr(Color(0.16, 0.03, 0.03), 0.25, 0.35, Color(1.0, 0.16, 0.10)))
+    AddBox(scene, "LaunchDoorSign", Vector3(1.0, 0.22, 0.02), Vector3(0, 2.86, -hd + 0.24), redMat)
+
+    -- 吊顶灯带与线槽。
+    local lampMat = Pbr(Color(0.92, 0.96, 1.0), 0.0, 0.45, Color(0.85, 0.95, 1.15))
+    for index, z in ipairs({ -5.4, -1.8, 1.8, 5.4 }) do
+        AddBox(scene, "LaunchLightBar" .. index, Vector3(3.6, 0.06, 0.16), Vector3(0, hgt - 0.10, z), lampMat)
+    end
+    AddBox(scene, "LaunchCableTrayL", Vector3(0.26, 0.10, hd * 2 - 1.4), Vector3(-4.6, hgt - 0.16, 0), midMetal)
+    AddBox(scene, "LaunchCableTrayR", Vector3(0.26, 0.10, hd * 2 - 1.4), Vector3(4.6, hgt - 0.16, 0), midMetal)
+
+    -- 中央主控台：三段斜面监视器、键盘与旋钮。
+    AddBox(scene, "LaunchConsoleBase", Vector3(4.8, 0.88, 0.90), Vector3(0, 0.46, 6.55), consoleBodyMat)
+    AddBox(scene, "LaunchConsoleTop", Vector3(5.0, 0.10, 1.10), Vector3(0, 0.92, 6.45), steelMat)
+    AddBox(scene, "LaunchConsoleLip", Vector3(5.0, 0.06, 0.06), Vector3(0, 0.98, 5.93), redMat)
+    AddBox(scene, "LaunchConsoleKick", Vector3(4.6, 0.18, 0.06), Vector3(0, 0.14, 6.02), hazardBlack)
+    ---@type {x:number, uri:string}[]
+    local monitorSpecs = {
+        { x = -1.6, uri = "image/launch_ui_trajectory.png" },
+        { x = 0.0, uri = "image/launch_ui_countdown.png" },
+        { x = 1.6, uri = "image/launch_ui_pad.png" },
+    }
+    for index, spec in ipairs(monitorSpecs) do
+        local uiMat = ScreenUIMaterial(spec.uri)
+        AddBox(scene, "LaunchMonitor" .. index, Vector3(1.44, 0.88, 0.06),
+            Vector3(spec.x, 1.58, 6.92), uiMat and darkMetal or screenMat, Quaternion(-12, 0, 0))
+        if uiMat then
+            AddScreenQuad(scene, "LaunchMonitorUI" .. index, 1.42, 0.79875,
+                Vector3(spec.x, 1.58, 6.92), Quaternion(-12, 0, 0), uiMat, -0.034)
+        end
+        AddBox(scene, "LaunchMonitorFrame" .. index, Vector3(1.54, 0.98, 0.04),
+            Vector3(spec.x, 1.58, 6.96), darkMetal, Quaternion(-12, 0, 0))
+        AddBox(scene, "LaunchMonitorLed" .. index, Vector3(1.10, 0.05, 0.02),
+            Vector3(spec.x, 1.22, 6.86), (index == 2) and redMat or blueStrip, Quaternion(-12, 0, 0))
+    end
+    for index, x in ipairs({ -1.7, -0.6, 0.6, 1.7 }) do
+        AddBox(scene, "LaunchKeypad" .. index, Vector3(0.92, 0.035, 0.30), Vector3(x, 0.98, 6.18), darkMetal)
+        AddCylinder(scene, "LaunchKnob" .. index, Vector3(0.10, 0.06, 0.10),
+            Vector3(x + 0.32, 1.02, 6.00), steelMat)
+        AddBox(scene, "LaunchKeyLed" .. index, Vector3(0.05, 0.04, 0.02),
+            Vector3(x - 0.30, 1.02, 6.02), (index % 2 == 0) and redLedMat or blueStrip)
+    end
+
+    -- 两名操作员座椅，让主控台看起来真的有人值守。
+    local chairMat = Pbr(Color(0.055, 0.065, 0.08), 0.20, 0.70)
+    for index, x in ipairs({ -1.15, 1.15 }) do
+        AddBox(scene, "LaunchChairSeat" .. index, Vector3(0.52, 0.10, 0.52), Vector3(x, 0.46, 5.30), chairMat)
+        AddBox(scene, "LaunchChairBack" .. index, Vector3(0.52, 0.62, 0.09), Vector3(x, 0.80, 5.56), chairMat,
+            Quaternion(8, 0, 0))
+        AddCylinder(scene, "LaunchChairPost" .. index, Vector3(0.10, 0.42, 0.10),
+            Vector3(x, 0.21, 5.30), midMetal)
+        AddCylinder(scene, "LaunchChairBase" .. index, Vector3(0.56, 0.04, 0.56),
+            Vector3(x, 0.02, 5.30), darkMetal)
+    end
+
+    -- 右墙发射任务总览大屏。
+    local statusMat = ScreenUIMaterial("image/launch_ui_status.png")
+    AddBox(scene, "LaunchStatusFrame", Vector3(0.10, 1.98, 3.42), Vector3(hw - 0.10, 2.45, 2.60), darkMetal)
+    AddBox(scene, "LaunchStatusBody", Vector3(0.05, 1.82, 3.24), Vector3(hw - 0.15, 2.45, 2.60),
+        statusMat and cavityMat or screenMat)
+    if statusMat then
+        AddScreenQuad(scene, "LaunchStatusUI", 3.20, 1.80, Vector3(hw - 0.16, 2.45, 2.60),
+            Quaternion(90, Vector3.UP), statusMat, -0.01)
+    end
+    AddBox(scene, "LaunchStatusRailT", Vector3(0.12, 0.06, 3.46), Vector3(hw - 0.14, 3.46, 2.60), redMat)
+    AddBox(scene, "LaunchStatusRailB", Vector3(0.12, 0.06, 3.46), Vector3(hw - 0.14, 1.44, 2.60), redMat)
+
+    -- 左墙任务看板：任务徽标与流程图，补足墙面细节。
+    local boardMat = Pbr(Color(0.05, 0.07, 0.09), 0.25, 0.60)
+    AddBox(scene, "LaunchBoard", Vector3(0.08, 1.60, 3.20), Vector3(-hw + 0.12, 2.40, 2.40), boardMat)
+    AddBox(scene, "LaunchBoardHeader", Vector3(0.05, 0.16, 3.10), Vector3(-hw + 0.15, 3.14, 2.40), redMat)
+    for index, z in ipairs({ 1.20, 2.00, 2.80, 3.60 }) do
+        AddBox(scene, "LaunchBoardCard" .. index, Vector3(0.04, 0.42, 0.70),
+            Vector3(-hw + 0.17, 2.55, z), (index % 2 == 0) and midMetal or blueStrip)
+    end
+
+    -- 两台装甲保险箱：深蓝灰柜体 + 红色警示灯。
+    local safeBodyL = Pbr(Color(0.09, 0.11, 0.14), 0.40, 0.46)
+    local safeBodyR = Pbr(Color(0.09, 0.11, 0.14), 0.40, 0.46)
+    local leftPivot = BuildSafe(scene, "LaunchSafeLeft", -5.75, 8.0,
+        safeBodyL, midMetal, goldMat, screenMat, cavityMat, midMetal, goldMat)
+    local rightPivot = BuildSafe(scene, "LaunchSafeRight", 5.75, 8.0,
+        safeBodyR, midMetal, goldMat, screenMat, cavityMat, midMetal, goldMat)
+    AddBox(scene, "LaunchSafeLampL", Vector3(0.16, 0.09, 0.16), Vector3(-5.75, 1.62, 7.60), redLedMat)
+    AddBox(scene, "LaunchSafeLampR", Vector3(0.16, 0.09, 0.16), Vector3(5.75, 1.62, 7.60), redLedMat)
+
+    -- 右侧地面应急武器箱（箱盖向玩家一侧翻开）。
+    local caseX, caseZ = 5.50, 3.35
+    local caseBodyMat = Pbr(Color(0.07, 0.10, 0.09), 0.30, 0.50)
+    local caseTrimMat = Pbr(Color(0.22, 0.24, 0.20), 0.65, 0.38)
+    AddBox(scene, "LaunchWeaponCaseBody", Vector3(0.62, 0.30, 1.6), Vector3(caseX, 0.17, caseZ), caseBodyMat)
+    AddBox(scene, "LaunchWeaponCaseBandA", Vector3(0.66, 0.06, 0.10), Vector3(caseX, 0.20, caseZ - 0.62), caseTrimMat)
+    AddBox(scene, "LaunchWeaponCaseBandB", Vector3(0.66, 0.06, 0.10), Vector3(caseX, 0.20, caseZ + 0.62), caseTrimMat)
+    AddBox(scene, "LaunchWeaponCaseFoam", Vector3(0.52, 0.04, 1.48), Vector3(caseX, 0.33, caseZ), cavityMat)
+    AddBox(scene, "LaunchWeaponCaseRifle", Vector3(0.18, 0.06, 0.98), Vector3(caseX + 0.06, 0.37, caseZ - 0.10), midMetal)
+    AddBox(scene, "LaunchWeaponCaseStock", Vector3(0.16, 0.05, 0.22), Vector3(caseX + 0.06, 0.37, caseZ + 0.58), midMetal)
+    AddBox(scene, "LaunchWeaponCaseMagA", Vector3(0.14, 0.10, 0.10), Vector3(caseX - 0.16, 0.40, caseZ - 0.38), goldMat)
+    AddBox(scene, "LaunchWeaponCaseMagB", Vector3(0.14, 0.10, 0.10), Vector3(caseX - 0.16, 0.40, caseZ - 0.20), goldMat)
+    local weaponLid = scene:CreateChild("LaunchWeaponCaseLidPivot")
+    weaponLid.position = Vector3(caseX - 0.29, 0.33, caseZ)
+    AddBox(weaponLid, "LaunchWeaponCaseLid", Vector3(0.62, 0.10, 1.6), Vector3(0.29, 0.05, 0), caseBodyMat)
+    AddBox(weaponLid, "LaunchWeaponCaseLidRailA", Vector3(0.66, 0.04, 0.06), Vector3(0.29, 0.105, -0.77), caseTrimMat)
+    AddBox(weaponLid, "LaunchWeaponCaseLidRailB", Vector3(0.66, 0.04, 0.06), Vector3(0.29, 0.105, 0.77), caseTrimMat)
+    AddBox(weaponLid, "LaunchWeaponCaseLatchA", Vector3(0.06, 0.10, 0.10), Vector3(0.56, 0.00, -0.44), goldMat)
+    AddBox(weaponLid, "LaunchWeaponCaseLatchB", Vector3(0.06, 0.10, 0.10), Vector3(0.56, 0.00, 0.44), goldMat)
+
+    -- 左墙航天服柜：复用白大褂透明贴图，染成白色舱外服。
+    local suitTexture = cache:GetResource("Texture2D", "image/room_coat.png")
+    local suitBaseColor = Color(0.92, 0.94, 0.97, 1.0)
+    local suitMat
+    if suitTexture then
+        suitMat = Material:new()
+        suitMat:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlitAlpha.xml"))
+        suitMat:SetTexture(TU_DIFFUSE, suitTexture)
+        suitMat:SetShaderParameter("MatDiffColor", Variant(suitBaseColor))
+        suitMat.cullMode = CULL_NONE
+    else
+        print("[发射指挥舱] 航天服贴图缺失，使用纯色替代")
+        suitMat = Pbr(Color(0.84, 0.86, 0.90), 0.0, 0.85)
+    end
+    AddBox(scene, "LaunchSuitCabinet", Vector3(0.30, 2.30, 1.45), Vector3(-6.30, 1.15, 6.20), darkMetal)
+    AddBox(scene, "LaunchSuitCabinetFrame", Vector3(0.34, 0.10, 1.55), Vector3(-6.30, 2.34, 6.20), redMat)
+    AddBox(scene, "LaunchSuitCabinetLight", Vector3(0.06, 0.05, 1.35), Vector3(-6.48, 2.20, 6.20), lampMat)
+    AddModel(scene, cache:GetResource("Model", "Models/Plane.mdl"), "LaunchSuit",
+        Vector3(0.95, 1.0, 1.30), Vector3(-6.42, 1.45, 6.20), suitMat,
+        Quaternion(-90, Vector3.UP) * Quaternion(-90, Vector3.RIGHT))
+    AddBox(scene, "LaunchSuitSign", Vector3(0.02, 0.20, 0.90), Vector3(-6.10, 2.52, 6.20), redMat)
+
+    -- 右墙遥测服务器机柜排：最靠近入口的一台可搜刮，中间槽位折出屏幕。
+    local rackFrameMat = Pbr(Color(0.48, 0.44, 0.18), 0.25, 0.55)
+    local rackBladeMat = Pbr(Color(0.08, 0.09, 0.11), 0.45, 0.50)
+    local rackVentMat = Pbr(Color(0.06, 0.14, 0.22), 0.30, 0.45, Color(0.10, 0.45, 0.85))
+    local ledGreen, ledAmber, ledRed = {}, {}, {}
+    local rackBlades, rackVents = {}, {}, {}
+    local serverZs = { -2.55, -1.15, 0.25 }
+    local serverScreenPivot
+    for index, z in ipairs(serverZs) do
+        local frontX = 5.95
+        AddBox(scene, "LaunchServerBody" .. index, Vector3(0.78, 2.50, 1.10),
+            Vector3(6.34, 1.25, z), darkMetal)
+        AddBox(scene, "LaunchServerFace" .. index, Vector3(0.02, 2.20, 0.96),
+            Vector3(frontX - 0.01, 1.25, z), cavityMat)
+        AddBox(scene, "LaunchServerBandT" .. index, Vector3(0.07, 0.07, 1.10),
+            Vector3(frontX, 2.43, z), rackFrameMat)
+        AddBox(scene, "LaunchServerBandB" .. index, Vector3(0.07, 0.07, 1.10),
+            Vector3(frontX, 0.07, z), rackFrameMat)
+        AddBox(scene, "LaunchServerRailA" .. index, Vector3(0.07, 2.42, 0.07),
+            Vector3(frontX, 1.25, z - 0.52), rackFrameMat)
+        AddBox(scene, "LaunchServerRailB" .. index, Vector3(0.07, 2.42, 0.07),
+            Vector3(frontX, 1.25, z + 0.52), rackFrameMat)
+        AddBox(scene, "LaunchServerFoot" .. index, Vector3(0.82, 0.06, 1.16),
+            Vector3(6.34, 0.03, z), rackFrameMat)
+        ledGreen[#ledGreen + 1] = { pos = Vector3(frontX - 0.03, 2.30, z - 0.32),
+            scale = Vector3(0.03, 0.05, 0.08) }
+        for row = 1, 8 do
+            local y = 0.60 + (row - 1) * 0.215
+            rackBlades[#rackBlades + 1] = { pos = Vector3(frontX - 0.03, y, z),
+                scale = Vector3(0.03, 0.14, 0.88) }
+            local bucket = (row + index) % 3
+            local ledList = bucket == 0 and ledGreen or bucket == 1 and ledAmber or ledRed
+            ledList[#ledList + 1] = { pos = Vector3(frontX - 0.055, y, z + 0.34),
+                scale = Vector3(0.02, 0.03, 0.05) }
+        end
+        for vent = 1, 3 do
+            rackVents[#rackVents + 1] = { pos = Vector3(frontX - 0.035, 0.30, z - 0.32 + (vent - 1) * 0.32),
+                scale = Vector3(0.03, 0.34, 0.20) }
+        end
+        if index == #serverZs then
+            serverScreenPivot = scene:CreateChild("LaunchServerScreenPivot")
+            serverScreenPivot.position = Vector3(frontX, 1.38, z)
+            AddBox(serverScreenPivot, "LaunchServerScreenBezel", Vector3(0.06, 0.40, 0.74),
+                Vector3(-0.02, -0.20, 0), darkMetal)
+            AddBox(serverScreenPivot, "LaunchServerScreen", Vector3(0.02, 0.32, 0.62),
+                Vector3(-0.055, -0.20, 0), screenMat)
+            AddBox(serverScreenPivot, "LaunchServerScreenHandle", Vector3(0.03, 0.04, 0.20),
+                Vector3(-0.06, -0.37, 0), goldMat)
+        end
+    end
+    AddInstances(scene, "LaunchRackBlades", "Models/Box.mdl", rackBladeMat, rackBlades)
+    AddInstances(scene, "LaunchRackVents", "Models/Box.mdl", rackVentMat, rackVents)
+    AddInstances(scene, "LaunchLedGreen", "Models/Box.mdl", screenMat, ledGreen)
+    AddInstances(scene, "LaunchLedAmber", "Models/Box.mdl",
+        Pbr(Color(0.30, 0.16, 0.02), 0.20, 0.40, Color(0.90, 0.45, 0.06)), ledAmber)
+    AddInstances(scene, "LaunchLedRed", "Models/Box.mdl", redLedMat, ledRed)
+
+    ----------------------------------------------------------------------
+    -- 窗外：发射工位、发射塔与待发火箭，构成指挥舱的主要视觉记忆点。
+    ----------------------------------------------------------------------
+    local padGroundMat = Pbr(Color(0.10, 0.11, 0.12), 0.0, 0.88)
+    local padMat = Pbr(Color(0.32, 0.33, 0.34), 0.0, 0.80)
+    local towerMat = Pbr(Color(0.18, 0.20, 0.22), 0.70, 0.40)
+    local rocketWhite = Pbr(Color(0.86, 0.88, 0.90), 0.15, 0.35)
+    local rocketRed = Pbr(Color(0.62, 0.10, 0.08), 0.20, 0.45)
+    local rocketDark = Pbr(Color(0.10, 0.10, 0.11), 0.55, 0.42)
+
+    AddBox(scene, "LaunchPadGround", Vector3(80, 1.0, 60), Vector3(0, -1.0, 32), padGroundMat)
+    AddCylinder(scene, "LaunchPadDeck", Vector3(13, 0.5, 13), Vector3(2.0, -0.25, 24.0), padMat)
+    AddBox(scene, "LaunchPadTrench", Vector3(2.2, 0.15, 10.0), Vector3(2.0, 0.05, 24.0), cavityMat)
+    -- 发射塔：四根立柱 + 多层横梁，塔身略偏火箭左侧。
+    for index, corner in ipairs({ { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }) do
+        AddBox(scene, "LaunchTowerLeg" .. index, Vector3(0.20, 10.5, 0.20),
+            Vector3(-1.6 + corner[1] * 1.25, 4.25, 23.4 + corner[2] * 1.25), towerMat)
+    end
+    for level = 1, 5 do
+        local y = level * 1.9
+        AddBox(scene, "LaunchTowerRingA" .. level, Vector3(2.7, 0.12, 0.12),
+            Vector3(-1.6, y, 22.15), towerMat)
+        AddBox(scene, "LaunchTowerRingB" .. level, Vector3(2.7, 0.12, 0.12),
+            Vector3(-1.6, y, 24.65), towerMat)
+        AddBox(scene, "LaunchTowerRingC" .. level, Vector3(0.12, 0.12, 2.5),
+            Vector3(-2.85, y, 23.4), towerMat)
+        AddBox(scene, "LaunchTowerRingD" .. level, Vector3(0.12, 0.12, 2.5),
+            Vector3(-0.35, y, 23.4), towerMat)
+    end
+    AddBox(scene, "LaunchTowerTop", Vector3(3.0, 0.35, 3.0), Vector3(-1.6, 10.0, 23.4), towerMat)
+    AddBox(scene, "LaunchTowerCrane", Vector3(3.6, 0.16, 0.18), Vector3(-0.2, 10.35, 23.4), towerMat)
+    AddBox(scene, "LaunchTowerBeacon", Vector3(0.18, 0.18, 0.18), Vector3(-1.6, 10.55, 23.4), redLedMat)
+    -- 塔架与火箭之间的勤务臂。
+    for index, y in ipairs({ 4.1, 6.6 }) do
+        AddBox(scene, "LaunchServiceArm" .. index, Vector3(1.9, 0.14, 0.32),
+            Vector3(0.35, y, 23.4), towerMat)
+    end
+    -- 待发火箭：白色箭体 + 红色环带 + 整流罩 + 尾部喷管。
+    AddCylinder(scene, "LaunchRocketBody", Vector3(2.4, 10.4, 2.4), Vector3(2.0, 5.6, 23.0), rocketWhite)
+    AddCylinder(scene, "LaunchRocketBandA", Vector3(2.46, 0.38, 2.46), Vector3(2.0, 3.2, 23.0), rocketRed)
+    AddCylinder(scene, "LaunchRocketBandB", Vector3(2.46, 0.38, 2.46), Vector3(2.0, 7.8, 23.0), rocketRed)
+    AddCylinder(scene, "LaunchRocketInterstage", Vector3(2.2, 1.2, 2.2), Vector3(2.0, 10.9, 23.0), rocketDark)
+    AddModel(scene, cache:GetResource("Model", "Models/Cone.mdl"), "LaunchRocketFairing",
+        Vector3(2.2, 3.0, 2.2), Vector3(2.0, 13.0, 23.0), rocketWhite)
+    for index, x in ipairs({ 0.75, 3.25 }) do
+        AddModel(scene, cache:GetResource("Model", "Models/Cone.mdl"), "LaunchRocketNozzle" .. index,
+            Vector3(1.0, 1.3, 1.0), Vector3(x, 0.55, 23.0), rocketDark, Quaternion(180, 0, 0))
+    end
+    AddBox(scene, "LaunchRocketFinA", Vector3(0.10, 1.5, 1.1), Vector3(1.0, 1.5, 23.0), rocketRed)
+    AddBox(scene, "LaunchRocketFinB", Vector3(0.10, 1.5, 1.1), Vector3(3.0, 1.5, 23.0), rocketRed)
+    -- 工位泛光灯与警示灯。
+    local floodMat = Pbr(Color(0.95, 0.95, 0.88), 0.0, 0.30, Color(1.6, 1.55, 1.30))
+    for index, spot in ipairs({ { -6.5, 22.0 }, { 10.5, 22.0 }, { -6.5, 27.0 }, { 10.5, 27.0 } }) do
+        AddCylinder(scene, "LaunchFloodPole" .. index, Vector3(0.12, 5.0, 0.12),
+            Vector3(spot[1], 2.5, spot[2]), towerMat)
+        AddBox(scene, "LaunchFloodLamp" .. index, Vector3(0.9, 0.35, 0.30),
+            Vector3(spot[1], 5.0, spot[2]), floodMat)
+    end
+    AddBox(scene, "LaunchPadBeaconA", Vector3(0.2, 0.2, 0.2), Vector3(-6.5, 5.2, 22.0), redLedMat)
+    AddBox(scene, "LaunchPadBeaconB", Vector3(0.2, 0.2, 0.2), Vector3(10.5, 5.2, 22.0), redLedMat)
+    -- 星空与月亮：远景点缀，让窗外不是一块纯黑。
+    local starMat = Pbr(Color(0.8, 0.85, 0.9), 0.0, 0.5, Color(0.9, 0.95, 1.0))
+    local stars = {}
+    for index = 1, 26 do
+        local sx = -30 + (index * 37) % 60
+        local sy = 9 + (index * 13) % 16
+        local sz = 36 + (index * 7) % 6
+        stars[#stars + 1] = { pos = Vector3(sx, sy, sz), scale = Vector3(0.10, 0.10, 0.06) }
+    end
+    AddInstances(scene, "LaunchStars", "Models/Box.mdl", starMat, stars)
+    AddSphere(scene, "LaunchMoon", Vector3(3.4, 3.4, 3.4), Vector3(18, 19, 42),
+        Pbr(Color(0.78, 0.82, 0.88), 0.0, 0.9, Color(0.35, 0.38, 0.42)))
+
+    -- 可搜刮高亮：与总控中心相同的呼吸发光规则。
+    local SAFE_GLOW = Color(0.95, 0.72, 0.26)
+    local CONSOLE_GLOW = Color(0.20, 0.75, 1.0)
+    local CASE_GLOW = Color(0.95, 0.72, 0.26)
+    local SERVER_GLOW = Color(0.95, 0.76, 0.24)
+    local SUIT_GLOW = Color(1.0, 0.94, 0.76)
+    ---@type RoomHighlight
+    local suitHighlight = { mat = suitMat, emissive = SUIT_GLOW, unlit = true, baseDiffuse = suitBaseColor }
+
+    targets_ = {
+        { kind = "safe", chest = safeChests_[1] or 0, name = "主控保险箱",
+            focusX = -5.75, focusZ = 7.00, doorPivot = leftPivot, open = 0.0, openTarget = 0.0,
+            openAngle = 70.0, openAxis = Vector3.UP,
+            highlights = { { mat = safeBodyL, emissive = SAFE_GLOW } } },
+        { kind = "safe", chest = safeChests_[2] or 0, name = "备用保险箱",
+            focusX = 5.75, focusZ = 7.00, doorPivot = rightPivot, open = 0.0, openTarget = 0.0,
+            openAngle = 70.0, openAxis = Vector3.UP,
+            highlights = { { mat = safeBodyR, emissive = SAFE_GLOW } } },
+        { kind = "computer", chest = computerChest_, name = "发射控制终端",
+            focusX = 0.0, focusZ = 5.30, doorPivot = nil, open = 0.0, openTarget = 0.0,
+            openAngle = 0.0, openAxis = Vector3.UP,
+            highlights = { { mat = consoleBodyMat, emissive = CONSOLE_GLOW } } },
+        { kind = "loot", chest = weaponChest_, name = "应急武器箱", actionLabel = "搜刮应急武器箱",
+            focusX = 4.55, focusZ = 3.35, doorPivot = weaponLid, open = 0.0, openTarget = 0.0,
+            openAngle = 75.0, openAxis = Vector3.FORWARD,
+            highlights = { { mat = caseBodyMat, emissive = CASE_GLOW } } },
+        { kind = "loot", chest = serverChest_, name = "遥测服务器", actionLabel = "搜刮遥测服务器",
+            focusX = 5.30, focusZ = 0.25, doorPivot = serverScreenPivot, open = 0.0, openTarget = 0.0,
+            openAngle = -70.0, openAxis = Vector3.FORWARD,
+            highlights = { { mat = rackFrameMat, emissive = SERVER_GLOW } } },
+        { kind = "loot", chest = coatChest_, name = "航天服", actionLabel = "搜刮航天服",
+            focusX = -5.85, focusZ = 6.20, doorPivot = nil, open = 0.0, openTarget = 0.0,
+            openAngle = 0.0, openAxis = Vector3.UP,
+            highlights = { suitHighlight } },
+    }
+
+    -- 灯光：冷白主光、主控台蓝光、窗口红色警戒泛光与入口补光。
+    local mainLightNode = scene:CreateChild("LaunchLightMain")
+    mainLightNode.position = Vector3(0, 3.55, -0.8)
+    local mainLight = mainLightNode:CreateComponent("Light")
+    mainLight.lightType = LIGHT_POINT
+    mainLight.color = Color(0.86, 0.92, 1.0)
+    mainLight.brightness = 2.5
+    mainLight.range = 26.0
+    mainLight.castShadows = false
+
+    local consoleLightNode = scene:CreateChild("LaunchLightConsole")
+    consoleLightNode.position = Vector3(0, 2.9, 5.6)
+    local consoleLight = consoleLightNode:CreateComponent("Light")
+    consoleLight.lightType = LIGHT_POINT
+    consoleLight.color = Color(0.32, 0.72, 1.0)
+    consoleLight.brightness = 1.6
+    consoleLight.range = 11.0
+    consoleLight.castShadows = false
+
+    local alertLightNode = scene:CreateChild("LaunchLightAlert")
+    alertLightNode.position = Vector3(0, 3.2, 7.9)
+    local alertLight = alertLightNode:CreateComponent("Light")
+    alertLight.lightType = LIGHT_POINT
+    alertLight.color = Color(1.0, 0.30, 0.22)
+    alertLight.brightness = 0.7
+    alertLight.range = 9.0
+    alertLight.castShadows = false
+
+    -- 窗外工位的高亮泛光：只放一盏，照亮火箭与塔架轮廓。
+    local padLightNode = scene:CreateChild("LaunchLightPad")
+    padLightNode.position = Vector3(0, 6.0, 22.0)
+    local padLight = padLightNode:CreateComponent("Light")
+    padLight.lightType = LIGHT_POINT
+    padLight.color = Color(0.75, 0.85, 1.0)
+    padLight.brightness = 1.8
+    padLight.range = 20.0
+    padLight.castShadows = false
+
+    if not mobile_ then
+        local entryLightNode = scene:CreateChild("LaunchLightEntry")
+        entryLightNode.position = Vector3(0, 2.7, -7.6)
+        local entryLight = entryLightNode:CreateComponent("Light")
+        entryLight.lightType = LIGHT_POINT
+        entryLight.color = Color(0.80, 0.90, 1.0)
+        entryLight.brightness = 1.2
+        entryLight.range = 10.0
+        entryLight.castShadows = false
+    end
+end
+
 local function EnsureScene()
     if scene_ then return end
     scene_ = Scene()
     scene_:CreateComponent("Octree")
     if roomKey_ == "reactor" then
         BuildReactorScene(scene_ --[[@as Scene]])
+    elseif roomKey_ == "launch" then
+        BuildLaunchScene(scene_ --[[@as Scene]])
     else
         BuildScene(scene_ --[[@as Scene]])
     end
@@ -1386,7 +1864,7 @@ end
 ---@field isLootOpened fun(chest: number): boolean|nil
 
 ---@class RoomViewConfigureOptions
----@field key string 房间布局标识：office / reactor
+---@field key string 房间布局标识：office / reactor / launch
 ---@field title string
 ---@field label string 用于加载页与日志的短名称
 ---@field safeChests integer[]?
@@ -1394,6 +1872,30 @@ end
 ---@field weaponChest integer?
 ---@field coatChest integer?
 ---@field serverChest integer?
+
+-- 门禁页与加载页的标题、强调色跟随房间切换，避免所有房间都显示“经理室”。
+local function ApplyRoomCopy()
+    local entryTitle, entrySubtitle, loadTitle, loadSubtitle, accent
+    if roomKey_ == "reactor" then
+        entryTitle, entrySubtitle = "总控中心 · 门禁", "REACTOR CONTROL ACCESS"
+        loadTitle, loadSubtitle = "碧流能源站 · 总控中心", "REACTOR CONTROL CENTER"
+    elseif roomKey_ == "launch" then
+        entryTitle, entrySubtitle = "指挥舱 · 门禁", "LAUNCH DECK ACCESS"
+        loadTitle, loadSubtitle = "苍穹发射场 · 指挥舱", "LAUNCH COMMAND DECK"
+        accent = { 236, 92, 84, 255 }
+    else
+        entryTitle, entrySubtitle = "经理室 · 门禁", "EXECUTIVE OFFICE ACCESS"
+        loadTitle, loadSubtitle = "行政楼 · 经理室", "EXECUTIVE OFFICE"
+    end
+    if entryTitleLabel_ then entryTitleLabel_:SetText(entryTitle) end
+    if entrySubtitleLabel_ then entrySubtitleLabel_:SetText(entrySubtitle) end
+    if loadingTitleLabel_ then loadingTitleLabel_:SetText(loadTitle) end
+    if loadingSubtitleLabel_ then loadingSubtitleLabel_:SetText(loadSubtitle) end
+    -- 红卡房间用红色强调，金色房卡沿用黄铜色。
+    local barColor = accent or { 212, 168, 92, 255 }
+    if loadingBar_ then loadingBar_:SetStyle({ backgroundColor = barColor }) end
+    if entryRemainLabel_ then entryRemainLabel_:SetFontColor(barColor) end
+end
 
 ---@param options RoomViewConfigureOptions
 function RoomView.Configure(options)
@@ -1411,6 +1913,10 @@ function RoomView.Configure(options)
         roomHalfW_, roomHalfD_ = REACTOR_HALF_W, REACTOR_HALF_D
         spawnX_, spawnZ_ = REACTOR_SPAWN_X, REACTOR_SPAWN_Z
         blockers_ = REACTOR_BLOCKERS
+    elseif roomKey_ == "launch" then
+        roomHalfW_, roomHalfD_ = LAUNCH_HALF_W, LAUNCH_HALF_D
+        spawnX_, spawnZ_ = LAUNCH_SPAWN_X, LAUNCH_SPAWN_Z
+        blockers_ = LAUNCH_BLOCKERS
     else
         roomHalfW_, roomHalfD_ = ROOM_HALF_W, ROOM_HALF_D
         spawnX_, spawnZ_ = SPAWN_X, SPAWN_Z
@@ -1424,6 +1930,7 @@ function RoomView.Configure(options)
         RestoreRenderScale()
         ReleaseScene()
     end
+    ApplyRoomCopy()
     if title_ then title_:SetText(titleText_) end
     print("[房卡房间] 已配置房间：" .. roomKey_ .. " / " .. titleText_)
 end
@@ -1504,16 +2011,18 @@ function RoomView.Build(onClose, options)
         fontColor = { 212, 168, 92, 255 }, width = 46, textAlign = "right" }
     loadingStatusLabel_ = UI.Label { text = "正在准备房间资源…", fontSize = 11,
         fontColor = { 148, 168, 164, 255 } }
+    loadingTitleLabel_ = UI.Label { text = "行政楼 · 经理室", fontSize = 26, fontWeight = "bold",
+        fontColor = { 232, 220, 192, 255 }, letterSpacing = 2 }
+    loadingSubtitleLabel_ = UI.Label { text = "EXECUTIVE OFFICE", fontSize = 9,
+        fontColor = { 150, 128, 86, 255 }, letterSpacing = 4 }
     local loadingCard = UI.Panel {
         width = "86%", maxWidth = 430, padding = 24, gap = 14,
         borderWidth = 1, borderColor = { 96, 80, 46, 255 }, borderTopWidth = 3,
         borderTopColor = { 212, 168, 92, 255 }, backgroundColor = { 12, 22, 24, 248 },
         children = {
             UI.Panel { width = 36, height = 4, backgroundColor = { 212, 168, 92, 255 } },
-            UI.Label { text = "行政楼 · 经理室", fontSize = 26, fontWeight = "bold",
-                fontColor = { 232, 220, 192, 255 }, letterSpacing = 2 },
-            UI.Label { text = "EXECUTIVE OFFICE", fontSize = 9, fontColor = { 150, 128, 86, 255 },
-                letterSpacing = 4 },
+            loadingTitleLabel_,
+            loadingSubtitleLabel_,
             UI.Panel { width = "100%", height = 6, overflow = "hidden",
                 backgroundColor = { 24, 34, 36, 255 }, children = { loadingBar_ } },
             UI.Panel { width = "100%", flexDirection = "row", alignItems = "center",
@@ -1594,6 +2103,10 @@ function RoomView.Build(onClose, options)
         borderWidth = 1, borderColor = { 84, 110, 114, 255 }, boxShadow = false,
         onClick = function() HideEntry(false) end,
     }
+    entryTitleLabel_ = UI.Label { text = "经理室 · 门禁", fontSize = 24, fontWeight = "bold",
+        fontColor = { 232, 220, 192, 255 }, letterSpacing = 2 }
+    entrySubtitleLabel_ = UI.Label { text = "EXECUTIVE OFFICE ACCESS", fontSize = 9,
+        fontColor = { 150, 128, 86, 255 }, letterSpacing = 4 }
     entryPanel_ = UI.Panel {
         id = "roomEntry", position = "absolute", top = 0, left = 0, right = 0, bottom = 0,
         backgroundColor = { 5, 9, 10, 255 }, zIndex = 600, justifyContent = "center",
@@ -1606,10 +2119,8 @@ function RoomView.Build(onClose, options)
                         borderTopColor = { 212, 168, 92, 255 }, backgroundColor = { 12, 22, 24, 252 },
                         children = {
                             UI.Panel { width = 40, height = 4, backgroundColor = { 212, 168, 92, 255 } },
-                            UI.Label { text = "经理室 · 门禁", fontSize = 24, fontWeight = "bold",
-                                fontColor = { 232, 220, 192, 255 }, letterSpacing = 2 },
-                            UI.Label { text = "EXECUTIVE OFFICE ACCESS", fontSize = 9,
-                                fontColor = { 150, 128, 86, 255 }, letterSpacing = 4 },
+                            entryTitleLabel_,
+                            entrySubtitleLabel_,
                             entryDoor,
                             entryStatusLabel_,
                             entryRemainLabel_,
@@ -1990,8 +2501,9 @@ function RoomView.Update(dt)
     end
     if screenMat_ then
         local pulse = 0.55 + 0.45 * math.sin(clock_ * 2.6)
+        local color = screenPulse_ or Color(0.10, 1.0, 0.68)
         screenMat_:SetShaderParameter("MatEmissiveColor",
-            Variant(Color(0.10 * pulse, 1.0 * pulse, 0.68 * pulse)))
+            Variant(Color(color.r * pulse, color.g * pulse, color.b * pulse)))
     end
     -- 可搜刮容器表面呼吸高亮：只提示还没处理过的目标，已打开/已搜过的都不再闪烁。
     local highlightPulse = 0.5 + 0.5 * math.sin(clock_ * 3.2)
