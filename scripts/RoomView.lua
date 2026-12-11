@@ -1208,19 +1208,19 @@ local function BuildLaunchScene(scene)
     roomHalfW_, roomHalfD_ = LAUNCH_HALF_W, LAUNCH_HALF_D
     spawnX_, spawnZ_ = LAUNCH_SPAWN_X, LAUNCH_SPAWN_Z
     blockers_ = LAUNCH_BLOCKERS
-    roomFarClip_ = 200.0
+    roomFarClip_ = 320.0
 
     local hw, hd, hgt = LAUNCH_HALF_W, LAUNCH_HALF_D, LAUNCH_HEIGHT
 
     local zone = scene:CreateChild("LaunchZone"):CreateComponent("Zone")
-    zone.boundingBox = BoundingBox(Vector3(-140, -20, -60), Vector3(140, 90, 140))
+    zone.boundingBox = BoundingBox(Vector3(-200, -30, -80), Vector3(200, 140, 260))
     zone.backgroundColor = Color(0.006, 0.012, 0.024)
     zone.ambientSource = AMBIENT_COLOR
     zone.ambientColor = Color(0.085, 0.10, 0.13)
     zone.fogColor = Color(0.015, 0.03, 0.055)
     zone.depthFogEnable = true
-    zone.depthFogStart = 70.0
-    zone.depthFogEnd = 165.0
+    zone.depthFogStart = 95.0
+    zone.depthFogEnd = 240.0
 
     local floorMat = Pbr(Color(0.075, 0.09, 0.105), 0.10, 0.72)
     local wallMat = Pbr(Color(0.42, 0.46, 0.50), 0.05, 0.66)
@@ -1504,93 +1504,102 @@ local function BuildLaunchScene(scene)
     local rocketRed = Pbr(Color(0.62, 0.10, 0.08), 0.20, 0.45)
     local rocketDark = Pbr(Color(0.10, 0.10, 0.11), 0.55, 0.42)
 
-    AddBox(scene, "LaunchPadGround", Vector3(120, 1.0, 90), Vector3(0, -1.0, 42), padGroundMat)
-    AddCylinder(scene, "LaunchPadDeck", Vector3(13, 0.5, 13), Vector3(2.0, -0.25, 32.0), padMat)
-    AddBox(scene, "LaunchPadTrench", Vector3(2.2, 0.15, 10.0), Vector3(2.0, 0.05, 32.0), cavityMat)
+    AddBox(scene, "LaunchPadGround", Vector3(140, 1.0, 110), Vector3(0, -1.0, 62), padGroundMat)
+    AddCylinder(scene, "LaunchPadDeck", Vector3(16, 0.5, 16), Vector3(0.0, -0.25, 48.0), padMat)
+    AddBox(scene, "LaunchPadTrench", Vector3(2.0, 0.15, 10.0), Vector3(0.0, 0.05, 48.0), cavityMat)
     -- 工位画线：以塔架为圆心的警示圈与两条进场引导线。
-    AddCylinder(scene, "LaunchPadRing", Vector3(17.0, 0.06, 17.0), Vector3(2.0, -0.47, 32.0), hazardMat)
-    AddCylinder(scene, "LaunchPadRingInner", Vector3(15.4, 0.06, 15.4), Vector3(2.0, -0.46, 32.0), padGroundMat)
-    AddBox(scene, "LaunchPadLaneA", Vector3(0.22, 0.04, 26.0), Vector3(-7.5, -0.48, 30.0), hazardBlack)
-    AddBox(scene, "LaunchPadLaneB", Vector3(0.22, 0.04, 26.0), Vector3(11.0, -0.48, 30.0), hazardBlack)
+    AddCylinder(scene, "LaunchPadRing", Vector3(20.0, 0.06, 20.0), Vector3(0.0, -0.47, 48.0), hazardMat)
+    AddCylinder(scene, "LaunchPadRingInner", Vector3(18.4, 0.06, 18.4), Vector3(0.0, -0.46, 48.0), padGroundMat)
+    AddBox(scene, "LaunchPadLaneA", Vector3(0.24, 0.04, 30.0), Vector3(-8.5, -0.48, 42.0), hazardBlack)
+    AddBox(scene, "LaunchPadLaneB", Vector3(0.24, 0.04, 30.0), Vector3(8.5, -0.48, 42.0), hazardBlack)
+    -- 进场滑行道灯：两排小灯把窗外的纵深拉出来。
+    local taxiLampMat = Pbr(Color(0.85, 0.72, 0.30), 0.0, 0.35, Color(1.4, 1.05, 0.35))
+    local taxiLamps = {}
+    for index = 1, 8 do
+        local z = 22.0 + (index - 1) * 3.4
+        taxiLamps[#taxiLamps + 1] = { pos = Vector3(-5.2, 0.10, z), scale = Vector3(0.16, 0.10, 0.16) }
+        taxiLamps[#taxiLamps + 1] = { pos = Vector3(5.2, 0.10, z), scale = Vector3(0.16, 0.10, 0.16) }
+    end
+    AddInstances(scene, "LaunchTaxiLamps", "Models/Box.mdl", taxiLampMat, taxiLamps)
     -- 发射塔：四根立柱 + 多层横梁，塔身略偏火箭左侧。
     for index, corner in ipairs({ { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }) do
-        AddBox(scene, "LaunchTowerLeg" .. index, Vector3(0.20, 10.5, 0.20),
-            Vector3(-1.6 + corner[1] * 1.25, 4.25, 31.4 + corner[2] * 1.25), towerMat)
+        AddBox(scene, "LaunchTowerLeg" .. index, Vector3(0.22, 9.8, 0.22),
+            Vector3(-2.2 + corner[1] * 1.3, 4.9, 49.4 + corner[2] * 1.3), towerMat)
     end
     for level = 1, 5 do
-        local y = level * 1.9
-        AddBox(scene, "LaunchTowerRingA" .. level, Vector3(2.7, 0.12, 0.12),
-            Vector3(-1.6, y, 30.15), towerMat)
-        AddBox(scene, "LaunchTowerRingB" .. level, Vector3(2.7, 0.12, 0.12),
-            Vector3(-1.6, y, 32.65), towerMat)
-        AddBox(scene, "LaunchTowerRingC" .. level, Vector3(0.12, 0.12, 2.5),
-            Vector3(-2.85, y, 31.4), towerMat)
-        AddBox(scene, "LaunchTowerRingD" .. level, Vector3(0.12, 0.12, 2.5),
-            Vector3(-0.35, y, 31.4), towerMat)
+        local y = level * 1.85
+        AddBox(scene, "LaunchTowerRingA" .. level, Vector3(2.8, 0.14, 0.14),
+            Vector3(-2.2, y, 48.15), towerMat)
+        AddBox(scene, "LaunchTowerRingB" .. level, Vector3(2.8, 0.14, 0.14),
+            Vector3(-2.2, y, 50.65), towerMat)
+        AddBox(scene, "LaunchTowerRingC" .. level, Vector3(0.14, 0.14, 2.6),
+            Vector3(-3.47, y, 49.4), towerMat)
+        AddBox(scene, "LaunchTowerRingD" .. level, Vector3(0.14, 0.14, 2.6),
+            Vector3(-0.93, y, 49.4), towerMat)
     end
-    AddBox(scene, "LaunchTowerTop", Vector3(3.0, 0.35, 3.0), Vector3(-1.6, 10.0, 31.4), towerMat)
-    AddBox(scene, "LaunchTowerCrane", Vector3(3.6, 0.16, 0.18), Vector3(-0.2, 10.35, 31.4), towerMat)
-    AddBox(scene, "LaunchTowerBeacon", Vector3(0.18, 0.18, 0.18), Vector3(-1.6, 10.55, 31.4), redLedMat)
+    AddBox(scene, "LaunchTowerTop", Vector3(3.0, 0.35, 3.0), Vector3(-2.2, 10.0, 49.4), towerMat)
+    AddBox(scene, "LaunchTowerCrane", Vector3(3.6, 0.16, 0.18), Vector3(-0.8, 10.35, 49.4), towerMat)
+    AddBox(scene, "LaunchTowerBeacon", Vector3(0.22, 0.22, 0.22), Vector3(-2.2, 10.55, 49.4), redLedMat)
     -- 塔架层间工作灯：夜间最抓眼的细节。
     local towerLampMat = Pbr(Color(0.90, 0.86, 0.55), 0.0, 0.35, Color(1.5, 1.25, 0.55))
-    for index, y in ipairs({ 3.8, 5.7, 7.6, 9.5 }) do
-        AddBox(scene, "LaunchTowerLamp" .. index, Vector3(0.10, 0.10, 0.10),
-            Vector3(-0.20, y, 30.15), towerLampMat)
+    for index, y in ipairs({ 3.6, 5.5, 7.4, 9.2 }) do
+        AddBox(scene, "LaunchTowerLamp" .. index, Vector3(0.16, 0.16, 0.08),
+            Vector3(-0.95, y, 48.15), towerLampMat)
     end
     -- 塔架与火箭之间的勤务臂。
-    for index, y in ipairs({ 4.1, 6.6 }) do
-        AddBox(scene, "LaunchServiceArm" .. index, Vector3(1.9, 0.14, 0.32),
-            Vector3(0.35, y, 30.0), towerMat)
+    for index, y in ipairs({ 3.9, 6.1 }) do
+        AddBox(scene, "LaunchServiceArm" .. index, Vector3(2.9, 0.16, 0.34),
+            Vector3(0.40, y, 48.0), towerMat)
     end
     -- 待发火箭：白色箭体 + 红色环带 + 整流罩 + 尾部喷管。
-    AddCylinder(scene, "LaunchRocketBody", Vector3(2.4, 10.4, 2.4), Vector3(2.0, 5.6, 30.0), rocketWhite)
-    AddCylinder(scene, "LaunchRocketBandA", Vector3(2.46, 0.38, 2.46), Vector3(2.0, 2.7, 30.0), rocketRed)
-    AddCylinder(scene, "LaunchRocketBandB", Vector3(2.46, 0.38, 2.46), Vector3(2.0, 5.3, 30.0), rocketRed)
-    AddCylinder(scene, "LaunchRocketInterstage", Vector3(2.2, 1.2, 2.2), Vector3(2.0, 10.9, 30.0), rocketDark)
+    AddCylinder(scene, "LaunchRocketBody", Vector3(2.1, 7.0, 2.1), Vector3(1.8, 3.9, 48.0), rocketWhite)
+    AddCylinder(scene, "LaunchRocketBandA", Vector3(2.16, 0.30, 2.16), Vector3(1.8, 1.7, 48.0), rocketRed)
+    AddCylinder(scene, "LaunchRocketBandB", Vector3(2.16, 0.30, 2.16), Vector3(1.8, 3.5, 48.0), rocketRed)
+    AddCylinder(scene, "LaunchRocketInterstage", Vector3(1.95, 0.80, 1.95), Vector3(1.8, 7.80, 48.0), rocketDark)
     AddModel(scene, cache:GetResource("Model", "Models/Cone.mdl"), "LaunchRocketFairing",
-        Vector3(2.2, 3.0, 2.2), Vector3(2.0, 13.0, 30.0), rocketWhite)
-    for index, x in ipairs({ 0.75, 3.25 }) do
+        Vector3(2.1, 1.6, 2.1), Vector3(1.8, 9.0, 48.0), rocketWhite)
+    for index, x in ipairs({ 1.25, 2.35 }) do
         AddModel(scene, cache:GetResource("Model", "Models/Cone.mdl"), "LaunchRocketNozzle" .. index,
-            Vector3(1.0, 1.3, 1.0), Vector3(x, 0.55, 30.0), rocketDark, Quaternion(180, 0, 0))
+            Vector3(0.85, 0.9, 0.85), Vector3(x, 0.0, 48.0), rocketDark, Quaternion(180, 0, 0))
     end
-    AddBox(scene, "LaunchRocketFinA", Vector3(0.10, 1.5, 1.1), Vector3(1.0, 1.5, 30.0), rocketRed)
-    AddBox(scene, "LaunchRocketFinB", Vector3(0.10, 1.5, 1.1), Vector3(3.0, 1.5, 30.0), rocketRed)
+    AddBox(scene, "LaunchRocketFinA", Vector3(0.09, 1.3, 0.9), Vector3(0.83, 1.2, 48.0), rocketRed)
+    AddBox(scene, "LaunchRocketFinB", Vector3(0.09, 1.3, 0.9), Vector3(2.77, 1.2, 48.0), rocketRed)
     -- 工位泛光灯与警示灯。
     local floodMat = Pbr(Color(0.95, 0.95, 0.88), 0.0, 0.30, Color(1.6, 1.55, 1.30))
-    for index, spot in ipairs({ { -8.0, 30.0 }, { 9.5, 30.0 }, { -8.0, 36.0 }, { 9.5, 36.0 } }) do
-        AddCylinder(scene, "LaunchFloodPole" .. index, Vector3(0.12, 5.0, 0.12),
-            Vector3(spot[1], 2.5, spot[2]), towerMat)
-        AddBox(scene, "LaunchFloodLamp" .. index, Vector3(0.9, 0.35, 0.30),
-            Vector3(spot[1], 5.0, spot[2]), floodMat)
+    for index, spot in ipairs({ { -10.0, 44.0 }, { 10.0, 44.0 }, { -10.0, 52.0 }, { 10.0, 52.0 } }) do
+        AddCylinder(scene, "LaunchFloodPole" .. index, Vector3(0.14, 6.0, 0.14),
+            Vector3(spot[1], 3.0, spot[2]), towerMat)
+        AddBox(scene, "LaunchFloodLamp" .. index, Vector3(1.0, 0.40, 0.34),
+            Vector3(spot[1], 6.0, spot[2]), floodMat)
     end
-    AddBox(scene, "LaunchPadBeaconA", Vector3(0.2, 0.2, 0.2), Vector3(-8.0, 5.2, 30.0), redLedMat)
-    AddBox(scene, "LaunchPadBeaconB", Vector3(0.2, 0.2, 0.2), Vector3(9.5, 5.2, 30.0), redLedMat)
+    AddBox(scene, "LaunchPadBeaconA", Vector3(0.24, 0.24, 0.24), Vector3(-10.0, 6.25, 44.0), redLedMat)
+    AddBox(scene, "LaunchPadBeaconB", Vector3(0.24, 0.24, 0.24), Vector3(10.0, 6.25, 44.0), redLedMat)
     -- 远景厂房与储罐剪影，补足地平线上的层次。
     local farWallMat = Pbr(Color(0.045, 0.055, 0.075), 0.0, 0.85)
     for index, spec in ipairs({
-        { pos = { -34, 3.0, 62 }, size = { 26, 6.0, 12 } },
-        { pos = { 30, 2.2, 66 }, size = { 20, 4.4, 10 } },
-        { pos = { 6, 1.6, 74 }, size = { 34, 3.2, 8 } },
+        { pos = { -46, 3.6, 96 }, size = { 30, 7.2, 14 } },
+        { pos = { 40, 2.6, 102 }, size = { 24, 5.2, 12 } },
+        { pos = { 4, 2.0, 112 }, size = { 42, 4.0, 10 } },
     }) do
         AddBox(scene, "LaunchFarBuilding" .. index, Vector3(spec.size[1], spec.size[2], spec.size[3]),
             Vector3(spec.pos[1], spec.pos[2], spec.pos[3]), farWallMat)
     end
-    for index, spec in ipairs({ { -16, 60 }, { -12, 60 }, { 20, 58 } }) do
-        AddCylinder(scene, "LaunchFarTank" .. index, Vector3(4.0, 5.0, 4.0),
-            Vector3(spec[1], 2.0, spec[2]), farWallMat)
+    for index, spec in ipairs({ { -22, 92 }, { -16, 92 }, { 26, 90 } }) do
+        AddCylinder(scene, "LaunchFarTank" .. index, Vector3(5.0, 6.0, 5.0),
+            Vector3(spec[1], 2.5, spec[2]), farWallMat)
     end
     -- 星空与月亮：远景点缀，让窗外不是一块纯黑。
     local starMat = Pbr(Color(0.8, 0.85, 0.9), 0.0, 0.5, Color(0.9, 0.95, 1.0))
     local stars = {}
-    for index = 1, 30 do
-        local sx = -44 + (index * 37) % 88
-        local sy = 4.5 + (index * 13) % 9
-        local sz = 72 + (index * 7) % 10
-        stars[#stars + 1] = { pos = Vector3(sx, sy, sz), scale = Vector3(0.38, 0.38, 0.20) }
+    for index = 1, 34 do
+        local sx = -72 + (index * 47) % 144
+        local sy = 6.5 + (index * 17) % 11
+        local sz = 120 + (index * 9) % 12
+        stars[#stars + 1] = { pos = Vector3(sx, sy, sz), scale = Vector3(0.85, 0.85, 0.30) }
     end
     AddInstances(scene, "LaunchStars", "Models/Box.mdl", starMat, stars)
-    AddSphere(scene, "LaunchMoon", Vector3(2.4, 2.4, 2.4), Vector3(13, 7.6, 76),
-        Pbr(Color(0.78, 0.82, 0.88), 0.0, 0.9, Color(0.45, 0.48, 0.54)))
+    AddSphere(scene, "LaunchMoon", Vector3(3.4, 3.4, 3.4), Vector3(15, 10.0, 124),
+        Pbr(Color(0.80, 0.84, 0.90), 0.0, 0.9, Color(0.55, 0.58, 0.64)))
 
     -- 可搜刮高亮：与总控中心相同的呼吸发光规则。
     local SAFE_GLOW = Color(0.95, 0.72, 0.26)
@@ -1658,21 +1667,21 @@ local function BuildLaunchScene(scene)
 
     -- 窗外工位的泛光：一盏主灯打箭体与塔架下半段，一盏补灯点亮塔顶。
     local padLightNode = scene:CreateChild("LaunchLightPad")
-    padLightNode.position = Vector3(1.5, 7.0, 26.5)
+    padLightNode.position = Vector3(1.0, 7.0, 42.0)
     local padLight = padLightNode:CreateComponent("Light")
     padLight.lightType = LIGHT_POINT
     padLight.color = Color(0.78, 0.86, 1.0)
-    padLight.brightness = 3.2
-    padLight.range = 30.0
+    padLight.brightness = 4.0
+    padLight.range = 34.0
     padLight.castShadows = false
 
     local padLightTopNode = scene:CreateChild("LaunchLightPadTop")
-    padLightTopNode.position = Vector3(-1.4, 9.5, 32.5)
+    padLightTopNode.position = Vector3(-2.2, 9.0, 50.0)
     local padLightTop = padLightTopNode:CreateComponent("Light")
     padLightTop.lightType = LIGHT_POINT
     padLightTop.color = Color(1.0, 0.80, 0.55)
-    padLightTop.brightness = 1.5
-    padLightTop.range = 16.0
+    padLightTop.brightness = 2.2
+    padLightTop.range = 20.0
     padLightTop.castShadows = false
 
     if not mobile_ then
