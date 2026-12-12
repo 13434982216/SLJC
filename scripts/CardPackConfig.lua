@@ -62,10 +62,10 @@ Config.Tiers = {
         price = 60000, grade = "green", color = { 108, 174, 133, 255 },
         image = "image/card-packs/basic-hd.png" },
     { id = "cardpack_tactical", level = 2, name = "战术卡包", tag = "广告租用", perMap = 8, ads = 1,
-        adSeconds = Config.AD_SECONDS_12H, price = 220000, grade = "purple", color = { 181, 137, 220, 255 },
+        adSeconds = Config.AD_SECONDS_24H, price = 220000, grade = "purple", color = { 181, 137, 220, 255 },
         image = "image/card-packs/tactical-hd.png" },
     { id = "cardpack_heavy", level = 3, name = "重型卡包", tag = "广告租用", perMap = 12, ads = 1,
-        adSeconds = Config.AD_SECONDS_24H, price = 480000, grade = "gold", color = { 239, 197, 115, 255 },
+        adSeconds = Config.AD_SECONDS_12H, price = 480000, grade = "gold", color = { 239, 197, 115, 255 },
         image = "image/card-packs/heavy-hd.png" },
 }
 
