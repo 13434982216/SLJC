@@ -539,9 +539,7 @@ local function CardPackSection()
                     UI.Spacer(),
                     Text(nil, used .. " / " .. perMap, 9, used >= perMap and C.amber or C.muted),
                 } })
-            if #entries == 0 then
-                mapPanel:AddChild(Text(nil, "  空", 8, C.dim))
-            else
+            if #entries > 0 then
                 for _, entry in ipairs(entries) do
                     local id = entry.item.id
                     mapPanel:AddChild(UI.Panel { height = 22, flexDirection = "row", alignItems = "center",
