@@ -1672,6 +1672,13 @@ function Inventory:GrantAdReward(id, now)
         snapshot.adExpires[id] = math.min(SafeConfig.MAX_TIMESTAMP, now + item.adSeconds)
     end
     local firstEquipment = snapshot.equipped[item.category] == ""
+    if item.category == "cardpack" then
+        local current = self:GetEquipped("cardpack")
+        if not current or (current.cardPackLevel or 0) < (item.cardPackLevel or 0) then
+            snapshot.equipped.cardpack = id
+            firstEquipment = true
+        end
+    end
     if firstEquipment then snapshot.equipped[item.category] = id end
     return self:Commit(snapshot, "观看广告解锁 " .. item.name .. "，已入库"
         .. (firstEquipment and "并装备" or "")
