@@ -105,6 +105,20 @@ local function Run()
         Check(vault:GetCount(first.id) == 1, "出售不应触及藏品")
     end
 
+    -- 一键收藏只处理物资：带时效的红色胸挂与带剩余次数的门禁卡不能一并提交，
+    -- 否则常规持有量归零而 adExpires / cardUses 残留，整笔存档校验会判为无效。
+    local redRig = Inventory:GetItem("rig_rex30a") --[[@as TradeItem]]
+    local redCard = Inventory:GetItem("space_room_card") --[[@as TradeItem]]
+    local redMaterial = Inventory:GetItem("red_gpu") --[[@as TradeItem]]
+    Grant(redRig.id, 1)
+    Grant(redCard.id, 1)
+    Grant(redMaterial.id, 1)
+    Check(vault:Deposit(redRig.id) == false, "带时效的红色胸挂不应存入藏宝阁")
+    Check(vault:DepositValuables(), "仓库同时存在红色装备与门禁卡时一键收藏仍应成功")
+    Check(vault:GetCount(redMaterial.id) == 1, "红色物资应被一键收藏")
+    Check(vault:GetCount(redRig.id) == 0 and vault:GetCount(redCard.id) == 0,
+        "红色装备与门禁卡不应进入藏宝阁")
+
     -- 第二件存入后，把 B 摆到 A 的位置必须被拒绝。
     Check(vault:Deposit(second.id), "第二件物资应可存入")
     Check(vault:CanPlace(second.id, layout.column, layout.row, layout.rotated) == false,
