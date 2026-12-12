@@ -321,6 +321,14 @@ local function FormatRemaining(seconds)
     return math.max(1, math.floor(total / 60)) .. " 分钟"
 end
 
+-- 广告租用/解锁时长文案，避免把卡包的 24/48 小时写成固定 12 小时。
+---@param item TradeItem
+---@return string?
+local function AdDuration(item)
+    if not item.adSeconds then return nil end
+    return math.floor(item.adSeconds / 3600 + 0.5) .. " 小时"
+end
+
 local function SetText(id, text, color)
     if not root_ then return end
     local label = root_:FindById(id) --[[@as Label?]]
@@ -820,10 +828,12 @@ local function RefreshGrid()
                     Text(nil, (tab_ == "sell" or item.category == "material") and "可售数量  " .. owned
                         or item.cardMaxUses and ("每张 " .. item.cardMaxUses .. " 次 · 剩余 "
                             .. (Inventory:GetCardUses(item.id) or 0) .. " 次")
+                        or item.cardPackPerMap and ("每地图 " .. item.cardPackPerMap .. " 张房卡")
                         or "容量  " .. item.slots .. " 格", 9, C.muted),
                     UI.Panel { flexDirection = "row", height = 23, alignItems = "center", pointerEvents = "none", children = {
                         -- 广告解锁装备不标信用点价格，改成获取方式，避免玩家以为要花钱买。
-                        Text(nil, adLocked and "看广告解锁" or Money.FormatMoney(unit), 12, C.gold,
+                        Text(nil, adLocked and (item.category == "cardpack" and "看广告租用" or "看广告解锁")
+                            or Money.FormatMoney(unit), 12, C.gold,
                             { fontWeight = "bold" }), UI.Spacer(),
                         Text("tradeOwned_" .. item.id, owned > 0 and "持有 " .. owned or "未持有", 8, C.dim),
                     } },
@@ -922,12 +932,20 @@ local function RefreshDetail()
     detail_:AddChild(ItemArt(item, compact_ and 102 or 140))
     detail_:AddChild(Text("tradeDetailName", item.name, 17, C.white, { fontWeight = "bold", width = "100%", maxLines = 2 }))
     detail_:AddChild(Text(nil, item.rarity .. "  /  " .. (item.category == "rig" and "胸挂"
-        or item.category == "backpack" and "背包" or item.category == "item" and "门禁卡" or "可售物资"), 9, item.color))
+        or item.category == "backpack" and "背包" or item.category == "cardpack" and "卡包"
+        or item.category == "item" and "门禁卡" or "可售物资"), 9, item.color))
     if item.category ~= "material" then
         detail_:AddChild(Text(nil, item.description, 10, C.muted, {
-            width = "100%", whiteSpace = "normal", maxLines = item.cardMaxUses and 6 or 3 }))
+            width = "100%", whiteSpace = "normal", maxLines = item.cardMaxUses and 6 or 4 }))
     end
-    if item.slots > 0 then
+    if item.category == "cardpack" then
+        local maps = item.cardPackPerMap and item.cardPackPerMap > 0
+            and math.floor(item.slots / item.cardPackPerMap) or 0
+        detail_:AddChild(Text(nil, "每个地图可携带 " .. item.cardPackPerMap .. " 张房卡"
+            .. (maps > 0 and ("，共 " .. maps .. " 个地图独立计算") or ""), 10, C.white))
+        detail_:AddChild(Text(nil, "只收纳门禁房卡，背包物资不能放入；撤离失败或丢包都不会丢失包内房卡。",
+            9, C.muted, { width = "100%", whiteSpace = "normal", maxLines = 3 }))
+    elseif item.slots > 0 then
         detail_:AddChild(Text(nil, "收纳容量  " .. item.slots .. " 格   /   重量  " .. item.weight, 10, C.white))
         local preview = CompartmentPreview(item)
         if preview then
@@ -955,7 +973,8 @@ local function RefreshDetail()
                 and ("已获得 · 剩余 " .. FormatRemaining(remaining) .. "，到期自动卸下")
                 or "已解锁 · 可直接切换使用"
         elseif item.adSeconds then
-            state = "未解锁 · 完整观看一次广告即可获得 12 小时使用权"
+            state = "未解锁 · 完整观看一次广告即可" .. (item.category == "cardpack" and "租用 " or "获得 ")
+                .. (AdDuration(item) or "") .. "使用权"
         else
             state = "未解锁 · 完整观看一次广告即可获得"
         end
@@ -1018,9 +1037,10 @@ function TradeUI.Refresh()
     SetText("tradeTotal", item and Money.FormatMoney(unit * quantity_) .. " 信用点" or "")
     SetText("tradeTotalTitle", tab_ == "sell" and "预计收入" or "支付总额")
     SetText("tradeListTitle", category_ == "rig" and "胸挂专区" or category_ == "backpack" and "背包专区"
-        or category_ == "item" and "门禁房卡" or "仓库物资")
+        or category_ == "cardpack" and "卡包专区" or category_ == "item" and "门禁房卡" or "仓库物资")
     SetText("tradeListNote", tab_ ~= "sell"
-        and (category_ == "item" and "购买后存入仓库，进入对应房卡房间时刷卡消耗 1 次"
+        and (category_ == "item" and "购买后存入仓库，行动前装入卡包后才能在房间门禁使用"
+            or category_ == "cardpack" and "一级默认配备；二、三级看广告租用，只收纳门禁房卡"
             or "购买后入库，首件自动装备")
         or category_ == "material" and "" or "装备按原价 50% 回收")
     local listHeader = root_:FindById("tradeListHeader")
@@ -1099,8 +1119,8 @@ function TradeUI.Refresh()
         if button then button:SetStyle({ backgroundColor = tab_ == key and { 24, 69, 56, 255 } or C.surface,
             borderColor = tab_ == key and C.green or C.border, textColor = tab_ == key and C.green or C.muted }) end
     end
-    -- 购买页显示胸挂/背包/道具；出售页显示三种分类（物资 + 可回收装备）。
-    for _, key in ipairs({ "rig", "backpack", "item", "material" }) do
+    -- 购买页显示胸挂/背包/卡包/道具；出售页显示三种分类（物资 + 可回收装备）。
+    for _, key in ipairs({ "rig", "backpack", "cardpack", "item", "material" }) do
         local button = root_:FindById("tradeCategory_" .. key)
         if button then
             local visible
@@ -1149,7 +1169,11 @@ function TradeUI.Refresh()
         end
         local label
         if not item then label = "请选择物品"
-        elseif adLocked then label = adRequest_ and "广告播放中…" or (item.adSeconds and "看广告获得 12 小时  →" or "看广告解锁  →")
+        elseif adLocked then
+            label = adRequest_ and "广告播放中…" or (item.adSeconds
+                and ("看广告" .. (item.category == "cardpack" and "租用 " or "获得 ")
+                    .. (AdDuration(item) or "") .. "  →")
+                or "看广告解锁  →")
         elseif adOwned then
             local remaining = item.adSeconds and Inventory:GetAdRemaining(item.id)
             label = remaining and ("使用中 · 剩余 " .. FormatRemaining(remaining)) or "已解锁 · 使用下方装备按钮"
@@ -1175,7 +1199,8 @@ end
 
 function TradeUI.SelectCategory(category)
     if pending_ or (tab_ == "sell" and category ~= "material" and category ~= "rig" and category ~= "backpack")
-        or (tab_ == "buy" and category ~= "rig" and category ~= "backpack" and category ~= "item") then return end
+        or (tab_ == "buy" and category ~= "rig" and category ~= "backpack"
+            and category ~= "cardpack" and category ~= "item") then return end
     category_ = category
     selectedId_, quantity_ = "", 1
     if tab_ == "buy" then
@@ -1447,7 +1472,8 @@ function TradeUI.RequestAdUnlock(id)
         return false
     end
     SetText("tradeStatus", item.adSeconds
-        and ("正在请求广告，完整观看后获得「" .. item.name .. "」12 小时使用权")
+        and ("正在请求广告，完整观看后" .. (item.category == "cardpack" and "租用" or "获得")
+            .. "「" .. item.name .. "」" .. (AdDuration(item) or "") .. "使用权")
         or ("正在请求广告，完整观看后解锁「" .. item.name .. "」"), C.gold)
     local request
     request = Ad.Show(function(result)
@@ -1508,11 +1534,13 @@ local function RefreshAdTimer()
     -- 归零这一帧交给到期回收 + 版本号刷新处理，避免界面上闪出「剩余 0 分」。
     if remaining == nil or remaining <= 0 then return end
     local unlocked = Inventory:IsAdUnlocked(item.id)
+    local verb = item.category == "cardpack" and "租用 " or "获得 "
+    local duration = AdDuration(item) or ""
     SetText("tradeAdState", unlocked
         and ("已获得 · 剩余 " .. FormatRemaining(remaining) .. "，到期自动卸下")
-        or "未解锁 · 完整观看一次广告即可获得 12 小时使用权", unlocked and C.green or C.gold)
+        or ("未解锁 · 完整观看一次广告即可" .. verb .. duration .. "使用权"), unlocked and C.green or C.gold)
     if action_ then
-        if not unlocked then action_:SetText("看广告获得 12 小时  →")
+        if not unlocked then action_:SetText("看广告" .. verb .. duration .. "  →")
         else action_:SetText("使用中 · 剩余 " .. FormatRemaining(remaining)) end
     end
 end
@@ -1608,6 +1636,7 @@ function TradeUI.Build(onBack, onCodex, onVault)
             Text(nil, "交易分类", 10, C.muted, { height = 26 }),
             Button("tradeCategory_rig", "胸挂", function() TradeUI.SelectCategory("rig") end, { width = "100%" }),
             Button("tradeCategory_backpack", "背包", function() TradeUI.SelectCategory("backpack") end, { width = "100%" }),
+            Button("tradeCategory_cardpack", "卡包", function() TradeUI.SelectCategory("cardpack") end, { width = "100%" }),
             Button("tradeCategory_item", "门禁卡", function() TradeUI.SelectCategory("item") end, { width = "100%" }),
             Button("tradeCategory_material", "仓库物资", function() TradeUI.SelectCategory("material") end, { width = "100%", visible = false }),
             UI.Spacer(),

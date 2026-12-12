@@ -39,7 +39,8 @@ local RARITY_COLORS = {
     ["绿色"] = { 108, 174, 133, 255 }, ["白色"] = { 168, 178, 181, 255 },
 }
 
-local CATEGORY_NAMES = { rig = "胸挂", backpack = "背包", material = "物资", safe = "安全箱", item = "门禁卡" }
+local CATEGORY_NAMES = { rig = "胸挂", backpack = "背包", material = "物资", safe = "安全箱",
+    cardpack = "卡包", item = "门禁卡" }
 
 local state_ = {
     visible = false, item = nil, bounds = nil, opacity = 0, registered = false,
@@ -91,9 +92,13 @@ function ItemTip.Build(item)
         local uses = Inventory:GetCardUses(item.id) or 0
         rows[#rows + 1] = { key = "使用", value = "每张 " .. item.cardMaxUses .. " 次 · 剩余 " .. uses .. " 次" }
     end
+    if item.cardPackPerMap then
+        rows[#rows + 1] = { key = "卡位", value = "每张地图 " .. item.cardPackPerMap .. " 张房卡" }
+    end
     -- 广告解锁装备不消耗也不回收信用点，标价只用于价值展示会误导玩家，改为说明获取方式。
     if item.adUnlock then
-        rows[#rows + 1] = { key = "获取", value = item.adSeconds and "看广告获得（12 小时）" or "看广告解锁" }
+        local hours = item.adSeconds and math.floor(item.adSeconds / 3600 + 0.5)
+        rows[#rows + 1] = { key = "获取", value = hours and ("看广告获得（" .. hours .. " 小时）") or "看广告解锁" }
     end
     -- 价值单独成行并放大显示，这是玩家最关心的信息。
     local value

@@ -355,7 +355,7 @@ function CreateUI()
         local card = Inventory:GetItem(cardId)
         local cardName = card and card.name or "房卡"
         local cardImage = (card and card.image) or "image/room_card.png"
-        local uses = Inventory:GetCardUses(cardId) or 0
+        local uses = Inventory:GetRaidCardUses(cardId) or 0
         local function EnterRoom()
             RoomView.Configure({
                 key = room.layout or "office",
@@ -377,7 +377,7 @@ function CreateUI()
         end
         if uses < 1 then
             UI.Toast.Show("「" .. (room.label or "房间") .. "」门禁需要「" .. cardName
-                .. "」· 可在交易行购买", { duration = 4, variant = "error" })
+                .. "」· 卡包内没有可用房卡，请在行动整备装入", { duration = 4, variant = "error" })
             return
         end
         RoomView.Configure({
@@ -454,6 +454,10 @@ function CreateUI()
             print("[行动] 当前地图未实现，保留部署预览，不替换为其他地图底图")
             return
         end
+        -- 进入行动时按每个地图的上限从仓库自动补满卡包，行动中只消耗包内房卡。
+        local filled, fillMessage = Inventory:AutoFillCardPack()
+        if fillMessage then print("[卡包] " .. fillMessage) end
+        if not filled then print("[卡包] 自动装入失败，沿用当前卡包内容") end
         if ActionSession.Begin(map, mode) then
             sessions_ = {}
             session_ = nil

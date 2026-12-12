@@ -5,6 +5,7 @@ local TradeUI = require("TradeUI")
 local Money = require("DeploymentConfig")
 local CarryInteraction = require("CarryInteraction")
 local ItemTip = require("ItemTip")
+local CardPackConfig = require("CardPackConfig")
 local LoadoutUI = {}
 LoadoutUI.Images = {
     warehouse = "image/loadout/warehouse-background.png",
@@ -166,6 +167,11 @@ end
 local function ApplyMove(id, from, target, position, sourceIndex)
     local item = Inventory:GetItem(id)
     if not item then return false, "物品不存在" end
+    if item.cardMaxUses then
+        if from == "warehouse" and target == "cardpack" then return Inventory:StoreCard(id, 1) end
+        if from == "cardpack" and target == "warehouse" then return Inventory:TakeOutCard(id, 1) end
+        return false, "房卡只能放入卡包，卡包也只收房卡"
+    end
     if from == "warehouse" and target == "warehouse" then
         if not position then return false, "请放入仓库格子" end
         return Inventory:MoveWarehouseItem(id, position.column, position.row, position.rotated)
@@ -192,6 +198,13 @@ local function CheckDrop(data, target, position)
     if item.category == "material" then
         if target.props.equipmentSlot then return false, "这里是装备位，请将物资放到旁边的收纳格子" end
         return Inventory:CanMoveMaterial(data.id, data.from, category, position, data.sourceIndex)
+    end
+    if item.cardMaxUses then
+        if category == "cardpack" then return Inventory:CanStoreCard(data.id) end
+        if category == "warehouse" and data.from == "cardpack" then
+            return Inventory:GetCardPackCount(data.id) > 0, "卡包里没有该房卡"
+        end
+        return false, "房卡只能放入卡包，卡包也只收房卡"
     end
     return category == "warehouse" and data.from == item.category
         or target.props.equipmentSlot == true and category == item.category and data.from == "warehouse",
@@ -462,6 +475,111 @@ local function EquipmentSection(category, name)
     return sections_[category]
 end
 
+local function CardPackSection()
+    local pack = Inventory:GetEquipped("cardpack")
+    local perMap = pack and pack.cardPackPerMap or 0
+    local size = cellSizes_.cardpack or cellSizes_.pockets or 45
+    local tileSize = size * 2
+    local tile = UI.Panel { id = "loadoutSlot_cardpack", width = tileSize, height = tileSize,
+        backgroundColor = { 16, 26, 33, 160 }, borderWidth = 1, borderColor = C.border,
+        children = pack and { TradeUI.ItemArt(pack, "100%", true) } or {
+            Text(nil, "空", 12, C.dim, { width = "100%", height = "100%", textAlign = "center", verticalAlign = "middle" }),
+        } }
+    if pack then MakeDraggable(tile, pack.id, "cardpack")
+    else tile.props.onClick = function()
+        local selected = Inventory:GetItem(selectedId_)
+        if selected and selected.category == "cardpack" and selectedFrom_ == "warehouse" then
+            LoadoutUI.MoveSelected("cardpack")
+        else
+            LoadoutUI.SetFilter("cardpack")
+            Status("从右侧仓库选择卡包后装备；一级基础卡包默认配备，二三级可在交易行看广告租用")
+        end
+    end end
+    tile.props.equipmentSlot = true
+    equipSlots_.cardpack = Target(tile, "cardpack")
+
+    local remain = pack and pack.adUnlock and Inventory:GetAdRemaining(pack.id) or nil
+    local stateText = pack and (remain and ("租用剩余 " .. math.max(1, math.ceil(remain / 3600)) .. " 小时")
+        or "每地图 " .. perMap .. " 张房卡") or "未装备卡包"
+    local buttons = { Button("loadoutCardPackFilter", "更换", function()
+        LoadoutUI.SetFilter("cardpack")
+        Status("从仓库选择卡包装备；二三级卡包需在交易行看广告租用")
+    end, { width = 52, height = 24, fontSize = 8 }) }
+    if pack then
+        buttons[#buttons + 1] = Button("loadoutUnequip_cardpack", "卸下回库", function()
+            local ok, message = Inventory:Unequip("cardpack")
+            if ok then selectedId_ = "" end
+            LoadoutUI.Refresh(); Status(message, ok)
+        end, { width = 72, height = 24, fontSize = 8 })
+    end
+    local info = UI.Panel { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 5, children = {
+        Text("loadoutCardPackName", pack and pack.name or "未装备卡包", 10, C.white,
+            { width = "100%", whiteSpace = "normal", maxLines = 2 }),
+        Text(nil, stateText, 8, pack and C.amber or C.dim, { width = "100%", maxLines = 1 }),
+        UI.Panel { flexDirection = "row", gap = 5, children = buttons },
+    } }
+    local mapPanel = UI.Panel { width = "100%", gap = 3 }
+    for _, map in ipairs(CardPackConfig.MapList()) do
+        local used = Inventory:GetCardPackUsed(map.key)
+        ---@type { item: TradeItem, count: number, uses: number }[]
+        local entries = {}
+        for _, item in ipairs(Inventory.Items) do
+            if item.cardMaxUses and CardPackConfig.MapOf(item.id).key == map.key then
+                local count = Inventory:GetCardPackCount(item.id)
+                if count > 0 then
+                    entries[#entries + 1] = { item = item, count = count,
+                        uses = Inventory:GetCardPackRemaining(item.id) }
+                end
+            end
+        end
+        if map.key ~= CardPackConfig.OTHER_KEY or used > 0 then
+            mapPanel:AddChild(UI.Panel { height = 20, flexDirection = "row", alignItems = "center",
+                paddingHorizontal = 2, children = {
+                    Text(nil, map.name, 9, C.white),
+                    UI.Spacer(),
+                    Text(nil, used .. " / " .. perMap, 9, used >= perMap and C.amber or C.muted),
+                } })
+            if #entries == 0 then
+                mapPanel:AddChild(Text(nil, "  空", 8, C.dim))
+            else
+                for _, entry in ipairs(entries) do
+                    local id = entry.item.id
+                    mapPanel:AddChild(UI.Panel { height = 22, flexDirection = "row", alignItems = "center",
+                        gap = 6, children = {
+                            Text(nil, entry.item.name, 8, C.white, { flexGrow = 1, flexBasis = 0, maxLines = 1 }),
+                            Text(nil, "×" .. entry.count .. " · " .. entry.uses .. " 次", 8, C.muted),
+                            Button("loadoutCardOut_" .. id, "取出", function()
+                                local ok, message = Inventory:TakeOutCard(id, 1)
+                                LoadoutUI.Refresh(); Status(message, ok)
+                            end, { width = 44, height = 20, fontSize = 8 }),
+                        } })
+                end
+            end
+        end
+    end
+    local actions = UI.Panel { width = "100%", flexDirection = "row", gap = 5, children = {
+        Button("loadoutCardFill", "一键装满", function()
+            local ok, message = Inventory:AutoFillCardPack()
+            LoadoutUI.Refresh(); Status(message or "卡包已按上限装满", ok)
+        end, { flexGrow = 1, flexBasis = 0, height = 24, fontSize = 8, textColor = C.green }),
+        Button("loadoutCardClear", "全部回库", function()
+            local ids = {}
+            for id in pairs(Inventory.cardPackUses) do ids[#ids + 1] = id end
+            if #ids == 0 then Status("卡包里没有房卡", false); return end
+            for _, id in ipairs(ids) do Inventory:TakeOutCard(id, Inventory:GetCardPackCount(id)) end
+            LoadoutUI.Refresh(); Status("卡包内房卡已全部回到仓库")
+        end, { flexGrow = 1, flexBasis = 0, height = 24, fontSize = 8 }),
+    } }
+    return UI.Panel { id = "loadoutCardPackSection", width = "100%", gap = 7, marginBottom = 8, children = {
+        Header("cardpack", "卡包",
+            "卡包只收门禁房卡；每个地图独立计位，进入行动时自动按上限从仓库装入。撤离失败或丢包都不会丢失包内房卡。"),
+        UI.Panel { width = "100%", flexDirection = "row", alignItems = "flex-start", gap = 10,
+            children = { tile, info } },
+        mapPanel,
+        actions,
+    } }
+end
+
 local function RefreshCarry()
     if not carryScroll_ then return end
     Clear(carryScroll_)
@@ -478,6 +596,7 @@ local function RefreshCarry()
         Grid("pockets", 5, 1, cellSizes_.pockets or 45),
     } })
     carryScroll_:AddChild(EquipmentSection("backpack", "背包"))
+    carryScroll_:AddChild(CardPackSection())
     local safeUsed = 0
     for _, p in ipairs(Inventory:GetPlacements("safe") or {}) do safeUsed = safeUsed + p.width * p.height end
     local safeCase = Inventory:GetEquipped("safe")
@@ -536,9 +655,8 @@ local function RefreshWarehouse()
     local items = {}
     for _, item in ipairs(Inventory.Items) do
         local position = layout[item.id]
-        if position then
-            if filter_ == "all" or filter_ == item.category then items[#items + 1] = item end
-        end
+        if position and Inventory:GetWarehouseCount(item.id) > 0
+            and (filter_ == "all" or filter_ == item.category) then items[#items + 1] = item end
     end
     -- 必须渲染仓库真实容量：按可视高度截断会让低行物资既看不到也够不着，
     -- 等级越高被截掉的行越多，玩家会以为仓库卡住。视口不足时由 ScrollView 滚动。
@@ -590,12 +708,16 @@ local function UpdateSelection()
     if item then
         local available = selectedFrom_ == "warehouse" and Inventory:GetWarehouseCount(item.id)
             or item.category == "material" and (Inventory.carry[selectedFrom_] or {})[item.id] or 0
-        if item.category ~= "material" and selectedFrom_ ~= "warehouse" then
+        if item.cardMaxUses and selectedFrom_ == "cardpack" then
+            available = Inventory:GetCardPackCount(item.id)
+        elseif item.category ~= "material" and selectedFrom_ ~= "warehouse" then
             available = Inventory.equipped[selectedFrom_] == item.id and 1 or 0
         end
         if not available or available < 1 then selectedId_ = ""; item = nil end
     end
-    SetText("loadoutSelected", item and item.name .. (selectedFrom_ == "warehouse" and "  /  仓库" or "  /  已携带") or "选择仓库物品进行装配", item and C.white or C.dim)
+    local sourceName = selectedFrom_ == "warehouse" and "  /  仓库"
+        or selectedFrom_ == "cardpack" and "  /  卡包" or "  /  已携带"
+    SetText("loadoutSelected", item and (item.name .. sourceName) or "选择仓库物品进行装配", item and C.white or C.dim)
     local actions = root_ and root_:FindById("loadoutItemActions")
     if actions then actions:SetVisible(item ~= nil) end
     if not root_ then return end
@@ -604,13 +726,23 @@ local function UpdateSelection()
         if card then card:SetStyle({ borderColor = entry.id == selectedId_ and selectedFrom_ == "warehouse" and C.green or entry.color,
             borderWidth = entry.id == selectedId_ and selectedFrom_ == "warehouse" and 2 or 1 }) end
     end
-    for _, category in ipairs({ "rig", "backpack", "pockets", "safe", "warehouse" }) do
+    for _, category in ipairs({ "rig", "backpack", "pockets", "cardpack", "safe", "warehouse" }) do
         local button = root_:FindById("loadoutMove_" .. category) --[[@as Button?]]
         if button then
-            local material = item and item.category == "material"
-            local visible = item ~= nil and (material or category == item.category or category == "warehouse" and selectedFrom_ ~= "warehouse")
-            button:SetVisible(visible == true)
-            button:SetDisabled(category == selectedFrom_ or not material and category ~= "warehouse" and Inventory.equipped[category] == selectedId_)
+            if item and item.cardMaxUses then
+                -- 房卡只在仓库与卡包之间移动，其他随身容器一律不显示。
+                local visible = category == "cardpack" and selectedFrom_ == "warehouse"
+                    or category == "warehouse" and selectedFrom_ == "cardpack"
+                button:SetVisible(visible == true)
+                button:SetDisabled(false)
+            else
+                local material = item and item.category == "material"
+                local visible = item ~= nil and (material or category == item.category
+                    or category == "warehouse" and selectedFrom_ ~= "warehouse")
+                button:SetVisible(visible == true)
+                button:SetDisabled(category == selectedFrom_ or not material and category ~= "warehouse"
+                    and Inventory.equipped[category] == selectedId_)
+            end
         end
     end
 end
@@ -648,13 +780,18 @@ function LoadoutUI.BatchToWarehouse()
             message = result
         end
     end
+    local cardIds = {}
+    for id in pairs(Inventory.cardPackUses) do cardIds[#cardIds + 1] = id end
+    for _, id in ipairs(cardIds) do
+        if Inventory:TakeOutCard(id, Inventory:GetCardPackCount(id)) then total = total + 1 end
+    end
     LoadoutUI.Refresh()
     if total == 0 then Status(message, false) else Status("身上物资已全部放回仓库") end
 end
 
 local function UpdateFilterTabs()
     if root_ then
-        for _, key in ipairs({ "all", "rig", "backpack", "safe", "material" }) do
+        for _, key in ipairs({ "all", "rig", "backpack", "cardpack", "item", "safe", "material" }) do
             local tab = root_:FindById("loadoutFilter_" .. key)
             if tab then tab:SetStyle({ textColor = key == filter_ and C.green or C.muted,
                 borderColor = key == filter_ and C.green or C.border }) end
@@ -675,7 +812,7 @@ function LoadoutUI.Refresh()
     revision_ = Inventory:GetRevision()
     RefreshCarry(); RefreshWarehouse(); UpdateSelection()
     local value = 0
-    for _, category in ipairs({ "rig", "backpack", "safe" }) do
+    for _, category in ipairs({ "rig", "backpack", "cardpack", "safe" }) do
         local item = Inventory:GetEquipped(category)
         -- 广告解锁的装备不花信用点，计入价值会虚报身家。
         if item and not item.adUnlock then value = value + item.price end
@@ -684,6 +821,12 @@ function LoadoutUI.Refresh()
         for id, count in pairs(contents) do
             local item = Inventory:GetItem(id)
             if item and not item.adUnlock then value = value + item.price * count end
+        end
+    end
+    for id, uses in pairs(Inventory.cardPackUses) do
+        local item = Inventory:GetItem(id)
+        if item and item.cardMaxUses then
+            value = value + item.price * math.ceil(uses / item.cardMaxUses)
         end
     end
     SetText("loadoutValue", "装备价值  ◉ " .. Money.FormatMoney(value))
@@ -788,7 +931,7 @@ function LoadoutUI.UpdateLayout(force)
         local slot = root_:FindById(id)
         if slot then slot:SetHeight(compact and 34 or 60) end
     end
-    for _, key in ipairs({ "all", "rig", "backpack", "safe", "material" }) do
+    for _, key in ipairs({ "all", "rig", "backpack", "cardpack", "item", "safe", "material" }) do
         local tab = root_:FindById("loadoutFilter_" .. key)
         if tab then tab:SetHeight(compact and 30 or 40) end
     end
@@ -798,7 +941,7 @@ function LoadoutUI.UpdateLayout(force)
     local continuation = root_:FindById("loadoutContinue")
     if continuation then continuation:SetWidth(compact and 205 or 250) end
     local size = TradeUI.GetInventoryCellSize(w, h)
-    cellSizes_ = { rig = size, backpack = size, pockets = size, safe = math.min(44, size) }
+    cellSizes_ = { rig = size, backpack = size, pockets = size, cardpack = size, safe = math.min(44, size) }
     LoadoutUI.Refresh()
     print(string.format("[行动整备] 布局：%.0f×%.0f，安全区 %.0f/%.0f，格子 %d", w, h, insets.left, insets.right, size))
 end
@@ -861,7 +1004,7 @@ function LoadoutUI.Build(onBack, onContinue, onTrade, onSafeCases)
     warehouseScroll_ = UI.ScrollView { id = "loadoutWarehouseScroll", width = "100%", flexGrow = 1, flexBasis = 0,
         scrollY = true, scrollX = true, bounces = false, paddingRight = 6, children = { warehouse_ } }
     local tabs = {}
-    for _, info in ipairs({ { "all", "全部" }, { "rig", "胸挂" }, { "backpack", "背包" }, { "safe", "安全箱" }, { "material", "物资" } }) do
+    for _, info in ipairs({ { "all", "全部" }, { "rig", "胸挂" }, { "backpack", "背包" }, { "cardpack", "卡包" }, { "item", "房卡" }, { "safe", "安全箱" }, { "material", "物资" } }) do
         tabs[#tabs + 1] = Button("loadoutFilter_" .. info[1], info[2], function() LoadoutUI.SetFilter(info[1]) end,
             { width = "100%", height = 40, fontSize = 9 })
     end
@@ -896,7 +1039,8 @@ function LoadoutUI.Build(onBack, onContinue, onTrade, onSafeCases)
     body_ = UI.Panel { id = "loadoutBody", width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0,
         flexDirection = "row", gap = 18, children = { left_, middle_, warehouseColumn } }
     local itemActions = UI.Panel { id = "loadoutItemActions", flexDirection = "row", gap = 5, visible = false }
-    for _, info in ipairs({ { "rig", "胸挂" }, { "backpack", "背包" }, { "pockets", "口袋" }, { "safe", "安全箱" }, { "warehouse", "回库" } }) do
+    for _, info in ipairs({ { "rig", "胸挂" }, { "backpack", "背包" }, { "pockets", "口袋" },
+        { "cardpack", "卡包" }, { "safe", "安全箱" }, { "warehouse", "回库" } }) do
         itemActions:AddChild(Button("loadoutMove_" .. info[1], info[2], function() LoadoutUI.MoveSelected(info[1]) end,
             { width = 55, height = 26, fontSize = 8 }))
     end

@@ -2,6 +2,7 @@
 local Data = require("DeploymentConfig")
 local CarryLayout = require("CarryLayout")
 local SafeConfig = require("SafeCaseConfig")
+local CardPackConfig = require("CardPackConfig")
 local TreasureVault = require("TreasureVault")
 local Inventory = {}
 Inventory.__index = Inventory
@@ -39,6 +40,8 @@ Inventory.__index = Inventory
 ---@field adSeconds number? 广告获得后的有效期秒数，nil 表示解锁后长期有效
 ---@field kind string? 物资类型键，仅物资使用，对应 LootCatalog.KindList
 ---@field cardMaxUses number? 门禁卡单张可使用次数
+---@field cardPackLevel number? 卡包等级（1/2/3）
+---@field cardPackPerMap number? 卡包每个地图可携带的房卡张数
 ---@field cardGradient table? 交易行卡片专属背景渐变
 ---@field adGrant boolean? true 表示可看广告直接获得 1 件（不占用广告解锁装备逻辑）
 
@@ -143,6 +146,11 @@ for _, item in ipairs(BackpackCatalog.SkinItems) do
 end
 print("[背包目录] 已加载 " .. #BackpackCatalog.Items .. " 款背包与 "
     .. #BackpackCatalog.SkinItems .. " 款皮肤，旧型号保留存档兼容")
+for _, item in ipairs(CardPackConfig.Items) do
+    Inventory.Items[#Inventory.Items + 1] = item
+end
+print("[卡包目录] 已加载 " .. #CardPackConfig.Items .. " 款卡包，一级默认可携带每地图 "
+    .. CardPackConfig.Tiers[1].perMap .. " 张房卡")
 local LootCatalog = require("LootCatalog")
 for _, item in ipairs(LootCatalog.Items) do
     Inventory.Items[#Inventory.Items + 1] = item
@@ -256,6 +264,50 @@ local function CardUsesSnapshot(counts, cardUses)
     return result
 end
 
+-- 卡包剩余次数 → 占用卡位张数；一张卡用尽后卡位才会释放。
+---@param uses number?
+---@param maxUses number
+---@return number
+local function PackCards(uses, maxUses)
+    if not uses or uses < 1 or maxUses < 1 then return 0 end
+    return math.ceil(uses / maxUses)
+end
+
+-- 换装到更小的卡包时，超出每地图上限的房卡按 id 顺序退回仓库（减少卡包次数，不减少总持有）。
+---@param inventory table
+---@param uses table<string, number>
+---@param perMap number
+---@return table<string, number>?
+local function LimitPackUses(inventory, uses, perMap)
+    ---@type string[]
+    local ids = {}
+    for id in pairs(uses) do ids[#ids + 1] = id end
+    table.sort(ids)
+    ---@type table<string, number>
+    local budgets = {}
+    for _, map in ipairs(CardPackConfig.MapList()) do budgets[map.key] = perMap end
+    ---@type table<string, number>
+    local result = {}
+    for _, id in ipairs(ids) do
+        local item = inventory:GetItem(id)
+        local max = item and item.cardMaxUses
+        if max then
+            local key = CardPackConfig.MapOf(id).key
+            local budget = budgets[key] or 0
+            local remaining = uses[id]
+            local cards = PackCards(remaining, max)
+            if budget < cards then
+                remaining = budget > 0 and math.min(remaining, budget * max) or 0
+            end
+            if remaining > 0 then
+                result[id] = remaining
+                budgets[key] = budget - PackCards(remaining, max)
+            end
+        end
+    end
+    return next(result) and result or nil
+end
+
 function Inventory.New(balance)
     local self = setmetatable({}, Inventory)
     self:init(balance)
@@ -264,8 +316,8 @@ end
 
 function Inventory:init(balance)
     self.balance = balance or Data.Balance
-    self.counts = { safe_basic = 1 }
-    self.equipped = { rig = "", backpack = "", safe = "safe_basic" }
+    self.counts = { safe_basic = 1, cardpack_basic = 1 }
+    self.equipped = { rig = "", backpack = "", safe = "safe_basic", cardpack = "cardpack_basic" }
     self.carry = { rig = {}, backpack = {}, pockets = {}, safe = {} }
     self.carryLayout = { rig = {}, backpack = {}, pockets = {}, safe = {} }
     ---@type table<string, WarehousePosition>
@@ -287,6 +339,9 @@ function Inventory:init(balance)
     -- 门禁卡剩余使用次数：物品 id → 剩余次数；缺省按“持有张数 × 单张次数”计。
     ---@type table<string, number>
     self.cardUses = {}
+    -- 卡包内房卡的剩余次数：物品 id → 次数；是 cardUses 的子集，按地图分别占用卡位。
+    ---@type table<string, number>
+    self.cardPackUses = {}
     -- 藏宝阁独立持有量与摆格，不计入 counts，也不参与常规仓库的整理、出售与撤离结算。
     ---@type TreasureVault
     self.vault = TreasureVault.New(self)
@@ -319,7 +374,7 @@ function Inventory:GetCardUses(id)
         self.cardUses[id] or item.cardMaxUses * count))
 end
 
--- 刷门禁时消耗 1 次；用尽后自动扣除一张卡。
+-- 刷门禁时消耗 1 次；装备卡包时只能使用包内房卡，用尽后自动扣除一张卡。
 ---@param id string
 ---@return boolean ok
 ---@return string message
@@ -327,20 +382,233 @@ end
 function Inventory:UseRoomCard(id)
     local item = self:GetItem(id)
     if not item or not item.cardMaxUses then return false, "该物品不是门禁卡", 0 end
-    local uses = self:GetCardUses(id) or 0
-    if self:GetCount(id) < 1 or uses < 1 then return false, "没有可用的房卡", 0 end
+    local pack = self:GetEquipped("cardpack")
+    local uses = (pack and self:GetRaidCardUses(id) or self:GetCardUses(id)) or 0
+    if self:GetCount(id) < 1 or uses < 1 then
+        return false, pack and "卡包里没有可用的房卡" or "没有可用的房卡", 0
+    end
     local snapshot = self:GetSnapshot()
     local remaining = uses - 1
+    local totalRemaining = (self:GetCardUses(id) or 0) - 1
     snapshot.cardUses = snapshot.cardUses or {}
-    if remaining > 0 then
-        snapshot.cardUses[id] = remaining
-        snapshot.counts[id] = math.ceil(remaining / item.cardMaxUses)
+    if totalRemaining > 0 then
+        snapshot.cardUses[id] = totalRemaining
+        snapshot.counts[id] = math.ceil(totalRemaining / item.cardMaxUses)
     else
         snapshot.cardUses[id] = nil
         snapshot.counts[id] = nil
     end
+    if pack then
+        local packed = self.cardPackUses[id] or 0
+        snapshot.cardPackUses = snapshot.cardPackUses or {}
+        snapshot.cardPackUses[id] = packed - 1 > 0 and packed - 1 or nil
+    end
     local ok, message = self:Commit(snapshot, "使用 " .. item.name .. "，剩余 " .. remaining .. " 次")
     return ok, message or "使用房卡失败", remaining
+end
+
+-- ============================================================================
+-- 卡包：按地图分组的房卡专用容量
+-- ============================================================================
+
+---@return TradeItem? pack
+function Inventory:GetCardPack()
+    return self:GetEquipped("cardpack")
+end
+
+---@return boolean
+function Inventory:HasCardPack()
+    local pack = self:GetCardPack()
+    return pack ~= nil and pack.cardPackPerMap ~= nil
+end
+
+-- 行动中实际可用的房卡次数：装备卡包后只看包内房卡，未装备时兼容旧版全仓库可用。
+---@param id string
+---@return number? uses
+function Inventory:GetRaidCardUses(id)
+    local item = self:GetItem(id)
+    if not item or not item.cardMaxUses then return nil end
+    if not self:HasCardPack() then return self:GetCardUses(id) end
+    return math.max(0, math.min(self:GetCardUses(id) or 0, self.cardPackUses[id] or 0))
+end
+
+-- 某个地图已占用的卡位张数，用于“每地图 5/8/12 张”的容量限制。
+---@param mapKey string
+---@return number
+function Inventory:GetCardPackUsed(mapKey)
+    local used = 0
+    for id, uses in pairs(self.cardPackUses) do
+        local item = self:GetItem(id)
+        if item and item.cardMaxUses and CardPackConfig.MapOf(id).key == mapKey then
+            used = used + PackCards(uses, item.cardMaxUses)
+        end
+    end
+    return used
+end
+
+-- 卡包内某张房卡占用的卡位张数；部分使用仍算一张，用完才释放。
+---@param id string
+---@return number
+function Inventory:GetCardPackCount(id)
+    local item = self:GetItem(id)
+    if not item or not item.cardMaxUses then return 0 end
+    return PackCards(self.cardPackUses[id], item.cardMaxUses)
+end
+
+-- 卡包内该房卡剩余可用次数。
+---@param id string
+---@return number
+function Inventory:GetCardPackRemaining(id)
+    return self.cardPackUses[id] or 0
+end
+
+-- 只校验不提交：界面拖拽时判断这张房卡能否再装入卡包。
+---@param id string
+---@return boolean ok
+---@return string message
+function Inventory:CanStoreCard(id)
+    local item = self:GetItem(id)
+    if not item or not item.cardMaxUses then return false, "只有门禁房卡可以放入卡包" end
+    local pack = self:GetCardPack()
+    if not pack or not pack.cardPackPerMap then return false, "请先装备卡包" end
+    local map = CardPackConfig.MapOf(id)
+    if self:GetCardPackUsed(map.key) >= pack.cardPackPerMap then
+        return false, map.name .. "卡位已满（" .. pack.cardPackPerMap .. " 张）"
+    end
+    local packed = self.cardPackUses[id] or 0
+    if (self:GetCount(id) or 0) - PackCards(packed, item.cardMaxUses) < 1 then
+        return false, "仓库里没有可装入的房卡"
+    end
+    if (self:GetCardUses(id) or 0) - packed < 1 then return false, "没有可装入的房卡次数" end
+    return true, "可以放入卡包"
+end
+
+-- 装入一张房卡：把仓库中一张卡的剩余次数移进卡包，不改变总持有量。
+---@param id string
+---@param quantity number?
+---@return boolean ok
+---@return string message
+function Inventory:StoreCard(id, quantity)
+    quantity = quantity or 1
+    local item = self:GetItem(id)
+    if not item or not item.cardMaxUses then return false, "只有门禁房卡可以放入卡包" end
+    local pack = self:GetCardPack()
+    if not pack or not pack.cardPackPerMap then return false, "请先装备卡包" end
+    if not IsWhole(quantity, MAX_COUNT) or quantity < 1 then return false, "装入数量无效" end
+    local map = CardPackConfig.MapOf(id)
+    local max = item.cardMaxUses
+    local snapshot = self:GetSnapshot()
+    ---@type table<string, number>
+    local packUses = {}
+    for key, uses in pairs(snapshot.cardPackUses or {}) do packUses[key] = uses end
+    local totalUses = self:GetCardUses(id) or 0
+    local stored = 0
+    for _ = 1, quantity do
+        local packed = packUses[id] or 0
+        local availableCards = (snapshot.counts[id] or 0) - PackCards(packed, max)
+        local warehouseUses = totalUses - packed
+        if availableCards < 1 or warehouseUses < 1 then break end
+        local used = 0
+        for otherId, uses in pairs(packUses) do
+            local other = self:GetItem(otherId)
+            if other and other.cardMaxUses and CardPackConfig.MapOf(otherId).key == map.key then
+                used = used + PackCards(uses, other.cardMaxUses)
+            end
+        end
+        local move = math.min(max, warehouseUses)
+        local after = used - PackCards(packed, max) + PackCards(packed + move, max)
+        if after > pack.cardPackPerMap then break end
+        packUses[id] = packed + move
+        stored = stored + 1
+    end
+    if stored < 1 then
+        if self:GetCardPackUsed(map.key) >= pack.cardPackPerMap then
+            return false, map.name .. "卡位已满（" .. pack.cardPackPerMap .. " 张）"
+        end
+        return false, "仓库里没有可装入的房卡"
+    end
+    snapshot.cardPackUses = next(packUses) and packUses or nil
+    return self:Commit(snapshot, "已装入 " .. item.name .. " ×" .. stored .. "（" .. map.name .. "）")
+end
+
+-- 取出一张房卡：把包内一张卡的剩余次数放回仓库，不改变总持有量。
+---@param id string
+---@param quantity number?
+---@return boolean ok
+---@return string message
+function Inventory:TakeOutCard(id, quantity)
+    quantity = quantity or 1
+    local item = self:GetItem(id)
+    if not item or not item.cardMaxUses then return false, "该物品不是门禁房卡" end
+    if not self:HasCardPack() then return false, "请先装备卡包" end
+    local snapshot = self:GetSnapshot()
+    ---@type table<string, number>
+    local packUses = {}
+    for key, uses in pairs(snapshot.cardPackUses or {}) do packUses[key] = uses end
+    local remaining = packUses[id] or 0
+    local stored = 0
+    local wanted = math.min(quantity, PackCards(remaining, item.cardMaxUses))
+    for _ = 1, wanted do
+        local packed = packUses[id] or 0
+        if packed < 1 then break end
+        packUses[id] = packed - math.min(item.cardMaxUses, packed)
+        if packUses[id] < 1 then packUses[id] = nil end
+        stored = stored + 1
+    end
+    if stored < 1 then return false, "卡包里没有该房卡" end
+    snapshot.cardPackUses = next(packUses) and packUses or nil
+    return self:Commit(snapshot, "已取出 " .. item.name .. " ×" .. stored .. "，放回仓库")
+end
+
+-- 进入行动前按每个地图的上限，从仓库自动补满卡包；不改变总持有量。
+---@return boolean ok
+---@return string? message
+function Inventory:AutoFillCardPack()
+    local pack = self:GetCardPack()
+    if not pack or not pack.cardPackPerMap then return true end
+    local snapshot = self:GetSnapshot()
+    ---@type table<string, number>
+    local packUses = {}
+    for key, uses in pairs(snapshot.cardPackUses or {}) do packUses[key] = uses end
+    local changed = false
+    for _, map in ipairs(CardPackConfig.MapList()) do
+        local used = 0
+        for id, uses in pairs(packUses) do
+            local item = self:GetItem(id)
+            if item and item.cardMaxUses and CardPackConfig.MapOf(id).key == map.key then
+                used = used + PackCards(uses, item.cardMaxUses)
+            end
+        end
+        ---@type string[]
+        local ids = {}
+        for _, item in ipairs(Inventory.Items) do
+            if item.cardMaxUses and CardPackConfig.MapOf(item.id).key == map.key then
+                ids[#ids + 1] = item.id
+            end
+        end
+        table.sort(ids)
+        for _, id in ipairs(ids) do
+            local item = self:GetItem(id) --[[@as TradeItem]]
+            local max = item.cardMaxUses --[[@as number]]
+            local totalUses = self:GetCardUses(id) or 0
+            while used < pack.cardPackPerMap do
+                local packed = packUses[id] or 0
+                local availableCards = (snapshot.counts[id] or 0) - PackCards(packed, max)
+                local warehouseUses = totalUses - packed
+                if availableCards < 1 or warehouseUses < 1 then break end
+                local add = math.min(max, warehouseUses)
+                local before, after = PackCards(packed, max), PackCards(packed + add, max)
+                if used - before + after > pack.cardPackPerMap then break end
+                packUses[id] = packed + add
+                used = used - before + after
+                changed = true
+            end
+        end
+    end
+    if not changed then return true end
+    snapshot.cardPackUses = next(packUses) and packUses or nil
+    local ok, message = self:Commit(snapshot, "已按地图上限自动装入房卡")
+    return ok, message
 end
 
 function Inventory:GetEquipped(category)
@@ -352,6 +620,7 @@ function Inventory:GetWarehouseCount(id)
     for _, container in pairs(self.carry) do count = count - (container[id] or 0) end
     local item = self:GetItem(id)
     if item and self.equipped[item.category] == id then count = count - 1 end
+    if item and item.cardMaxUses then count = count - PackCards(self.cardPackUses[id], item.cardMaxUses) end
     return math.max(0, count)
 end
 
@@ -390,10 +659,11 @@ function Inventory:GetWarehouseFootprint(id)
     return 2, 2
 end
 
-local function WarehouseCount(id, counts, carry, equipped, item)
+local function WarehouseCount(id, counts, carry, equipped, item, cardPackUses)
     local count = counts[id] or 0
     for _, contents in pairs(carry) do count = count - (contents[id] or 0) end
     if equipped[item.category] == id then count = count - 1 end
+    if item.cardMaxUses and cardPackUses then count = count - PackCards(cardPackUses[id], item.cardMaxUses) end
     return count
 end
 
@@ -408,13 +678,14 @@ end
 -- 只统计当前仓库里真正持有的物资：卖掉、投进许愿池或全数带走的物资会留下过期坐标，
 -- 若照样占格，玩家会看到一片空白却被告知"这里放不下"。
 -- counts/carry/equipped 可显式传入：Restore 校验布局时 self 上还是旧账户。
-local function WarehouseOccupied(inventory, layout, ignore, counts, carry, equipped)
+local function WarehouseOccupied(inventory, layout, ignore, counts, carry, equipped, cardPackUses)
     local occupied = {}
     local useCounts, useCarry, useEquipped = counts or inventory.counts,
         carry or inventory.carry, equipped or inventory.equipped
+    local usePack = cardPackUses or inventory.cardPackUses
     for id, p in pairs(layout or {}) do
         local item = inventory:GetItem(id)
-        local held = item ~= nil and WarehouseCount(id, useCounts, useCarry, useEquipped, item) > 0
+        local held = item ~= nil and WarehouseCount(id, useCounts, useCarry, useEquipped, item, usePack) > 0
         if id ~= ignore and held then
             local w, h = inventory:GetWarehouseFootprint(id)
             occupied[#occupied + 1] = { id = id, column = p.column, row = p.row, compartment = 1,
@@ -426,16 +697,16 @@ end
 
 -- 旧 2×2 展示坐标先按真实尺寸保留合法位置，再为扩大后重叠/越界的卡片补空位。
 -- 只修复布局元数据，不修改输入、数量、余额、装备或携行布局。
-local function NormalizeWarehouse(inventory, layout, counts, carry, equipped)
+local function NormalizeWarehouse(inventory, layout, counts, carry, equipped, cardPackUses)
     local result, pending = {}, {}
     local adapter = WarehouseAdapter(inventory)
     for _, item in ipairs(Inventory.Items) do
-        if WarehouseCount(item.id, counts, carry, equipped, item) > 0 then
+        if WarehouseCount(item.id, counts, carry, equipped, item, cardPackUses) > 0 then
             local p = type(layout) == "table" and layout[item.id] or nil
             local valid = false
             if type(p) == "table" and (p.rotated == nil or type(p.rotated) == "boolean") then
                 valid = CarryLayout.Add(adapter, "warehouse",
-                    WarehouseOccupied(inventory, result, nil, counts, carry, equipped), item.id, nil,
+                    WarehouseOccupied(inventory, result, nil, counts, carry, equipped, cardPackUses), item.id, nil,
                     { compartment = 1, column = p.column, row = p.row, rotated = p.rotated == true })
             end
             if valid then result[item.id] = { column = p.column, row = p.row, rotated = p.rotated == true }
@@ -444,7 +715,7 @@ local function NormalizeWarehouse(inventory, layout, counts, carry, equipped)
     end
     for _, id in ipairs(pending) do
         local ok, _, p = CarryLayout.Add(adapter, "warehouse",
-            WarehouseOccupied(inventory, result, nil, counts, carry, equipped), id)
+            WarehouseOccupied(inventory, result, nil, counts, carry, equipped, cardPackUses), id)
         if not ok then return nil end
         local w = inventory:GetWarehouseFootprint(id)
         result[id] = { column = p.column, row = p.row, rotated = p.width ~= w }
@@ -462,7 +733,8 @@ end
 
 function Inventory:CanPlaceWarehouseItem(id, column, row, rotated)
     if not self:GetItem(id) or self:GetWarehouseCount(id) < 1 then return false, "仓库中没有该物品" end
-    return CarryLayout.Add(WarehouseAdapter(self), "warehouse", WarehouseOccupied(self, self.warehouseLayout, id), id, nil,
+    return CarryLayout.Add(WarehouseAdapter(self), "warehouse",
+        WarehouseOccupied(self, self.warehouseLayout, id, nil, nil, nil, self.cardPackUses), id, nil,
         { compartment = 1, column = column, row = row, rotated = rotated })
 end
 
@@ -487,7 +759,8 @@ function Inventory:SortWarehouse()
     table.sort(items, function(a, b) return a.price == b.price and a.id < b.id or a.price > b.price end)
     local adapter = WarehouseAdapter(self)
     for _, item in ipairs(items) do
-        local ok, _, p = CarryLayout.Add(adapter, "warehouse", WarehouseOccupied(self, layout), item.id)
+        local ok, _, p = CarryLayout.Add(adapter, "warehouse",
+            WarehouseOccupied(self, layout, nil, nil, nil, nil, self.cardPackUses), item.id)
         if not ok then return false, "仓库空间不足，整理未改变原位置" end
         local w = self:GetWarehouseFootprint(item.id)
         layout[item.id] = { column = p.column, row = p.row, rotated = p.width ~= w }
@@ -758,16 +1031,23 @@ function Inventory:GetSnapshot()
         carry[category] = {}
         for id, count in pairs(contents) do carry[category][id] = count end
     end
-    return { version = 4, footprintVersion = FOOTPRINT_VERSION, pocketVersion = POCKET_VERSION,
+    ---@type table<string, number>
+    local cardPackUses = {}
+    for id, uses in pairs(self.cardPackUses) do
+        if uses > 0 then cardPackUses[id] = uses end
+    end
+    return { version = 5, footprintVersion = FOOTPRINT_VERSION, pocketVersion = POCKET_VERSION,
         defaultSafeVersion = DEFAULT_SAFE_VERSION,
         dailySafe = self.dailySafe and SafeConfig.Copy(self.dailySafe) or nil,
         adExpires = TimedAdExpiries(counts, self.adExpires),
         cardUses = CardUsesSnapshot(counts, self.cardUses),
+        cardPackUses = cardPackUses,
         vault = self.vault:Serialize(),
         balance = self.balance, counts = counts, carry = carry,
         warehouseLevel = self.warehouseLevel,
         warehouseLayout = self:GetWarehouseLayout(), materialWarehouseLayout = self:GetMaterialWarehouseLayout(), carryLayout = carryLayout,
-        equipped = { rig = self.equipped.rig, backpack = self.equipped.backpack, safe = self.equipped.safe } }
+        equipped = { rig = self.equipped.rig, backpack = self.equipped.backpack,
+            safe = self.equipped.safe, cardpack = self.equipped.cardpack } }
 end
 
 -- 版本2允许手动旋转/摆放，先校验旧矩形坐标，不用自动装箱失败否定合法存档。
@@ -788,9 +1068,10 @@ end
 
 -- 先验证完整快照，非法存档不能产生负余额、未知物品或未持有的装备。
 function Inventory:Restore(snapshot)
-    if type(snapshot) ~= "table" or (snapshot.version ~= 1 and snapshot.version ~= 2 and snapshot.version ~= 3 and snapshot.version ~= 4) or not IsWhole(snapshot.balance, MAX_BALANCE)
+    if type(snapshot) ~= "table" or (snapshot.version ~= 1 and snapshot.version ~= 2 and snapshot.version ~= 3
+        and snapshot.version ~= 4 and snapshot.version ~= 5) or not IsWhole(snapshot.balance, MAX_BALANCE)
         or type(snapshot.counts) ~= "table" or type(snapshot.equipped) ~= "table"
-        or snapshot.version == 4 and type(snapshot.carry) ~= "table" then return false end
+        or snapshot.version >= 4 and type(snapshot.carry) ~= "table" then return false end
     if snapshot.footprintVersion ~= nil and snapshot.footprintVersion ~= 1
         and snapshot.footprintVersion ~= 2 and snapshot.footprintVersion ~= FOOTPRINT_VERSION then return false end
     if snapshot.pocketVersion ~= nil and snapshot.pocketVersion ~= 1
@@ -843,20 +1124,40 @@ function Inventory:Restore(snapshot)
             cardUses[id] = uses
         end
     end
+    -- 卡包内房卡次数：必须是仍持有的房卡，且不超过总剩余次数。
+    ---@type table<string, number>
+    local cardPackUses = {}
+    if snapshot.cardPackUses ~= nil then
+        if type(snapshot.cardPackUses) ~= "table" then return false end
+        for id, uses in pairs(snapshot.cardPackUses) do
+            local card = self:GetItem(id)
+            local count = counts[id] or 0
+            local maxUses = card and card.cardMaxUses or nil
+            local totalUses = cardUses[id] or (maxUses and maxUses * count) or 0
+            if not maxUses or count < 1 or not IsWhole(uses, maxUses * count)
+                or uses < 1 or uses > totalUses then return false end
+            cardPackUses[id] = uses
+        end
+    end
     -- 藏宝阁独立持有：只校验，不并入 counts，也不占用常规仓库容量。
     local vaultState = TreasureVault.Load(self, snapshot.vault)
     if not vaultState then return false end
-    local equipped = { rig = snapshot.equipped.rig, backpack = snapshot.equipped.backpack, safe = snapshot.equipped.safe }
+    local equipped = { rig = snapshot.equipped.rig, backpack = snapshot.equipped.backpack,
+        safe = snapshot.equipped.safe,
+        cardpack = snapshot.version >= 5 and snapshot.equipped.cardpack or "" }
+    if equipped.cardpack == nil then equipped.cardpack = "" end
+    if snapshot.version < 5 then cardPackUses = {} end
     -- 首版缺少安全箱字段：先按旧四格规则验证并回库内容，再执行基础箱补发。
     local legacySafe = snapshot.version == 1 and equipped.safe == nil
     if legacySafe then equipped.safe = "" end
-    for _, category in ipairs({ "rig", "backpack", "safe" }) do
+    for _, category in ipairs({ "rig", "backpack", "safe", "cardpack" }) do
         local id = equipped[category]
         if type(id) ~= "string" then return false end
         if id ~= "" then
             local item = self:GetItem(id)
             if not item or item.category ~= category or (counts[id] or 0) < 1 then return false end
             if category == "safe" and self:GetContainerSize(category, equipped) == 0 then return false end
+            if category == "cardpack" and item.cardPackPerMap == nil then return false end
         end
     end
     local carry, carried = { rig = {}, backpack = {}, pockets = {}, safe = {} }, {}
@@ -978,6 +1279,10 @@ function Inventory:Restore(snapshot)
     local grantDefaultSafe = legacyDefaultSafe and (counts.safe_basic or 0) < 1
     if grantDefaultSafe then counts.safe_basic = 1 end
     if legacyDefaultSafe and equipped.safe == "" then equipped.safe = "safe_basic" end
+    -- 卡包默认配备基础款：旧存档没有卡包字段，补发一级卡包并自动装备。
+    local grantDefaultPack = (counts.cardpack_basic or 0) < 1
+    if grantDefaultPack then counts.cardpack_basic = 1 end
+    if equipped.cardpack == "" then equipped.cardpack = "cardpack_basic" end
     -- 仓库等级：旧存档没有该字段时按现有内容自动给足容量，绝不因扩容丢物。
     local savedLevel = snapshot.warehouseLevel
     if savedLevel ~= nil and (not IsWhole(savedLevel, MAX_WAREHOUSE_LEVEL) or savedLevel < 1) then return false end
@@ -993,7 +1298,7 @@ function Inventory:Restore(snapshot)
     else
         local area = 0
         for _, item in ipairs(Inventory.Items) do
-            local count = WarehouseCount(item.id, counts, carry, equipped, item)
+            local count = WarehouseCount(item.id, counts, carry, equipped, item, cardPackUses)
             if count > 0 then
                 local w, h = self:GetWarehouseFootprint(item.id)
                 area = area + w * h * count
@@ -1024,7 +1329,8 @@ function Inventory:Restore(snapshot)
     local layout, materialLayout, warehouseLevel
     for level = math.max(savedLevel or 1, LevelForRows(neededRows)), MAX_WAREHOUSE_LEVEL do
         self.warehouseLevel = level
-        layout = NormalizeWarehouse(self, snapshot.version == 4 and snapshot.warehouseLayout or nil, counts, carry, equipped)
+        layout = NormalizeWarehouse(self, snapshot.version >= 4 and snapshot.warehouseLayout or nil,
+            counts, carry, equipped, cardPackUses)
         if layout then
             materialLayout = NormalizeMaterialWarehouse(self, snapshot.materialWarehouseLayout, counts)
             if materialLayout then warehouseLevel = level; break end
@@ -1040,9 +1346,12 @@ function Inventory:Restore(snapshot)
     self.dailySafe = legacySafeState and SafeConfig.Copy(legacySafeState) or nil
     self.adExpires = adExpires
     self.cardUses = cardUses
+    self.cardPackUses = cardPackUses
     self.vault:Apply(vaultState)
     self.revision = self.revision + 1
     if grantDefaultSafe then print("[安全箱迁移] 已补发两格基础安全箱，保留已有装备、物资与余额") end
+    if grantDefaultPack then print("[卡包迁移] 已补发基础卡包，每个地图可携带 "
+        .. CardPackConfig.Tiers[1].perMap .. " 张房卡") end
     return true
 end
 
@@ -1326,6 +1635,14 @@ function Inventory:Buy(id, quantity)
             + quantity * item.cardMaxUses
     end
     local firstEquipment = snapshot.equipped[item.category] == ""
+    -- 租到更高等级的卡包时直接换上，省去玩家再回整备页手动装备。
+    if item.category == "cardpack" then
+        local current = self:GetEquipped("cardpack")
+        if not current or (current.cardPackLevel or 0) < (item.cardPackLevel or 0) then
+            snapshot.equipped.cardpack = id
+            firstEquipment = true
+        end
+    end
     if firstEquipment then snapshot.equipped[item.category] = id end
     return self:Commit(snapshot, "购买 " .. item.name .. " ×" .. quantity
         .. (firstEquipment and "，已入库并装备" or "，已入库"))
@@ -1451,7 +1768,14 @@ function Inventory:EnsureAdRewards(now)
             -- 装备中才需要卸下并清空随身内容；未装备时物品只存在于仓库。
             if snapshot.equipped[item.category] == id then
                 snapshot.equipped[item.category] = ""
-                snapshot.carry[item.category], snapshot.carryLayout[item.category] = {}, {}
+                if item.category == "cardpack" then
+                    -- 租用到期：包内房卡整体回到仓库，并切回默认基础卡包。
+                    snapshot.cardPackUses = nil
+                    if (snapshot.counts.cardpack_basic or 0) < 1 then snapshot.counts.cardpack_basic = 1 end
+                    snapshot.equipped.cardpack = "cardpack_basic"
+                else
+                    snapshot.carry[item.category], snapshot.carryLayout[item.category] = {}, {}
+                end
             end
             names[#names + 1] = item.name
             cleared = true
@@ -1613,10 +1937,17 @@ function Inventory:Equip(id)
     if self.equipped[item.category] == id then return false, "该装备已装备" end
     local snapshot = self:GetSnapshot()
     snapshot.equipped[item.category] = id
-    snapshot.carryLayout[item.category] = {}
-    local returned = not self:GetPlacements(item.category, snapshot.carry[item.category], snapshot.equipped)
-    if returned then snapshot.carry[item.category] = {} end
-    return self:Commit(snapshot, "已装备 " .. item.name .. (returned and "，原容器内容物已全部回库" or ""))
+    local returned = false
+    if item.category == "cardpack" then
+        -- 卡包不走背包/安全箱的格子系统，超出新容量上限的房卡自动回到仓库。
+        snapshot.cardPackUses = LimitPackUses(self, snapshot.cardPackUses or {}, item.cardPackPerMap or 0)
+    else
+        snapshot.carryLayout[item.category] = {}
+        returned = not self:GetPlacements(item.category, snapshot.carry[item.category], snapshot.equipped)
+        if returned then snapshot.carry[item.category] = {} end
+    end
+    return self:Commit(snapshot, "已装备 " .. item.name
+        .. (item.category ~= "cardpack" and returned and "，原容器内容物已全部回库" or ""))
 end
 
 function Inventory:Unequip(category)
@@ -1624,8 +1955,17 @@ function Inventory:Unequip(category)
     if not item then return false, "该位置未装备" end
     local snapshot = self:GetSnapshot()
     snapshot.equipped[category] = ""
-    snapshot.carry[category] = {}
-    return self:Commit(snapshot, "已卸下 " .. item.name .. "，装备及内容物已回库")
+    if category == "cardpack" then
+        -- 卸下卡包：包内房卡回到仓库，并自动换上默认基础卡包。
+        snapshot.cardPackUses = nil
+        if (snapshot.counts.cardpack_basic or 0) > 0 then
+            snapshot.equipped.cardpack = "cardpack_basic"
+        end
+    else
+        snapshot.carry[category] = {}
+    end
+    return self:Commit(snapshot, "已卸下 " .. item.name
+        .. (category == "cardpack" and "，包内房卡已回到仓库" or "，装备及内容物已回库"))
 end
 
 function Inventory:PrepareMaterialMove(id, from, target, position, sourceIndex)
