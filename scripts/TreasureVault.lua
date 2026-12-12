@@ -40,6 +40,13 @@ end
 
 local MAX_COUNT = 1000000
 
+-- 藏宝阁只收藏物资（材料）。装备、门禁卡存进来后常规持有量会归零，
+-- 而 adExpires / cardUses 记录仍按物品 id 保留，整笔存档校验会判为无效。
+---@param item TradeItem
+local function CanStore(item)
+    return item.category == "material" and item.adSeconds == nil and item.cardMaxUses == nil
+end
+
 ---@class TreasureVaultPosition
 ---@field column number
 ---@field row number
@@ -269,6 +276,7 @@ function TreasureVault:Deposit(id, column, row, rotated)
     local inventory = self.inventory
     local item = inventory:GetItem(id)
     if not item then return false, "未知物品" end
+    if not CanStore(item) then return false, "藏宝阁只收藏物资，装备与门禁卡请留在仓库" end
     local snapshot = inventory:GetSnapshot()
     local existing = snapshot.vault.counts[id] or 0
     -- 仓库界面按总持有量展示卡片（含随身容器里的同种物资），
@@ -331,7 +339,9 @@ function TreasureVault:DepositValuables()
     local inventory = self.inventory
     local items = {}
     for _, item in ipairs(inventory.Items) do
-        if item.grade == "red" and inventory:GetWarehouseCount(item.id) > 0 then items[#items + 1] = item end
+        if item.grade == "red" and CanStore(item) and inventory:GetWarehouseCount(item.id) > 0 then
+            items[#items + 1] = item
+        end
     end
     table.sort(items, function(a, b) return a.price == b.price and a.id < b.id or a.price > b.price end)
     if #items == 0 then return false, "常规仓库中没有可存入的红色物资" end
