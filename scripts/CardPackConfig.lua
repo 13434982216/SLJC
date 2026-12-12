@@ -140,7 +140,7 @@ for _, tier in ipairs(Config.Tiers) do
         cardPackPerMap = tier.perMap,
         description = "插在背包与安全箱之间的专用卡包，只收纳门禁房卡。每个地图独立计算卡位："
             .. table.concat(pool, "、") .. "各可携带 " .. tier.perMap .. " 张房卡，合计 "
-            .. capacity .. " 张。进入行动时自动从仓库按上限装入，撤离失败或丢包都不会丢失包内房卡。"
+            .. capacity .. " 张，每张房卡占 1 格。进入行动时自动从仓库按上限装入，撤离失败或丢包都不会丢失包内房卡。"
             .. rental,
     }
 end

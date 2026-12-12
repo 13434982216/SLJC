@@ -93,19 +93,19 @@ Inventory.Items = {
         price = 80000, slots = 0, weight = "1.0 kg", code = "VALUABLE / 02",
         description = "旧版概念金条，保留原占格及价格兼容旧存档；不进入新随机掉落池，不等同正式物品万足金条。出售后结算信用点。", footprintVerified = false },
     { id = "room_card", name = "经理室房卡", category = "item", grade = "gold", rarity = "金色",
-        gridWidth = 1, gridHeight = 2, color = { 212, 168, 92, 255 },
+        gridWidth = 1, gridHeight = 1, color = { 212, 168, 92, 255 },
         price = 4750000, slots = 0, weight = "0.02 kg", code = "CARD / 01",
         image = "image/room_card.png", cardMaxUses = 4, adGrant = true,
         cardGradient = { direction = "to-bottom", from = { 96, 26, 30, 255 }, to = { 30, 8, 10, 255 } },
         description = "行政楼经理室的专属门禁卡，每张可使用 4 次。进入经理室时在门禁上刷一次消耗 1 次，用尽后卡自动作废。房间内物资数量与品质每局随机，收益可能有起伏。" },
     { id = "reactor_room_card", name = "反应堆总控制中心房卡", category = "item", grade = "gold", rarity = "金色",
-        gridWidth = 1, gridHeight = 2, color = { 214, 178, 96, 255 },
+        gridWidth = 1, gridHeight = 1, color = { 214, 178, 96, 255 },
         price = 5200000, slots = 0, weight = "0.02 kg", code = "CARD / 02",
         image = "image/reactor_room_card.png", cardMaxUses = 3, adGrant = true,
         cardGradient = { direction = "to-bottom", from = { 96, 26, 30, 255 }, to = { 30, 8, 10, 255 } },
         description = "碧流能源站「反应堆总控制中心」的专属门禁卡，每张可使用 3 次。进入总控中心时在门禁上刷一次消耗 1 次，用尽后自动作废。总控中心内设反应堆主控保险箱、备用保险箱、主控终端、应急武器箱、可搜刮服务器与防辐射服六处独立容器；房间物资数量与品质每局随机，收益可能有起伏。需先在碧流能源站行动（机密 / 绝密难度）中抵达地图上的红色总控入口。" },
     { id = "space_room_card", name = "发射指挥舱红卡", category = "item", grade = "red", rarity = "红色",
-        gridWidth = 1, gridHeight = 2, color = { 236, 92, 84, 255 },
+        gridWidth = 1, gridHeight = 1, color = { 236, 92, 84, 255 },
         price = 5800000, slots = 0, weight = "0.02 kg", code = "CARD / 03",
         image = "image/space_room_card.png", cardMaxUses = 3, adGrant = true,
         cardGradient = { direction = "to-bottom", from = { 132, 24, 22, 255 }, to = { 34, 6, 8, 255 } },
@@ -656,6 +656,8 @@ end
 function Inventory:GetWarehouseFootprint(id)
     local item = self:GetItem(id)
     if item and item.category == "material" then return self:GetMaterialFootprint(id) end
+    -- 房卡在仓库与卡包里都按单格展示。
+    if item and item.cardMaxUses then return 1, 1 end
     return 2, 2
 end
 

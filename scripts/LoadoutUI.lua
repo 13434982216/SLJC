@@ -146,13 +146,15 @@ local function WarehouseDrop(x, y, source)
             return Inventory:CanMoveMaterial(item.id, pointer.from, "warehouse", candidate, pointer.sourceIndex)
         end)
     end
-    -- 装备卡仍为 2×2；内容原点已包含滚动偏移，不重复叠加视口滚动量。
+    -- 装备卡仍为 2×2，房卡为 1×1；内容原点已包含滚动偏移，不重复叠加视口滚动量。
     local r = warehouse_:GetAbsoluteLayoutForHitTest()
     local offsetX = pointer and pointer.from == "warehouse" and pointer.offsetX or 0
     local offsetY = pointer and pointer.from == "warehouse" and pointer.offsetY or 0
     local column = math.floor((x - r.x - offsetX) / warehouseCellSize_ + 0.5) + 1
     local row = math.floor((y - r.y - offsetY) / warehouseCellSize_ + 0.5) + 1
-    return { compartment = 1, column = column, row = row, rotated = false }, 2, 2
+    local width, height = 2, 2
+    if item then width, height = Inventory:GetWarehouseFootprint(item.id) end
+    return { compartment = 1, column = column, row = row, rotated = false }, width, height
 end
 
 local function DropTarget(x, y)
@@ -200,7 +202,14 @@ local function CheckDrop(data, target, position)
         return Inventory:CanMoveMaterial(data.id, data.from, category, position, data.sourceIndex)
     end
     if item.cardMaxUses then
-        if category == "cardpack" then return Inventory:CanStoreCard(data.id) end
+        if category == "cardpack" then
+            if data.from == "cardpack" then return false, "房卡已经在卡包里" end
+            local cellMap = target.props.cardPackMap
+            if cellMap and CardPackConfig.MapOf(data.id).key ~= cellMap then
+                return false, "该房卡只能放进对应地图的卡位"
+            end
+            return Inventory:CanStoreCard(data.id)
+        end
         if category == "warehouse" and data.from == "cardpack" then
             return Inventory:GetCardPackCount(data.id) > 0, "卡包里没有该房卡"
         end
@@ -518,41 +527,86 @@ local function CardPackSection()
         Text(nil, stateText, 8, pack and C.amber or C.dim, { width = "100%", maxLines = 1 }),
         UI.Panel { flexDirection = "row", gap = 5, children = buttons },
     } }
-    local mapPanel = UI.Panel { width = "100%", gap = 3 }
+    local available = (middle_ and middle_.props.width or 295) - 24
+    local mapPanel = UI.Panel { width = "100%", gap = 5 }
     for _, map in ipairs(CardPackConfig.MapList()) do
         local used = Inventory:GetCardPackUsed(map.key)
-        ---@type { item: TradeItem, count: number, uses: number }[]
-        local entries = {}
-        for _, item in ipairs(Inventory.Items) do
-            if item.cardMaxUses and CardPackConfig.MapOf(item.id).key == map.key then
-                local count = Inventory:GetCardPackCount(item.id)
-                if count > 0 then
-                    entries[#entries + 1] = { item = item, count = count,
-                        uses = Inventory:GetCardPackRemaining(item.id) }
-                end
-            end
-        end
-        if map.key ~= CardPackConfig.OTHER_KEY or used > 0 then
+        local show = map.key ~= CardPackConfig.OTHER_KEY or used > 0
+        if show then
+            local columns = perMap <= 6 and math.max(1, perMap) or 6
+            local rows = math.max(1, math.ceil(perMap / columns))
+            local gap = 3
+            local cell = math.max(22, math.min(size,
+                math.floor((available - (columns - 1) * gap) / columns)))
             mapPanel:AddChild(UI.Panel { height = 20, flexDirection = "row", alignItems = "center",
                 paddingHorizontal = 2, children = {
                     Text(nil, map.name, 9, C.white),
                     UI.Spacer(),
                     Text(nil, used .. " / " .. perMap, 9, used >= perMap and C.amber or C.muted),
                 } })
-            if #entries > 0 then
-                for _, entry in ipairs(entries) do
-                    local id = entry.item.id
-                    mapPanel:AddChild(UI.Panel { height = 22, flexDirection = "row", alignItems = "center",
-                        gap = 6, children = {
-                            Text(nil, entry.item.name, 8, C.white, { flexGrow = 1, flexBasis = 0, maxLines = 1 }),
-                            Text(nil, "×" .. entry.count .. " · " .. entry.uses .. " 次", 8, C.muted),
-                            Button("loadoutCardOut_" .. id, "取出", function()
-                                local ok, message = Inventory:TakeOutCard(id, 1)
-                                LoadoutUI.Refresh(); Status(message, ok)
-                            end, { width = 44, height = 20, fontSize = 8 }),
-                        } })
+            local grid = UI.Panel { id = "loadoutCardPackGrid_" .. map.key,
+                width = columns * cell + (columns - 1) * gap,
+                height = rows * cell + (rows - 1) * gap, pointerEvents = "box-none" }
+            for index = 1, perMap do
+                local column = (index - 1) % columns + 1
+                local row = math.floor((index - 1) / columns) + 1
+                local slot = Target(UI.Panel {
+                    id = "loadoutCardPackCell_" .. map.key .. "_" .. index,
+                    position = "absolute", left = (column - 1) * (cell + gap), top = (row - 1) * (cell + gap),
+                    width = cell, height = cell, borderWidth = 1, borderColor = C.border,
+                    backgroundColor = { 23, 33, 38, 150 },
+                }, "cardpack")
+                slot.props.cardPackMap = map.key
+                slot.props.onClick = function(_, event)
+                    if event and not event:IsPrimaryAction() then return end
+                    local selected = Inventory:GetItem(selectedId_)
+                    if selected and selected.cardMaxUses and selectedFrom_ == "warehouse" then
+                        if CardPackConfig.MapOf(selected.id).key ~= map.key then
+                            Status("该房卡只能放进对应地图的卡位", false)
+                            return
+                        end
+                        LoadoutUI.MoveSelected("cardpack")
+                    else
+                        Status("从仓库拖动或选择房卡后点击空格装入；卡包只收门禁房卡")
+                    end
+                end
+                grid:AddChild(slot)
+            end
+            -- 按剩余次数依次铺卡：每张房卡占一个单格，最后一格显示未用完的次数。
+            local index = 0
+            for _, item in ipairs(Inventory.Items) do
+                if item.cardMaxUses and CardPackConfig.MapOf(item.id).key == map.key then
+                    local count = Inventory:GetCardPackCount(item.id)
+                    local remaining = Inventory:GetCardPackRemaining(item.id)
+                    local maxUses = item.cardMaxUses
+                    for _ = 1, count do
+                        index = index + 1
+                        if index > perMap then break end
+                        local uses = math.min(maxUses, remaining)
+                        remaining = remaining - uses
+                        local column = (index - 1) % columns + 1
+                        local row = math.floor((index - 1) / columns) + 1
+                        local card = UI.Panel {
+                            id = "loadoutCardPackCard_" .. map.key .. "_" .. item.id .. "_" .. index,
+                            position = "absolute", left = (column - 1) * (cell + gap) + 1,
+                            top = (row - 1) * (cell + gap) + 1, width = cell - 2, height = cell - 2,
+                            borderWidth = 1, borderColor = item.color,
+                            backgroundGradient = TradeUI.ItemBackground(item),
+                            children = {
+                                TradeUI.ItemArt(item, "100%", true),
+                                Text(nil, uses .. "次", 7, C.white, {
+                                    position = "absolute", right = 2, bottom = 1,
+                                    backgroundColor = { 8, 16, 20, 200 }, paddingHorizontal = 2,
+                                    pointerEvents = "none",
+                                }),
+                            },
+                        }
+                        MakeDraggable(card, item.id, "cardpack", nil, cell)
+                        grid:AddChild(card)
+                    end
                 end
             end
+            mapPanel:AddChild(grid)
         end
     end
     local actions = UI.Panel { width = "100%", flexDirection = "row", gap = 5, children = {
