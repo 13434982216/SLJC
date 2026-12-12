@@ -140,7 +140,7 @@ local function CheckWarehouseData()
         fixture.equipped.safe = ""
         fixture.counts.documents, fixture.counts.gold, fixture.counts.rig_drc = 2, 2, 1
         if version == 1 then fixture.equipped.safe = nil end
-        assert(test:Restore(fixture) and test:GetSnapshot().version == 4, "旧账户仓库位置迁移失败")
+        assert(test:Restore(fixture) and test:GetSnapshot().version == 5, "旧账户仓库位置迁移失败")
         assert(test:GetWarehouseLayout().documents and not test:GetEquipped("safe"))
     end
     assert(test:MoveWarehouseItem("gold", 7, 3) and test:MoveWarehouseItem("documents", 1, 5))
@@ -204,7 +204,7 @@ local function CheckWarehouseData()
             "从磁盘读取旧账户未补发默认两格安全箱")
         assert(disk:CollectSafeReward())
         local data = cjson.decode(files["trade_inventory_a.json"])
-        assert(data.snapshot.version == 4 and data.snapshot.warehouseLayout.gold, "存档未写入规范化仓库位置")
+        assert(data.snapshot.version == 5 and data.snapshot.warehouseLayout.gold, "存档未写入规范化仓库位置")
         assert(disk:MoveWarehouseItem("gold", 7, 3))
         local stored = files["trade_inventory_b.json"]
         local state = disk:GetSnapshot()

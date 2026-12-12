@@ -118,7 +118,7 @@ end
 
 local function CheckFootprintMigration()
     local legacy = Inventory.New(123456):GetSnapshot()
-    assert(legacy.version == 4 and legacy.footprintVersion == 3, "占格版本应独立为3，经济存档主版本仍为4")
+    assert(legacy.version == 5 and legacy.footprintVersion == 3, "占格版本应独立为3，经济存档主版本应为5")
     legacy.counts.pack_field, legacy.counts.red_supercomputer = 1, 4
     legacy.counts.gold, legacy.counts.documents = 2, 1
     legacy.equipped.backpack = "pack_field"
@@ -139,7 +139,7 @@ local function CheckFootprintMigration()
             and migrated:GetWarehouseCount("gold") == 2
             and migrated:GetWarehouseCount("documents") == 1 and migrated:GetEquipped("backpack").id == "pack_field",
             "扩大的真实占格未整袋回库，或迁移丢物/改钱/影响其他容器")
-        assert(migrated:GetSnapshot().version == 4 and migrated:GetSnapshot().footprintVersion == 3
+        assert(migrated:GetSnapshot().version == 5 and migrated:GetSnapshot().footprintVersion == 3
             and SnapshotEqual(source, unchanged), "迁移未写新版占格标记或改动输入快照")
     end
     local stable = migrated:GetSnapshot()

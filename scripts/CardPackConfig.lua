@@ -132,7 +132,8 @@ for _, tier in ipairs(Config.Tiers) do
         weight = adUnlock and ("租用 " .. Config.DurationLabel(tier.adSeconds)) or "默认配备",
         code = "CARD PACK / 0" .. tier.level,
         image = tier.image,
-        purchasable = not adUnlock,
+        -- 一级默认配备，不做商品；二三级以看广告租用形式上架。
+        purchasable = false,
         adUnlock = adUnlock,
         adSeconds = adUnlock and tier.adSeconds or nil,
         cardPackLevel = tier.level,
